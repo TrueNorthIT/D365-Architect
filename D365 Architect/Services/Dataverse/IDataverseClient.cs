@@ -617,6 +617,12 @@ public interface IDataverseClient
     Task UpdateSystemFormXmlAsync(Uri environmentUrl, string accessToken, Guid formId, string formXml, string? solutionUniqueName, CancellationToken cancellationToken);
 
     /// <summary>
+    /// STUB (issue #100, added only so the failing tests compile): <c>PATCH systemforms(id)</c> with
+    /// <c>{ "formpresentation": n }</c> (0 Classic, 1 Air, 2 ConvertedIC), with the solution header when one is given.
+    /// </summary>
+    Task UpdateSystemFormPresentationAsync(Uri environmentUrl, string accessToken, Guid formId, int formPresentation, string? solutionUniqueName, CancellationToken cancellationToken);
+
+    /// <summary>
     /// The security roles that are components of <paramref name="solutionUniqueName"/> (solution component type 20, Role), each by name and
     /// this environment's id. Null when no solution has that unique name. Roles outside the solution are never returned, however much access they have.
     /// </summary>

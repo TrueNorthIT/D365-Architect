@@ -131,6 +131,14 @@ public sealed class FormDefinition
     public bool? IsCustomizable { get; init; }
 
     /// <summary>
+    /// STUB (issue #100, added only so the failing tests compile - no behaviour behind it yet).
+    /// How the form is presented: "ClassicForm", "AirForm" (modern) or "ConvertedICForm" - the systemform
+    /// <c>formpresentation</c> option set's own names. Absent means AirForm (1), the maker portal's default.
+    /// </summary>
+    [YamlMember(Order = 7)]
+    public string? FormPresentation { get; init; }
+
+    /// <summary>
     /// The form's tabs, each with its columns, sections, and controls.
     /// Empty for a dashboard (not decomposed) or a form Dataverse returned
     /// no layout for.

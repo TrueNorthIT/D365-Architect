@@ -25,7 +25,11 @@ namespace D365Architect.Services.Dataverse;
 /// filtered by table + name, so there's nothing left to compare.
 /// </param>
 /// <param name="Name">As <see cref="EntityLogicalName"/>, from the same by-id lookup.</param>
-public sealed record ExistingSystemForm(Guid FormId, string FormXml, string? EntityLogicalName = null, string? Name = null)
+/// <param name="FormPresentation">
+/// STUB (issue #100, added only so the failing tests compile). The live <c>formpresentation</c> (0 Classic, 1 Air,
+/// 2 ConvertedIC). Null = not read (a test fake that never set it), which must mean "no presentation change".
+/// </param>
+public sealed record ExistingSystemForm(Guid FormId, string FormXml, string? EntityLogicalName = null, string? Name = null, int? FormPresentation = null)
 {
     /// <summary>
     /// Warns when this record was resolved purely by id and the live

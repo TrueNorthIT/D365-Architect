@@ -317,6 +317,22 @@ public sealed class FakeDataverseClient : IDataverseClient
         return Task.CompletedTask;
     }
 
+    /// <summary>Every <see cref="UpdateSystemFormPresentationAsync"/> call (issue #100): the form, the <c>formpresentation</c> written and the solution.</summary>
+    public List<(Guid FormId, int FormPresentation, string? SolutionUniqueName)> UpdateSystemFormPresentationCalls { get; } = [];
+
+    public Task UpdateSystemFormPresentationAsync(Uri environmentUrl, string accessToken, Guid formId, int formPresentation, string? solutionUniqueName, CancellationToken cancellationToken)
+    {
+        if (WriteFailure is not null)
+        {
+            throw WriteFailure;
+        }
+
+        UpdateSystemFormPresentationCalls.Add((formId, formPresentation, solutionUniqueName));
+        WriteOrder.Add($"update-form-presentation:{formId}");
+        Bump(SystemFormVersions, formId);
+        return Task.CompletedTask;
+    }
+
     /// <summary>How many table, view and form writes (<see cref="WriteOrder"/>) had been made when each <see cref="PublishEntityAsync"/> call came in, in call order - what a "publish after every change is in" test reads.</summary>
     public List<int> WritesBeforeEachEntityPublish { get; } = [];
 

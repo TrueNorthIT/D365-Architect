@@ -128,4 +128,13 @@ public sealed record FormImportPreview(Guid FormId, string Entity, string Existi
 
     /// <summary>The YAML's description — sent on a create only (null = left out of the body); an update writes FormXML alone, as before.</summary>
     public string? Description { get; init; }
+
+    /// <summary>
+    /// STUB (issue #100, added only so the failing tests compile - nothing sets it yet).
+    /// The <c>formpresentation</c> the import will write: 0 Classic, 1 Air (modern), 2 ConvertedIC.
+    /// </summary>
+    public int FormPresentation { get; init; }
+
+    /// <summary>STUB (issue #100). The live form's <c>formpresentation</c> before the import; null for a create.</summary>
+    public int? ExistingFormPresentation { get; init; }
 }

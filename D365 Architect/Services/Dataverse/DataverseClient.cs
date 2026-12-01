@@ -381,6 +381,10 @@ public sealed class DataverseClient(HttpClient httpClient) : IDataverseClient
         await EnsureSuccessAsync(response, cancellationToken);
     }
 
+    // STUB (issue #100): compile-only, no behaviour yet.
+    public Task UpdateSystemFormPresentationAsync(Uri environmentUrl, string accessToken, Guid formId, int formPresentation, string? solutionUniqueName, CancellationToken cancellationToken) =>
+        throw new NotImplementedException("Issue #100: writing formpresentation on an existing form is not implemented.");
+
     // Same 404-only-means-absent rule as EntityExistsAsync: any other failure
     // throws, so a throttled or unauthorised read is never mistaken for "no
     // such table" (which view import reports as a refusal naming it).
