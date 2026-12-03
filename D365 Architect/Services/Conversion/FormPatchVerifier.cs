@@ -181,7 +181,7 @@ public static class FormPatchVerifier
             var yamlSections = SectionsOf(yaml);
             var yamlSectionNames = yamlSections.Select(s => s.Name).ToHashSet();
 
-            foreach (var (key, name, section) in yamlSections)
+            foreach (var (key, name, columnIndex, section) in yamlSections)
             {
                 var match = liveSections.FirstOrDefault(s => s.Key == key);
                 match = match.Section is null ? liveSections.Where(s => s.Name == name).ToList() is [var only] ? only : default : match;
@@ -191,14 +191,17 @@ public static class FormPatchVerifier
                     continue;
                 }
 
-                if (match.Key != key || !SameSection(match.Key, match.Section, section))
+                // A section in another tab, or in another column of its tab, has
+                // moved: the patcher takes it out of one column and puts it in
+                // the other, so both ends of the move are what the YAML asked for.
+                if (match.Key != key || match.ColumnIndex != columnIndex || !SameSection(match.Key, match.Section, section))
                 {
                     Sections.Add(key);
                     Sections.Add(match.Key);
                 }
             }
 
-            foreach (var (key, name, _) in liveSections.Where(s => !yamlSectionNames.Contains(s.Name)))
+            foreach (var (key, name, _, _) in liveSections.Where(s => !yamlSectionNames.Contains(s.Name)))
             {
                 Sections.Add(key);
                 WouldRemove.Add($"section '{name}' (tab '{key[..^(name.Length + 1)]}')");
@@ -282,9 +285,10 @@ public static class FormPatchVerifier
             return XNode.DeepEquals(FormXmlWriter.RenderCell("verify", live, null, dropLabels).Cell, FormXmlWriter.RenderCell("verify", yaml, null, dropLabels).Cell);
         }
 
-        private static List<(string Key, string Name, FormSection Section)> SectionsOf(FormDefinition form) =>
-            form.Tabs.SelectMany(tab => tab.Columns.SelectMany(column => column.Sections)
-                .Select(section => ($"{FormXmlWriter.TabKey(tab)}/{FormXmlWriter.SectionKey(section)}", FormXmlWriter.SectionKey(section), section))).ToList();
+        /// <summary>Every section with its key ("tab/section"), its name and the 0-based index of the column of its tab that holds it.</summary>
+        private static List<(string Key, string Name, int ColumnIndex, FormSection Section)> SectionsOf(FormDefinition form) =>
+            form.Tabs.SelectMany(tab => tab.Columns.SelectMany((column, columnIndex) => column.Sections
+                .Select(section => ($"{FormXmlWriter.TabKey(tab)}/{FormXmlWriter.SectionKey(section)}", FormXmlWriter.SectionKey(section), columnIndex, section)))).ToList();
 
         /// <summary>Every control with where it sits: its section ("tab/section"), or "header"/"footer".</summary>
         private static IEnumerable<(FormControl Control, string Container)> ControlsOf(FormDefinition form) =>
