@@ -77,4 +77,10 @@ public sealed class ImportFlowSpec<TSettings, TInput, TPreview>
 
     /// <summary>What <see cref="PublishAsync"/> publishes (see <see cref="PendingPublish.Target"/>), so <c>solution import</c> can publish each table once. Required when <see cref="PublishAsync"/> is set.</summary>
     public Func<TPreview, string>? PublishTarget { get; init; }
+
+    /// <summary>
+    /// What the import keeps for want of <c>--allow-removals</c> (live but missing from the YAML), listed once the change
+    /// has been written and published. Null, or a null result, when nothing is kept. Only form import keeps anything.
+    /// </summary>
+    public Func<TSettings, TPreview, KeptItems?>? KeptItems { get; init; }
 }

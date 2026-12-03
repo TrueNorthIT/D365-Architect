@@ -29,12 +29,17 @@ public sealed record SolutionImportItem(string Path, Func<bool, CancellationToke
 /// table (and the global choices) that had a change applied once, since a
 /// table's publish is slow and covers all of its views and forms. A table
 /// whose publish fails is reported and the rest still publish.
+///
+/// Once publishing has finished, every applied change that kept items for want
+/// of <c>--allow-removals</c> is listed, one heading per form, so the run
+/// doesn't end with those items scrolled out of view in the diffs above.
 /// </summary>
 public sealed class SolutionImportFlow(bool verbose)
 {
     private readonly List<(SolutionImportItem Item, PreparedImport Prepared)> _changed = [];
     private readonly HashSet<string> _unchangedPaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<PendingPublish> _publishes = [];
+    private readonly List<KeptItems> _keptItems = [];
     private int _unchanged;
     private int _failed;
     private int _skipped;
@@ -172,6 +177,11 @@ public sealed class SolutionImportFlow(bool verbose)
                 {
                     _publishes.Add(publish);
                 }
+
+                if (prepared.KeptItems is { } keptItems)
+                {
+                    _keptItems.Add(keptItems);
+                }
             }
             else
             {
@@ -182,8 +192,26 @@ public sealed class SolutionImportFlow(bool verbose)
         }
 
         await PublishAsync(cancellationToken);
+        PrintKeptItems();
         PrintSummary(applied, written: true);
         return ExitCode;
+    }
+
+    /// <summary>Lists what the applied changes kept for want of <c>--allow-removals</c>: a heading per form, then its kept-items line.</summary>
+    private void PrintKeptItems()
+    {
+        if (_keptItems.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var keptItems in _keptItems)
+        {
+            AnsiConsole.MarkupLine($"[bold]Kept in {keptItems.Subject.EscapeMarkup()}:[/]");
+            ImportRunner.PrintKeptItems(keptItems);
+        }
+
+        AnsiConsole.WriteLine();
     }
 
     /// <summary>Publishes each target once, in the order its first change was applied.</summary>

@@ -167,6 +167,11 @@ public sealed class ImportFormCommand(IFormImportService formImportService, Impo
             PublishAsync = (auth, preview, ct) => formImportService.PublishAsync(auth.EnvironmentUrl, auth.AccessToken, preview, ct),
             PublishTarget = preview => preview.Entity,
 
+            // With --allow-removals the items are removed, not kept, so there is nothing to list.
+            KeptItems = (importSettings, preview) => !importSettings.AllowRemovals && preview.PatchReport?.WouldRemove is { Count: > 0 } kept
+                ? new KeptItems($"form '{preview.Name}' on '{preview.Entity}'", KeptItemsMessage.Describe(kept, whatIf: false))
+                : null,
+
             FormatDomainException = (ex, form) => ex switch
             {
                 FormNotFoundException or AmbiguousSystemFormException or NotSupportedException or InvalidDataException => $"[red]{ex.Message.EscapeMarkup()}[/]",

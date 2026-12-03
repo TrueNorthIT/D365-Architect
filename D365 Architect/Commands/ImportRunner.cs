@@ -32,6 +32,9 @@ public sealed record PreparedImport(ImportOutcome Outcome, Func<CancellationToke
     /// <summary>What to publish once <see cref="ApplyAsync"/> has worked. Null when the command doesn't publish or <c>--no-publish</c> was given.</summary>
     public PendingPublish? Publish { get; init; }
 
+    /// <summary>What applying keeps for want of <c>--allow-removals</c>, listed at the end of the run once <see cref="ApplyAsync"/> has worked. Null when nothing is kept.</summary>
+    public KeptItems? KeptItems { get; init; }
+
     public static readonly PreparedImport Unchanged = new(ImportOutcome.Unchanged);
     public static readonly PreparedImport Failed = new(ImportOutcome.Failed);
 }
@@ -110,13 +113,20 @@ public sealed class ImportRunner(IAuthenticationService authenticationService)
             return 1;
         }
 
-        if (prepared.Publish is { } publish && !await publish.PublishAsync(cancellationToken))
+        var published = prepared.Publish is not { } publish || await publish.PublishAsync(cancellationToken);
+
+        // Listed whether or not the publish worked: the change was written, so the items were kept either way.
+        if (prepared.KeptItems is { } keptItems)
         {
-            return 1;
+            PrintKeptItems(keptItems);
         }
 
-        return 0;
+        return published ? 0 : 1;
     }
+
+    /// <summary>Prints the line listing what an import kept for want of <c>--allow-removals</c>.</summary>
+    public static void PrintKeptItems(KeptItems keptItems) =>
+        AnsiConsole.MarkupLine($"[yellow]{keptItems.Message.EscapeMarkup()}[/]");
 
     /// <summary>
     /// Reads and previews one asset and prints its diff, without prompting or
@@ -181,7 +191,7 @@ public sealed class ImportRunner(IAuthenticationService authenticationService)
                 publish = new PendingPublish(spec.PublishTarget!(preview), ct => PublishAsync(spec, input, publishCt => publishAsync(auth, preview, publishCt), ct));
             }
 
-            return new PreparedImport(ImportOutcome.Changed, ct => ApplyAsync(spec, auth, input, preview, ct)) { Publish = publish };
+            return new PreparedImport(ImportOutcome.Changed, ct => ApplyAsync(spec, auth, input, preview, ct)) { Publish = publish, KeptItems = spec.KeptItems?.Invoke(settings, preview) };
         }
         catch (Exception ex) when (TryReport(ex, spec, input))
         {

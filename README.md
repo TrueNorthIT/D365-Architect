@@ -758,6 +758,11 @@ get a confirmation prompt (defaulting to "no") before anything actually
 changes in Dataverse. Pass `--whatif` to see the diff and stop there — no
 prompt, no write, regardless of `--yes`.
 
+Once the form is written and published (or just written, with
+`--no-publish`), the run ends by listing everything it kept for want of
+`--allow-removals`, so the `~ would remove` lines don't scroll out of view
+in a long diff. Keeping items is not a failure: the exit code stays 0.
+
 **Unlike `build-xml`, a schema violation here can genuinely block the
 import.** Only confirmed-safe patterns are treated as informational (`headerdensity`/
 `showinformselector`, the Timeline control's activities/notes configuration,
@@ -901,7 +906,9 @@ table created in this run included) is published once, and the global
 choices in one call, rather than once per changed file. A table whose publish
 fails is reported, the rest still publish, and the exit code is non-zero.
 `--no-publish` turns publishing off for all of them. `--yes` skips both
-prompts; `--whatif` prints the diffs and never prompts or writes. The run ends
+prompts; `--whatif` prints the diffs and never prompts or writes. After
+publishing, each applied form that kept items for want of `--allow-removals`
+is listed under a `Kept in form '<name>' on '<table>':` heading. The run ends
 with a summary, e.g. `5 changed, 55 unchanged, 0 failed`. `--solution` is
 forwarded to every table create, table import, choice import, view import and
 form import as their own `--solution`, so any brand-new column/lookup
