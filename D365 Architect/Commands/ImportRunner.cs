@@ -145,7 +145,7 @@ public sealed class ImportRunner(IAuthenticationService authenticationService)
             {
                 if (printUnchanged)
                 {
-                    AnsiConsole.MarkupLine($"[green]No changes[/] — {beforeMessage}");
+                    AnsiConsole.MarkupLine(spec.MatchesLive(preview) ? $"[green]No changes[/] — {beforeMessage}" : beforeMessage);
                 }
 
                 return PreparedImport.Unchanged with { PrintedOutput = printUnchanged };

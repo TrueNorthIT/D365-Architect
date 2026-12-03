@@ -739,8 +739,10 @@ everything else on the form — spacers, section label settings, header
 layout, ids, attributes this tool doesn't model — stays exactly as it was.
 The diff is against the live form exactly as Dataverse returned it. Anything
 live but missing from the YAML is kept unless `--allow-removals` is passed,
-and the plan lists it as `~ would remove ...`. If the rebuild would change
-anything outside what the YAML changed, those changes are printed and the
+and the plan lists it as `~ would remove ...`. When kept items are the only
+difference, the import says "Nothing to import" and names them ("will be
+kept" under `--whatif`, "were kept" otherwise) instead of "No changes". If
+the rebuild would change anything outside what the YAML changed, those changes are printed and the
 import stops unless `--allow-unexpected` is passed — that would be a bug in
 this tool, not your edit.
 

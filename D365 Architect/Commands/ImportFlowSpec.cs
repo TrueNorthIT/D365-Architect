@@ -36,8 +36,16 @@ public sealed class ImportFlowSpec<TSettings, TInput, TPreview>
     /// <summary>Called right after the preview is built, before any of the checks below — form import uses this to print an identity-mismatch warning that's independent of whether anything actually changed. No-op by default.</summary>
     public Action<TPreview>? OnPreviewBuilt { get; init; }
 
-    /// <summary>Non-null (appended after "No changes — ") to bail out — green line — before anything else is printed. Null means keep going.</summary>
+    /// <summary>Non-null (appended after "No changes — ", or the whole line when <see cref="MatchesLive"/> is false) to bail out before anything else is printed. Null means keep going.</summary>
     public required Func<TPreview, string?> SkipBeforePrinting { get; init; }
+
+    /// <summary>
+    /// For a preview <see cref="SkipBeforePrinting"/> bails out on: whether the asset really matches what's live. True (the default)
+    /// prints the "No changes — " line. False means nothing is to be imported but live still differs (form import's items kept
+    /// for want of <c>--allow-removals</c>), so <see cref="SkipBeforePrinting"/>'s message is printed as the whole line, without
+    /// "No changes".
+    /// </summary>
+    public Func<TPreview, bool> MatchesLive { get; init; } = _ => true;
 
     /// <summary>Prints the diff/plan body for one preview, including any extra per-command detail (a table also prints its column plan here; a form also prints its schema violations here). Must own its own trailing blank line if it wants one — nothing is added around this call.</summary>
     public required Action<TPreview> PrintChanges { get; init; }

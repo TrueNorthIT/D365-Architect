@@ -123,9 +123,13 @@ public sealed class ImportFormCommand(IFormImportService formImportService, Impo
             // HasChanges.
             SkipBeforePrinting = preview => preview.HasChanges || preview.Violations.Any(v => !v.IsKnownHarmless)
                 ? null
-                : preview.PatchReport?.WouldRemove is { Count: > 0 } kept
-                    ? $"the rebuilt FormXML already matches what's live in Dataverse. Nothing to import. {kept.Count} item(s) live but missing from the YAML were kept: {string.Join(", ", kept)} — pass --allow-removals to remove them."
+                : preview.PatchReport?.WouldRemove is { Count: > 0 } keptItems
+                    ? $"Nothing to import. {KeptItemsMessage.Describe(keptItems, settings.WhatIf).EscapeMarkup()}"
                     : "the rebuilt FormXML already matches what's live in Dataverse. Nothing to import.",
+
+            // Items kept for want of --allow-removals mean live still differs from the YAML, so the line above leads with
+            // "Nothing to import" rather than "No changes".
+            MatchesLive = preview => preview.PatchReport?.WouldRemove is not { Count: > 0 },
 
             PrintChanges = preview =>
             {
