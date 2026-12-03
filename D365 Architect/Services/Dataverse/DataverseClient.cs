@@ -250,7 +250,7 @@ public sealed class DataverseClient(HttpClient httpClient) : IDataverseClient
     public async Task<string> GetFormDefinitionsJsonAsync(Uri environmentUrl, string accessToken, string entityLogicalName, CancellationToken cancellationToken)
     {
         var relativePath = "systemforms?$select=formid,name,description,type,objecttypecode,formxml," +
-            "isdefault,formactivationstate,iscustomizable" +
+            "isdefault,formactivationstate,iscustomizable,formpresentation" +
             $"&$filter=objecttypecode eq '{Uri.EscapeDataString(entityLogicalName)}'&$orderby=name";
 
         using var request = CreateRequest(environmentUrl, relativePath, accessToken);
@@ -347,7 +347,7 @@ public sealed class DataverseClient(HttpClient httpClient) : IDataverseClient
 
     public async Task<ExistingSystemForm?> TryGetSystemFormByIdAsync(Uri environmentUrl, string accessToken, Guid formId, CancellationToken cancellationToken)
     {
-        var relativePath = $"systemforms({formId})?$select=formid,formxml,objecttypecode,name";
+        var relativePath = $"systemforms({formId})?$select=formid,formxml,objecttypecode,name,formpresentation";
 
         using var request = CreateRequest(environmentUrl, relativePath, accessToken);
         using var response = await SendAsync(request, RequestTimeout, cancellationToken);
@@ -365,7 +365,7 @@ public sealed class DataverseClient(HttpClient httpClient) : IDataverseClient
         var formXml = doc.RootElement.GetProperty("formxml").GetString() ?? "";
         var entityLogicalName = doc.RootElement.GetProperty("objecttypecode").GetString() ?? "";
         var name = doc.RootElement.GetProperty("name").GetString() ?? "";
-        return new ExistingSystemForm(formId, formXml, entityLogicalName, name);
+        return new ExistingSystemForm(formId, formXml, entityLogicalName, name, GetFormPresentation(doc.RootElement));
     }
 
     public async Task UpdateSystemFormXmlAsync(Uri environmentUrl, string accessToken, Guid formId, string formXml, CancellationToken cancellationToken) =>
@@ -381,9 +381,19 @@ public sealed class DataverseClient(HttpClient httpClient) : IDataverseClient
         await EnsureSuccessAsync(response, cancellationToken);
     }
 
-    // STUB (issue #100): compile-only, no behaviour yet.
-    public Task UpdateSystemFormPresentationAsync(Uri environmentUrl, string accessToken, Guid formId, int formPresentation, string? solutionUniqueName, CancellationToken cancellationToken) =>
-        throw new NotImplementedException("Issue #100: writing formpresentation on an existing form is not implemented.");
+    public async Task UpdateSystemFormPresentationAsync(Uri environmentUrl, string accessToken, Guid formId, int formPresentation, string? solutionUniqueName, CancellationToken cancellationToken)
+    {
+        using var request = CreateRequest(environmentUrl, $"systemforms({formId})", accessToken, HttpMethod.Patch);
+        AddSolutionHeader(request, solutionUniqueName);
+        request.Content = JsonContent.Create(new { formpresentation = formPresentation }, options: VerbatimJsonOptions);
+
+        using var response = await SendAsync(request, RequestTimeout, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+    }
+
+    /// <summary>A systemforms row's <c>formpresentation</c>, or null when the row doesn't carry it.</summary>
+    private static int? GetFormPresentation(JsonElement form) =>
+        form.TryGetProperty("formpresentation", out var presentation) && presentation.ValueKind == JsonValueKind.Number ? presentation.GetInt32() : null;
 
     // Same 404-only-means-absent rule as EntityExistsAsync: any other failure
     // throws, so a throttled or unauthorised read is never mistaken for "no
@@ -417,7 +427,7 @@ public sealed class DataverseClient(HttpClient httpClient) : IDataverseClient
     {
         // Same apostrophe handling as TryGetSystemFormAsync: formName is a
         // human-editable display name.
-        var relativePath = "systemforms?$select=formid,formxml,objecttypecode,name" +
+        var relativePath = "systemforms?$select=formid,formxml,objecttypecode,name,formpresentation" +
             $"&$filter=objecttypecode eq '{Uri.EscapeDataString(entityLogicalName)}' and name eq '{Uri.EscapeDataString(EscapeODataStringLiteral(formName))}' and type eq {formType}";
 
         using var request = CreateRequest(environmentUrl, relativePath, accessToken);
@@ -431,7 +441,8 @@ public sealed class DataverseClient(HttpClient httpClient) : IDataverseClient
                 form.GetProperty("formid").GetGuid(),
                 form.TryGetProperty("formxml", out var x) && x.ValueKind == JsonValueKind.String ? x.GetString()! : "",
                 form.TryGetProperty("objecttypecode", out var e) && e.ValueKind == JsonValueKind.String ? e.GetString() : null,
-                form.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null))
+                form.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null,
+                GetFormPresentation(form)))
             .ToList();
     }
 

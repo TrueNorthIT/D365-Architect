@@ -180,6 +180,8 @@ public sealed class FormJsonDefinitionReader
             IsDefault = DefaultValueConventions.TrueOrNull(GetBool(form, "isdefault")),
             FormActivationState = FormActivationStateOrNull(GetInt(form, "formactivationstate")),
             IsCustomizable = DefaultValueConventions.FalseOrNull(GetManagedPropertyBool(form, "iscustomizable")),
+            // A row with no type is read as Main, as TryGetFormTypeCode reads an omitted type.
+            FormPresentation = FormPresentations.LabelOrNull(GetInt(form, "formpresentation"), GetInt(form, "type") ?? 2),
             Tabs = formXmlRoot?.Element("tabs")?.Elements("tab").Select(tab => ParseTab(tab, additionalControls)).ToList() ?? [],
             HeaderControls = NullIfEmpty(ParseControls(formXmlRoot?.Element("header"), additionalControls)),
             FooterControls = NullIfEmpty(ParseControls(formXmlRoot?.Element("footer"), additionalControls)),

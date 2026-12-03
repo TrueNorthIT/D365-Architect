@@ -41,6 +41,11 @@ namespace D365Architect.Commands.Form;
 /// dashboard, same as `build-xml`. `--solution` adds whatever is created or
 /// changed to that solution.
 ///
+/// Also sets the form's presentation (`formPresentation`, or the default for
+/// the form's type — see <see cref="Services.Conversion.FormPresentations"/>):
+/// sent with a create, and on an existing form shown in the plan as its own
+/// `~ formPresentation:` line and written separately from the FormXML.
+///
 /// Publishes the form's owning table immediately after writing it (unless
 /// <c>--no-publish</c>) — a separate <see cref="IFormImportService.PublishAsync"/>
 /// call (see <see cref="Services.Dataverse.IDataverseClient.PublishEntityAsync"/>)
@@ -132,6 +137,13 @@ public sealed class ImportFormCommand(IFormImportService formImportService, Impo
                 if (preview.IsCreate)
                 {
                     AnsiConsole.MarkupLine($"[green]{$"+ form '{preview.Name}' ({FormJsonDefinitionReader.FormTypeLabel(preview.FormType).ToLowerInvariant()}, create)".EscapeMarkup()}[/]");
+                    AnsiConsole.MarkupLine($"[green]{$"  formPresentation: {FormPresentations.Label(preview.FormPresentation)}".EscapeMarkup()}[/]");
+                }
+
+                // Shown on its own line, as it isn't part of the FormXML diff below.
+                if (preview.HasPresentationChange)
+                {
+                    AnsiConsole.MarkupLine($"[yellow]{$"~ formPresentation: {FormPresentations.Label(preview.ExistingFormPresentation!.Value)} -> {FormPresentations.Label(preview.FormPresentation)}".EscapeMarkup()}[/]");
                 }
 
                 var existingText = preview.IsCreate ? "" : DiffConsole.PrettyPrintXml(preview.ExistingComparableFormXml);

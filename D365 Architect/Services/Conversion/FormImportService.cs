@@ -16,6 +16,9 @@ public sealed class FormImportService(IDataverseClient dataverseClient, FormJson
         var formType = FormJsonDefinitionReader.TryGetFormTypeCode(form.Type)
             ?? throw new InvalidDataException($"Form '{form.Name}' has type '{form.Type}', which isn't a Dataverse form type. Use one of the labels 'form export' writes (e.g. 'Main', 'Quick View Form', 'Quick Create', 'Card'), or leave 'type' out for a main form.");
 
+        // Resolved before any lookup, so an unknown name is refused without touching Dataverse.
+        var formPresentation = FormPresentations.Resolve(form.FormPresentation, formType, form.Name);
+
         // A formId is authoritative and never falls back to a name match or a
         // create (see FormNotFoundException). Without one, name + type is the
         // identity: a fresh custom table's main, card and quick view
@@ -41,7 +44,7 @@ public sealed class FormImportService(IDataverseClient dataverseClient, FormJson
 
         if (existing is null)
         {
-            return PreviewCreate(form, formType);
+            return PreviewCreate(form, formType, formPresentation);
         }
 
         var identityMismatchWarning = existing.BuildIdentityMismatchWarning(form);
@@ -85,6 +88,8 @@ public sealed class FormImportService(IDataverseClient dataverseClient, FormJson
             Name = form.Name,
             FormType = formType,
             PatchReport = patchReport,
+            FormPresentation = formPresentation,
+            ExistingFormPresentation = existing.FormPresentation,
         };
     }
 
@@ -93,7 +98,7 @@ public sealed class FormImportService(IDataverseClient dataverseClient, FormJson
     /// patch onto), validated in full, and compared against nothing, so the
     /// whole document is the change.
     /// </summary>
-    private static FormImportPreview PreviewCreate(FormDefinition form, int formType)
+    private static FormImportPreview PreviewCreate(FormDefinition form, int formType, int formPresentation)
     {
         var newFormXml = FormXmlWriter.Write(form);
         var violations = FormControlValidator.Validate(form, new XElement("form"))
@@ -106,29 +111,44 @@ public sealed class FormImportService(IDataverseClient dataverseClient, FormJson
             Name = form.Name,
             FormType = formType,
             Description = form.Description,
+            FormPresentation = formPresentation,
         };
     }
 
     public Task ApplyAsync(Uri environmentUrl, string accessToken, FormImportPreview preview, CancellationToken cancellationToken)
         => ApplyAsync(environmentUrl, accessToken, preview, solutionUniqueName: null, cancellationToken);
 
-    public Task ApplyAsync(Uri environmentUrl, string accessToken, FormImportPreview preview, string? solutionUniqueName, CancellationToken cancellationToken)
+    public async Task ApplyAsync(Uri environmentUrl, string accessToken, FormImportPreview preview, string? solutionUniqueName, CancellationToken cancellationToken)
     {
         if (!preview.IsCreate)
         {
-            return dataverseClient.UpdateSystemFormXmlAsync(environmentUrl, accessToken, preview.FormId, preview.NewFormXml, solutionUniqueName, cancellationToken);
+            // The presentation is its own PATCH, after the FormXML, and only
+            // when it changed. A change to the presentation alone leaves the
+            // FormXML unwritten.
+            if (preview.HasFormXmlChanges || !preview.HasPresentationChange)
+            {
+                await dataverseClient.UpdateSystemFormXmlAsync(environmentUrl, accessToken, preview.FormId, preview.NewFormXml, solutionUniqueName, cancellationToken);
+            }
+
+            if (preview.HasPresentationChange)
+            {
+                await dataverseClient.UpdateSystemFormPresentationAsync(environmentUrl, accessToken, preview.FormId, preview.FormPresentation, solutionUniqueName, cancellationToken);
+            }
+
+            return;
         }
 
         // The writable SystemForm columns Learn lists (no worked create
         // example exists there, so the minimum accepted set is unconfirmed
         // until run live): objecttypecode is the table's logical name, type
-        // the option-set integer.
+        // and formpresentation the option-set integers.
         var body = new JsonObject
         {
             ["name"] = preview.Name,
             ["objecttypecode"] = preview.Entity,
             ["type"] = preview.FormType,
             ["formxml"] = preview.NewFormXml,
+            ["formpresentation"] = preview.FormPresentation,
         };
 
         if (preview.Description is not null)
@@ -136,7 +156,7 @@ public sealed class FormImportService(IDataverseClient dataverseClient, FormJson
             body["description"] = preview.Description;
         }
 
-        return dataverseClient.CreateSystemFormAsync(environmentUrl, accessToken, body, solutionUniqueName, cancellationToken);
+        await dataverseClient.CreateSystemFormAsync(environmentUrl, accessToken, body, solutionUniqueName, cancellationToken);
     }
 
     public Task PublishAsync(Uri environmentUrl, string accessToken, FormImportPreview preview, CancellationToken cancellationToken)

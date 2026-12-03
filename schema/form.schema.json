@@ -37,6 +37,10 @@
       "description": "Only present when false — true (customizable) is the common case. Omit to leave this form customizable; applying this file back won't lock it down.",
       "type": "boolean"
     },
+    "formPresentation": {
+      "description": "How the form is presented: \"ClassicForm\", \"AirForm\" (modern) or \"ConvertedICForm\", the systemform formpresentation option set's own names, matched case-insensitively. Only present when it differs from the default for the form's type. Omit for the default: AirForm for a main, quick view, quick create or card form, which is what the maker portal creates them as (Microsoft documents the column default as ClassicForm), and ClassicForm for any other type. Applying this file back sets the form to the stated or default presentation, so an existing classic main form whose file omits this becomes modern; write \"ClassicForm\" to keep it classic.",
+      "type": "string"
+    },
     "tabs": {
       "description": "The form's tabs, each with its columns, sections, and controls. Empty for a dashboard (not decomposed) or a form Dataverse returned no layout for.",
       "type": "array",

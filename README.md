@@ -791,6 +791,18 @@ the candidate ids to copy into the file as `formId`. A dashboard is refused
 outright, same as `build-xml`. `--solution` adds whatever is created or
 changed to that solution.
 
+**Sets the form's presentation (classic or modern).** `formPresentation` is
+`ClassicForm`, `AirForm` (modern) or `ConvertedICForm`, in any case. Left out,
+it means `AirForm` for a main, quick view, quick create or card form, as the
+maker portal creates them, and `ClassicForm` for any other type; `form export`
+writes it only when a form differs from that default. A new form is created
+with that presentation. On an existing form a different presentation shows in
+the plan as `~ formPresentation: ClassicForm -> AirForm` (with `--whatif` too,
+even when the layout is identical) and is written separately from the FormXML.
+So a file without `formPresentation` imported onto a classic main, quick view,
+quick create or card form switches it to modern; add `formPresentation:
+ClassicForm` to keep it classic.
+
 **Publishes the change automatically** — the form's owning table is
 published right after the write (a created form included), so there's no
 separate manual publish step (e.g. in the maker portal) before end users see

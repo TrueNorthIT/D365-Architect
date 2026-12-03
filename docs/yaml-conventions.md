@@ -56,6 +56,7 @@ omit.
 | `ViewDefinition`, `FormDefinition` | `IsCustomizable` | `true` (**inverted** — see `FalseOrNull`) | Confirmed against every view/form exported this session: `true` with zero exceptions except a handful of genuinely locked-down internal system views/forms, which correctly still show `false` |
 | `FormDefinition` | `Type` | `2` / "Main" | The systemform `type` option set's own documented labels — Main is the ordinary case |
 | `FormDefinition` | `IsDefault` | `false` | Common case for any single form |
+| `FormDefinition` | `FormPresentation` | Per form type (`FormPresentations.DefaultFor`): `1` / "AirForm" for a main, quick view, quick create or card form; `0` / "ClassicForm" for every other type (dashboards, dialogs, task flow forms and so on) | **Deliberately departs from Microsoft's documented column default of `0`** for the four AirForm types, to match the maker portal: a main form created in the portal gets `1`, and the unmanaged forms of those types in a sandbox environment are mostly `1`, while its dashboards, dialogs and task flow forms are all `0`. Import therefore writes the type's default when the key is left out, rather than leaving the column to the platform, so an existing classic main form whose YAML omits `formPresentation` is switched to modern (shown in the plan; write `formPresentation: ClassicForm` to keep it classic). Names match case-insensitively; an unknown one is refused, naming it |
 | `FormDefinition` | `FormActivationState` | `1` / "Active" | Common case for any form actually in use (Inactive = an unpublished draft) |
 | `FormControl` | `Disabled` | `false` | Common case — most controls are enabled |
 | `FormControl` | `Visible` | `true` (**inverted** — see `FalseOrNull`) | Common case — most controls are visible; `false` confirmed live on 11 real fields across 5 forms |
@@ -586,8 +587,9 @@ table + name + `type` (`type` absent = Main), not name alone: a new custom
 table's main, card and quick view forms are all named "Information"
 (confirmed live), so a name can't tell them apart. No match creates the
 form (`IDataverseClient.CreateSystemFormAsync`): `POST systemforms` with
-`name`, `objecttypecode`, `type` (the option-set integer), `formxml`, and
-`description` when the file gives one. `--solution` adds the
+`name`, `objecttypecode`, `type` (the option-set integer), `formxml`,
+`formpresentation` (the file's `formPresentation`, or the default for the
+form's type — see the Rule 1 table), and `description` when the file gives one. `--solution` adds the
 `MSCRM.SolutionUniqueName` header. Learn gives no worked example for a form
 create, so the minimal body is confirmed only by live use: a `solution import`
 created three new main forms this way. The preview shows it as `+ form '<name>'
@@ -597,6 +599,20 @@ the candidate ids to use as `formId`). A `formId` that matches nothing is
 `FormNotFoundException` and never creates a form. A `type` that isn't one of
 Dataverse's is refused. A dashboard is refused outright, same as `build-xml`,
 for the same reason (`FormXmlWriter` itself refuses).
+
+**Sets the form's presentation.** On a create, `formpresentation` goes in the
+body above (confirmed live: a form created with `1` reads back as `1` at once).
+On an update, the live `formpresentation` is compared with what the file asks
+for (`formPresentation`, or the default for the form's type), and a difference
+is a change in its own right: the plan shows `~ formPresentation: ClassicForm
+-> AirForm` even when the FormXML is identical, `--whatif` included, and the
+apply writes it with a separate `PATCH systemforms(id)` of `formpresentation`
+alone (`IDataverseClient.UpdateSystemFormPresentationAsync`), never inside the
+FormXML write. Confirmed live that the PATCH lands as an unpublished change,
+like a FormXML write: `RetrieveUnpublished` reads the new value while a plain
+read still returns the old one. `form import` publishes the table after the
+write unless `--no-publish`; that the publish then makes the new value the
+published one is not yet confirmed live.
 
 **Matching by name + type can reach an auto-made form.** Because the match is
 name + type, a file for a new table that names "Information" with the type of

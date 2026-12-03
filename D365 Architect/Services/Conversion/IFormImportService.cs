@@ -31,7 +31,9 @@ namespace D365Architect.Services.Conversion;
 ///
 /// <see cref="IImportService{TInput,TPreview}.ApplyAsync"/> only writes the
 /// rebuilt FormXML (see
-/// <see cref="Dataverse.IDataverseClient.UpdateSystemFormXmlAsync(Uri, string, Guid, string, CancellationToken)"/>) — it
+/// <see cref="Dataverse.IDataverseClient.UpdateSystemFormXmlAsync(Uri, string, Guid, string, CancellationToken)"/>)
+/// and, when it changed, the form's presentation as a separate write (see
+/// <see cref="Dataverse.IDataverseClient.UpdateSystemFormPresentationAsync"/>) — it
 /// deliberately doesn't publish. Publishing the form's owning table is
 /// <see cref="PublishAsync"/>'s own, separate step instead, as for every
 /// other import: `form import` calls it right after <c>ApplyAsync</c>
@@ -103,8 +105,21 @@ public interface IFormImportService : IImportService<FormDefinition, FormImportP
 /// </param>
 public sealed record FormImportPreview(Guid FormId, string Entity, string ExistingFormXml, string NewFormXml, string ExistingComparableFormXml, IReadOnlyList<FormXmlValidationMessage> Violations, string? IdentityMismatchWarning = null)
 {
-    /// <summary>False when <see cref="ExistingComparableFormXml"/> (the live form) and <see cref="NewFormXml"/> are identical.</summary>
-    public bool HasChanges => IsCreate || ExistingComparableFormXml != NewFormXml;
+    /// <summary>
+    /// False when <see cref="ExistingComparableFormXml"/> (the live form) and <see cref="NewFormXml"/> are identical
+    /// and the form's presentation stays the same (see <see cref="HasPresentationChange"/>).
+    /// </summary>
+    public bool HasChanges => IsCreate || HasFormXmlChanges || HasPresentationChange;
+
+    /// <summary>True when an existing form's rebuilt FormXML differs from the live one, so an update writes it.</summary>
+    public bool HasFormXmlChanges => !IsCreate && ExistingComparableFormXml != NewFormXml;
+
+    /// <summary>
+    /// True when an existing form's live <see cref="ExistingFormPresentation"/> is known and differs from
+    /// <see cref="FormPresentation"/>, so an update writes the presentation. A live value that wasn't read (null)
+    /// is never a change.
+    /// </summary>
+    public bool HasPresentationChange => !IsCreate && ExistingFormPresentation is { } existingPresentation && existingPresentation != FormPresentation;
 
     /// <summary>
     /// What the patch changed, split by <see cref="FormPatchVerifier"/> into
@@ -126,15 +141,17 @@ public sealed record FormImportPreview(Guid FormId, string Entity, string Existi
     /// <summary>The systemform <c>type</c> option-set value matched on (and, for a create, sent): 2 Main, 6 Quick View Form, 7 Quick Create, 11 Card, ...</summary>
     public int FormType { get; init; } = 2;
 
-    /// <summary>The YAML's description — sent on a create only (null = left out of the body); an update writes FormXML alone, as before.</summary>
+    /// <summary>The YAML's description — sent on a create only (null = left out of the body); an update leaves the live description as it is.</summary>
     public string? Description { get; init; }
 
     /// <summary>
-    /// STUB (issue #100, added only so the failing tests compile - nothing sets it yet).
-    /// The <c>formpresentation</c> the import will write: 0 Classic, 1 Air (modern), 2 ConvertedIC.
+    /// The <c>formpresentation</c> the YAML asks for (0 ClassicForm, 1 AirForm, 2 ConvertedICForm): its
+    /// <c>formPresentation</c>, or the default for <see cref="FormType"/> when that is left out (see
+    /// <see cref="FormPresentations"/>). Sent in a create's body; written to an existing form only when
+    /// <see cref="HasPresentationChange"/>.
     /// </summary>
     public int FormPresentation { get; init; }
 
-    /// <summary>STUB (issue #100). The live form's <c>formpresentation</c> before the import; null for a create.</summary>
+    /// <summary>The live form's <c>formpresentation</c> before the import; null for a create, or when it wasn't read.</summary>
     public int? ExistingFormPresentation { get; init; }
 }

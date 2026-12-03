@@ -31,9 +31,9 @@ namespace D365Architect.Services.Conversion.Models;
 /// exported before this field existed), but it's no longer the only one
 /// that matters for matching a server-side form. <c>formidunique</c> is
 /// still excluded — a second, redundant GUID Dataverse doesn't actually use
-/// for lookups. Also excluded: <c>formpresentation</c> (Classic/Air/
-/// ConvertedIC) — a rendering detail rather than something worth
-/// round-tripping until a real need for it shows up.
+/// for lookups. <c>formpresentation</c> (classic or modern) is captured as
+/// <see cref="FormPresentation"/>, because a form created without it would
+/// otherwise come out classic.
 ///
 /// This model was audited property-by-property against Microsoft's own
 /// FormXML schema (https://learn.microsoft.com/power-apps/developer/model-driven-apps/form-xml-schema)
@@ -52,8 +52,8 @@ namespace D365Architect.Services.Conversion.Models;
 /// already captures). Also excluded: the form root's own display attributes
 /// (`showImage`, `shownavigationbar`, `maxWidth`, `hasmargin`, and
 /// `headerdensity`/`showinformselector`, which aren't even in Microsoft's
-/// published schema) — chrome/rendering settings for the whole form shell,
-/// same reasoning as <c>formpresentation</c> above.
+/// published schema) — chrome/rendering settings for the whole form shell
+/// rather than anything worth round-tripping until a real need shows up.
 ///
 /// None of that is necessarily lost forever on the way back out, though:
 /// <c>form build-xml</c> patches onto the form's existing live FormXML
@@ -131,11 +131,18 @@ public sealed class FormDefinition
     public bool? IsCustomizable { get; init; }
 
     /// <summary>
-    /// STUB (issue #100, added only so the failing tests compile - no behaviour behind it yet).
-    /// How the form is presented: "ClassicForm", "AirForm" (modern) or "ConvertedICForm" - the systemform
-    /// <c>formpresentation</c> option set's own names. Absent means AirForm (1), the maker portal's default.
+    /// How the form is presented: "ClassicForm", "AirForm" (modern) or
+    /// "ConvertedICForm", the systemform formpresentation option set's own
+    /// names, matched case-insensitively. Only present when it differs from
+    /// the default for the form's type. Omit for the default: AirForm for a
+    /// main, quick view, quick create or card form, which is what the maker
+    /// portal creates them as (Microsoft documents the column default as
+    /// ClassicForm), and ClassicForm for any other type. Applying this file
+    /// back sets the form to the stated or default presentation, so an
+    /// existing classic main form whose file omits this becomes modern; write
+    /// "ClassicForm" to keep it classic.
     /// </summary>
-    [YamlMember(Order = 7)]
+    [YamlMember(Order = 8)]
     public string? FormPresentation { get; init; }
 
     /// <summary>
@@ -143,15 +150,15 @@ public sealed class FormDefinition
     /// Empty for a dashboard (not decomposed) or a form Dataverse returned
     /// no layout for.
     /// </summary>
-    [YamlMember(Order = 8)]
+    [YamlMember(Order = 9)]
     public IReadOnlyList<FormTab> Tabs { get; init; } = [];
 
     /// <summary>Controls pinned to the form's header bar, outside any tab. Absent when the form has none.</summary>
-    [YamlMember(Order = 9)]
+    [YamlMember(Order = 10)]
     public IReadOnlyList<FormControl>? HeaderControls { get; init; }
 
     /// <summary>Controls pinned to the form's footer bar, outside any tab. Absent when the form has none.</summary>
-    [YamlMember(Order = 10)]
+    [YamlMember(Order = 11)]
     public IReadOnlyList<FormControl>? FooterControls { get; init; }
 
     /// <summary>
@@ -159,11 +166,11 @@ public sealed class FormDefinition
     /// common on an Interactive-experience-style form built from an older
     /// one. Absent when this form has no ancestor.
     /// </summary>
-    [YamlMember(Order = 11)]
+    [YamlMember(Order = 12)]
     public string? Ancestor { get; init; }
 
     /// <summary>Fields the form tracks but never renders on any tab. Absent when there are none.</summary>
-    [YamlMember(Order = 12)]
+    [YamlMember(Order = 13)]
     public IReadOnlyList<FormHiddenField>? HiddenFields { get; init; }
 
     /// <summary>
@@ -171,14 +178,14 @@ public sealed class FormDefinition
     /// Absent when the form has none (every published Main form has one,
     /// but not every form type does).
     /// </summary>
-    [YamlMember(Order = 13)]
+    [YamlMember(Order = 14)]
     public FormDisplayCondition? DisplayCondition { get; init; }
 
     /// <summary>JavaScript libraries this form loads. Absent when there are none.</summary>
-    [YamlMember(Order = 14)]
+    [YamlMember(Order = 15)]
     public IReadOnlyList<FormLibrary>? Libraries { get; init; }
 
     /// <summary>The form's business logic — event/handler bindings, not layout. Absent when there are none.</summary>
-    [YamlMember(Order = 15)]
+    [YamlMember(Order = 16)]
     public IReadOnlyList<FormEvent>? Events { get; init; }
 }
