@@ -23,16 +23,25 @@ internal static class FormXmlValidationConsole
             ? $"[red]{violations.Count} schema violation(s) against Microsoft's own FormXML schema — {blocking} of them NOT a confirmed-safe pattern (see FormXmlValidationMessage.IsKnownHarmless):[/]"
             : $"[yellow]{violations.Count} schema violation(s) against Microsoft's own FormXML schema — all of them the one confirmed-safe pattern (see FormXmlValidationMessage.IsKnownHarmless):[/]");
 
-        foreach (var violation in violations)
+        // Blocking violations first, then known-harmless ones; OrderBy is stable, so each group keeps document order.
+        foreach (var violation in violations.OrderBy(violation => violation.IsKnownHarmless))
         {
             var color = violation.IsKnownHarmless ? "yellow" : "red";
             AnsiConsole.WriteLine();
-            AnsiConsole.MarkupLine($"[{color}]  [[{violation.Severity}]] Line {violation.LineNumber}, position {violation.LinePosition}: {violation.Message.EscapeMarkup()}[/]");
+            AnsiConsole.MarkupLine($"[{color}]  [[{PrefixFor(violation)}]] Line {violation.LineNumber}, position {violation.LinePosition}: {violation.Message.EscapeMarkup()}[/]");
             AnsiConsole.MarkupLine($"[grey]    {HighlightSnippet(violation.Snippet, violation.SnippetCaretOffset)}[/]");
         }
 
         AnsiConsole.WriteLine();
     }
+
+    /// <summary>
+    /// The bracketed word in front of a violation: <c>Safe</c> for a known-harmless one, so a line that does not block an
+    /// import cannot be mistaken for one that does once the colour is lost (piped, logged or copied output); otherwise
+    /// .NET's own severity (<c>Error</c> or <c>Warning</c>), since either blocks an import.
+    /// </summary>
+    private static string PrefixFor(FormXmlValidationMessage violation) =>
+        violation.IsKnownHarmless ? "Safe" : violation.Severity.ToString();
 
     /// <summary>
     /// Renders <paramref name="snippet"/> with the character at
