@@ -534,6 +534,15 @@ means re-running `build-xml` on unchanged YAML produces byte-identical
 FormXML — useful for diffing, and for not making every apply look like a
 change even when nothing did.
 
+A tab, section or cell id is also seeded with the form it belongs to: the
+table logical name, the form name and the form type code (for example
+`tn_site/Site Main/2`). Dataverse stores tab, section and cell labels
+per element id, across forms, so two forms that use the same element
+names must still get different ids, or a label set on one would change
+the other. A form that already exists keeps its live ids: the patch
+matches tabs by name, sections by tab and name and cells by control id,
+so only elements the YAML adds get a new id.
+
 **A tab or section can genuinely have no `name` attribute at all** (a real
 "Card" form's tabs, confirmed live) — only a `label`. `FormXmlWriter` never
 invents one to fill the gap; the fallback used for id-seeding (falling back

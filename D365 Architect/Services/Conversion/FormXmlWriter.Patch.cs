@@ -45,10 +45,10 @@ public static partial class FormXmlWriter
     /// <c>&lt;labels&gt;&lt;label description="Invoice Centre Name" languagecode="1033" /&gt;&lt;/labels&gt;</c>),
     /// so a file that leaves <c>label</c> out has nothing to compare.
     /// </summary>
-    internal static (XElement Cell, List<XElement> ControlDescriptions) RenderCell(string scopeKey, FormControl control, string? liveUniqueId, bool dropLabels = false)
+    internal static (XElement Cell, List<XElement> ControlDescriptions) RenderCell(string formSeed, string scopeKey, FormControl control, string? liveUniqueId, bool dropLabels = false)
     {
         var controlDescriptions = new List<XElement>();
-        var cell = WriteCell(scopeKey, control, controlDescriptions);
+        var cell = WriteCell(formSeed, scopeKey, control, controlDescriptions);
 
         if (liveUniqueId is not null)
         {
@@ -70,13 +70,13 @@ public static partial class FormXmlWriter
     }
 
     /// <summary>A tab as written, without its columns: the part of it that's the tab's own.</summary>
-    internal static XElement RenderTabShell(FormTab tab) => Without(WriteTab(tab, []), "columns");
+    internal static XElement RenderTabShell(string formSeed, FormTab tab) => Without(WriteTab(formSeed, tab, []), "columns");
 
     /// <summary>A column as written, without its sections.</summary>
-    internal static XElement RenderColumnShell(string tabScopeKey, FormColumn column) => Without(WriteColumn(tabScopeKey, column, []), "sections");
+    internal static XElement RenderColumnShell(string formSeed, string tabScopeKey, FormColumn column) => Without(WriteColumn(formSeed, tabScopeKey, column, []), "sections");
 
     /// <summary>A section as written, without its rows.</summary>
-    internal static XElement RenderSectionShell(string tabScopeKey, FormSection section) => Without(WriteSection(tabScopeKey, section, []), "rows");
+    internal static XElement RenderSectionShell(string formSeed, string tabScopeKey, FormSection section) => Without(WriteSection(formSeed, tabScopeKey, section, []), "rows");
 
     /// <summary>
     /// The form-level blocks a patch merges as wholes, rendered from a model:
@@ -192,6 +192,11 @@ public static partial class FormXmlWriter
     {
         private readonly FormDefinition _yaml;
         private readonly FormDefinition _liveModel;
+        // Seeds the ids of every tab, section and cell this patch renders
+        // (issue #107). Taken from the YAML alone, because the live model has
+        // no table, name or type: both renders of a three-way merge use it, so
+        // they agree on every id and only real changes show up.
+        private readonly string _formSeed;
         private readonly XElement _form;
         private readonly bool _allowRemovals;
 
@@ -218,6 +223,7 @@ public static partial class FormXmlWriter
         public FormPatcher(FormDefinition yaml, XElement existingForm, bool allowRemovals)
         {
             _yaml = yaml;
+            _formSeed = FormSeed(yaml);
             _allowRemovals = allowRemovals;
             _form = new XElement(existingForm);
             _liveModel = FormJsonDefinitionReader.ReadFormXml(existingForm);
@@ -300,14 +306,14 @@ public static partial class FormXmlWriter
             {
                 if (_liveTabs.TryGetValue(TabKey(tab), out var live) && _placed.Add(live.Element))
                 {
-                    Merge(live.Element, RenderTabShell(live.Model), RenderTabShell(tab), removeMissing: true);
+                    Merge(live.Element, RenderTabShell(_formSeed, live.Model), RenderTabShell(_formSeed, tab), removeMissing: true);
                     PlaceAfter(live.Element, previous, tabsElement);
                     MergeColumns(live.Element, live.Model, tab);
                     previous = live.Element;
                 }
                 else
                 {
-                    var element = RenderTabShell(tab);
+                    var element = RenderTabShell(_formSeed, tab);
                     element.Add(new XElement("columns"));
                     InsertAfter(tabsElement, previous, element);
                     _placed.Add(element);
@@ -331,12 +337,12 @@ public static partial class FormXmlWriter
                 {
                     columnElement = liveColumns[i];
                     var liveColumn = liveModel is not null && i < liveModel.Columns.Count ? liveModel.Columns[i] : null;
-                    var baseRender = liveColumn is not null ? RenderColumnShell(tabScopeKey, liveColumn) : new XElement("column");
-                    Merge(columnElement, baseRender, RenderColumnShell(tabScopeKey, column), removeMissing: true);
+                    var baseRender = liveColumn is not null ? RenderColumnShell(_formSeed, tabScopeKey, liveColumn) : new XElement("column");
+                    Merge(columnElement, baseRender, RenderColumnShell(_formSeed, tabScopeKey, column), removeMissing: true);
                 }
                 else
                 {
-                    columnElement = RenderColumnShell(tabScopeKey, column);
+                    columnElement = RenderColumnShell(_formSeed, tabScopeKey, column);
                     columnElement.Add(new XElement("sections"));
                     columnsElement.Add(columnElement);
                 }
@@ -358,7 +364,7 @@ public static partial class FormXmlWriter
                 {
                     sectionElement = live.Element;
                     liveModel = live.Model;
-                    Merge(sectionElement, RenderSectionShell(tabScopeKey, live.Model), RenderSectionShell(tabScopeKey, section), removeMissing: true);
+                    Merge(sectionElement, RenderSectionShell(_formSeed, tabScopeKey, live.Model), RenderSectionShell(_formSeed, tabScopeKey, section), removeMissing: true);
                     PlaceAfter(sectionElement, previous, sectionsElement);
                     MergeControls(sectionElement.Element("rows") ?? AddChild(sectionElement, new XElement("rows")), section.Controls, $"{tabScopeKey}/{SectionKey(section)}", _bodyCells);
                 }
@@ -369,7 +375,7 @@ public static partial class FormXmlWriter
                     // any field it takes over from elsewhere on the form keeps
                     // its live cell.
                     var collected = new List<XElement>();
-                    sectionElement = WriteSection(tabScopeKey, section, collected);
+                    sectionElement = WriteSection(_formSeed, tabScopeKey, section, collected);
                     InsertAfter(sectionsElement, previous, sectionElement);
                     _placed.Add(sectionElement);
                     RecordControlDescriptions(sectionElement, collected);
@@ -423,7 +429,7 @@ public static partial class FormXmlWriter
                 }
                 else
                 {
-                    var (newCell, descriptions) = RenderCell(scopeKey, control, liveUniqueId: null);
+                    var (newCell, descriptions) = RenderCell(_formSeed, scopeKey, control, liveUniqueId: null);
                     _newControlDescriptions[newCell] = descriptions;
                     InsertInOwnRow(newCell, previousCell, rowsElement, isLastPresentHere);
                     _placed.Add(newCell);
@@ -442,8 +448,8 @@ public static partial class FormXmlWriter
         {
             var liveUniqueId = (string?)cell.Element("control")?.Attribute("uniqueid");
             var dropLabels = control.Label is null;
-            var (baseRender, _) = RenderCell(PatchScope, _liveCellModels.GetValueOrDefault(cell) ?? control, liveUniqueId, dropLabels);
-            var (newRender, descriptions) = RenderCell(PatchScope, control, liveUniqueId, dropLabels);
+            var (baseRender, _) = RenderCell(_formSeed, PatchScope, _liveCellModels.GetValueOrDefault(cell) ?? control, liveUniqueId, dropLabels);
+            var (newRender, descriptions) = RenderCell(_formSeed, PatchScope, control, liveUniqueId, dropLabels);
             _newControlDescriptions[cell] = descriptions;
             Merge(cell, baseRender, newRender, removeMissing: true);
         }
@@ -648,7 +654,7 @@ public static partial class FormXmlWriter
             if (area is null)
             {
                 var collected = new List<XElement>();
-                area = WriteHeaderOrFooter(name, controls, collected);
+                area = WriteHeaderOrFooter(_formSeed, name, controls, collected);
                 AddTopLevel(area);
                 RecordControlDescriptions(area, collected);
                 return;
@@ -692,7 +698,7 @@ public static partial class FormXmlWriter
         private void MergeControlDescriptions()
         {
             List<XElement> BaseDescriptions(KeyValuePair<XElement, FormControl> live) =>
-                RenderCell(PatchScope, live.Value, (string?)live.Key.Element("control")?.Attribute("uniqueid")).ControlDescriptions;
+                RenderCell(_formSeed, PatchScope, live.Value, (string?)live.Key.Element("control")?.Attribute("uniqueid")).ControlDescriptions;
 
             var baseDescriptions = _liveCellModels.SelectMany(BaseDescriptions).ToList();
             var newDescriptions = _newControlDescriptions.Values.SelectMany(d => d)

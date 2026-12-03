@@ -68,6 +68,7 @@ public static partial class FormXmlWriter
         // written — see WriteCell. Order doesn't matter: FormType declares
         // its top-level children as an unordered xs:all group.
         var controlDescriptions = new List<XElement>();
+        var formSeed = FormSeed(form);
 
         var formEl = new XElement("form");
 
@@ -79,14 +80,14 @@ public static partial class FormXmlWriter
             ? new XElement("hiddencontrols", form.HiddenFields.Select(WriteHiddenField))
             : null);
 
-        ReplaceManagedChild(formEl, "tabs", new XElement("tabs", form.Tabs.Select(tab => WriteTab(tab, controlDescriptions))));
+        ReplaceManagedChild(formEl, "tabs", new XElement("tabs", form.Tabs.Select(tab => WriteTab(formSeed, tab, controlDescriptions))));
 
         ReplaceManagedChild(formEl, "header", form.HeaderControls is { Count: > 0 }
-            ? WriteHeaderOrFooter("header", form.HeaderControls, controlDescriptions)
+            ? WriteHeaderOrFooter(formSeed, "header", form.HeaderControls, controlDescriptions)
             : null);
 
         ReplaceManagedChild(formEl, "footer", form.FooterControls is { Count: > 0 }
-            ? WriteHeaderOrFooter("footer", form.FooterControls, controlDescriptions)
+            ? WriteHeaderOrFooter(formSeed, "footer", form.FooterControls, controlDescriptions)
             : null);
 
         ReplaceManagedChild(formEl, "events", form.Events is { Count: > 0 }
@@ -157,14 +158,32 @@ public static partial class FormXmlWriter
         return element;
     }
 
-    private static XElement WriteTab(FormTab tab, List<XElement> controlDescriptions)
+    /// <summary>
+    /// The form's identity, for seeding the ids of the tabs, sections and
+    /// cells this tool writes (issue #107): the table logical name, the form
+    /// name and the form type code, e.g. <c>tn_site/Site Main/2</c>.
+    /// Dataverse stores tab, section and cell labels per element id, across
+    /// forms, so ids seeded from element names alone made two forms that use
+    /// the same names share their labels. This is the identity
+    /// <see cref="FormImportService"/> matches a file without a <c>formId</c>
+    /// on, and it exists before the form is created, when there is no formid
+    /// to seed from. The type is the numeric code, so leaving <c>type</c> out
+    /// and writing <c>Main</c> give the same ids.
+    /// </summary>
+    internal static string FormSeed(FormDefinition form)
+    {
+        var typeSeed = FormJsonDefinitionReader.TryGetFormTypeCode(form.Type)?.ToString() ?? form.Type;
+        return $"{form.Entity}/{form.Name}/{typeSeed}";
+    }
+
+    private static XElement WriteTab(string formSeed, FormTab tab, List<XElement> controlDescriptions)
     {
         // A real tab (e.g. a "Card" form's tabs) can genuinely have no
         // `name` attribute at all, only a label — this key is only ever
         // used to seed deterministic ids further down, never written out
         // as a `name` attribute unless the tab actually had one.
         var scopeKey = tab.Name ?? tab.Label ?? "tab";
-        var element = new XElement("tab", new XAttribute("id", DeterministicGuid("tab", scopeKey)));
+        var element = new XElement("tab", new XAttribute("id", DeterministicGuid("tab", formSeed, scopeKey)));
 
         if (tab.Name is not null)
         {
@@ -191,16 +210,16 @@ public static partial class FormXmlWriter
             element.SetAttributeValue("availableforphone", tab.AvailableOnPhone.Value ? "true" : "false");
         }
 
-        element.Add(new XElement("columns", tab.Columns.Select(column => WriteColumn(scopeKey, column, controlDescriptions))));
+        element.Add(new XElement("columns", tab.Columns.Select(column => WriteColumn(formSeed, scopeKey, column, controlDescriptions))));
         return element;
     }
 
-    private static XElement WriteColumn(string tabScopeKey, FormColumn column, List<XElement> controlDescriptions) => new(
+    private static XElement WriteColumn(string formSeed, string tabScopeKey, FormColumn column, List<XElement> controlDescriptions) => new(
         "column",
         new XAttribute("width", column.Width ?? "100%"),
-        new XElement("sections", column.Sections.Select(section => WriteSection(tabScopeKey, section, controlDescriptions))));
+        new XElement("sections", column.Sections.Select(section => WriteSection(formSeed, tabScopeKey, section, controlDescriptions))));
 
-    private static XElement WriteSection(string tabScopeKey, FormSection section, List<XElement> controlDescriptions)
+    private static XElement WriteSection(string formSeed, string tabScopeKey, FormSection section, List<XElement> controlDescriptions)
     {
         // Same reasoning as WriteTab's scopeKey: only ever written out as
         // `name` when the section genuinely had one.
@@ -208,7 +227,7 @@ public static partial class FormXmlWriter
         var columns = section.Columns ?? 1;
         var scopeKey = $"{tabScopeKey}/{sectionScopeKey}";
 
-        var element = new XElement("section", new XAttribute("id", DeterministicGuid("section", scopeKey)));
+        var element = new XElement("section", new XAttribute("id", DeterministicGuid("section", formSeed, scopeKey)));
 
         if (section.Name is not null)
         {
@@ -241,7 +260,7 @@ public static partial class FormXmlWriter
         }
 
         element.Add(new XElement("rows", RegroupIntoRows(section.Controls, columns)
-            .Select(row => new XElement("row", row.Select(control => WriteCell(scopeKey, control, controlDescriptions))))));
+            .Select(row => new XElement("row", row.Select(control => WriteCell(formSeed, scopeKey, control, controlDescriptions))))));
         return element;
     }
 
@@ -340,11 +359,11 @@ public static partial class FormXmlWriter
     /// spanning N rows is followed by N - 1 empty rows, the same as in a
     /// single-column section.
     /// </summary>
-    private static XElement WriteHeaderOrFooter(string elementName, IReadOnlyList<FormControl> controls, List<XElement> controlDescriptions) => new(
+    private static XElement WriteHeaderOrFooter(string formSeed, string elementName, IReadOnlyList<FormControl> controls, List<XElement> controlDescriptions) => new(
         elementName,
         new XAttribute("id", DeterministicGuid(elementName)),
         new XElement("rows", RegroupIntoRows(controls, columns: 1)
-            .Select(row => new XElement("row", row.Select(control => WriteCell(elementName, control, controlDescriptions))))));
+            .Select(row => new XElement("row", row.Select(control => WriteCell(formSeed, elementName, control, controlDescriptions))))));
 
     /// <summary>
     /// Which grid columns of a section the rows above the current one cover
@@ -391,9 +410,9 @@ public static partial class FormXmlWriter
         public void NextRow() => Row++;
     }
 
-    private static XElement WriteCell(string scopeKey, FormControl control, List<XElement> controlDescriptions)
+    private static XElement WriteCell(string formSeed, string scopeKey, FormControl control, List<XElement> controlDescriptions)
     {
-        var cell = new XElement("cell", new XAttribute("id", DeterministicGuid("cell", scopeKey, control.Id)));
+        var cell = new XElement("cell", new XAttribute("id", DeterministicGuid("cell", formSeed, scopeKey, control.Id)));
 
         if (control.Visible == false)
         {

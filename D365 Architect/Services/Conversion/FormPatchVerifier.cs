@@ -259,18 +259,23 @@ public static class FormPatchVerifier
         private static IEnumerable<string> HandlersOf(FormDefinition form) =>
             (form.Events ?? []).SelectMany(e => (e.Handlers ?? []).Concat(e.InternalHandlers ?? []).Select(h => $"{h.FunctionName}' on '{e.Name}"));
 
+        // The live and YAML renders compared here only need to agree on ids, so
+        // both use one seed rather than the form's own (the live model has no
+        // table, name or type to build one from).
+        private const string CompareSeed = "verify";
+
         private static bool SameTab(FormTab live, FormTab yaml) =>
-            XNode.DeepEquals(FormXmlWriter.RenderTabShell(live), FormXmlWriter.RenderTabShell(yaml))
+            XNode.DeepEquals(FormXmlWriter.RenderTabShell(CompareSeed, live), FormXmlWriter.RenderTabShell(CompareSeed, yaml))
             && live.Columns.Count == yaml.Columns.Count
             && live.Columns.Zip(yaml.Columns).All(pair =>
-                XNode.DeepEquals(FormXmlWriter.RenderColumnShell("", pair.First), FormXmlWriter.RenderColumnShell("", pair.Second))
+                XNode.DeepEquals(FormXmlWriter.RenderColumnShell(CompareSeed, "", pair.First), FormXmlWriter.RenderColumnShell(CompareSeed, "", pair.Second))
                 && pair.First.Sections.Select(FormXmlWriter.SectionKey).SequenceEqual(pair.Second.Sections.Select(FormXmlWriter.SectionKey)));
 
         // A changed span changes the section's layout, not just the control:
         // the patcher may add empty rows below it so nothing sits under the
         // span, and those shift every later row.
         private static bool SameSection(string key, FormSection live, FormSection yaml) =>
-            XNode.DeepEquals(FormXmlWriter.RenderSectionShell(key, live), FormXmlWriter.RenderSectionShell(key, yaml))
+            XNode.DeepEquals(FormXmlWriter.RenderSectionShell(CompareSeed, key, live), FormXmlWriter.RenderSectionShell(CompareSeed, key, yaml))
             && live.Controls.Select(Layout).SequenceEqual(yaml.Controls.Select(Layout));
 
         private static (string Id, int RowSpan, int ColumnSpan) Layout(FormControl control) =>
@@ -279,7 +284,7 @@ public static class FormPatchVerifier
         private static bool SameControl(FormControl live, FormControl yaml)
         {
             var dropLabels = yaml.Label is null;
-            return XNode.DeepEquals(FormXmlWriter.RenderCell("verify", live, null, dropLabels).Cell, FormXmlWriter.RenderCell("verify", yaml, null, dropLabels).Cell);
+            return XNode.DeepEquals(FormXmlWriter.RenderCell(CompareSeed, "verify", live, null, dropLabels).Cell, FormXmlWriter.RenderCell(CompareSeed, "verify", yaml, null, dropLabels).Cell);
         }
 
         private static List<(string Key, string Name, FormSection Section)> SectionsOf(FormDefinition form) =>
