@@ -611,8 +611,8 @@ alone (`IDataverseClient.UpdateSystemFormPresentationAsync`), never inside the
 FormXML write. Confirmed live that the PATCH lands as an unpublished change,
 like a FormXML write: `RetrieveUnpublished` reads the new value while a plain
 read still returns the old one. `form import` publishes the table after the
-write unless `--no-publish`; that the publish then makes the new value the
-published one is not yet confirmed live.
+write unless `--no-publish`, and confirmed live that the publish makes the new
+value the published one: after the import, a plain read returns the new value.
 
 **Matching by name + type can reach an auto-made form.** Because the match is
 name + type, a file for a new table that names "Information" with the type of

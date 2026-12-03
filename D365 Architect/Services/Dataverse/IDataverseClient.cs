@@ -621,8 +621,8 @@ public interface IDataverseClient
     /// with <c>MSCRM.SolutionUniqueName</c> when a solution is given. A separate write from
     /// <see cref="UpdateSystemFormXmlAsync(Uri, string, Guid, string, string?, CancellationToken)"/>, so a presentation
     /// change never rides on a FormXML write. Confirmed live: the PATCH lands as an unpublished change, like a FormXML
-    /// write (<c>RetrieveUnpublished</c> reads the new value, a plain read still the old one); that publishing the
-    /// table then makes it the published value is not yet confirmed live. A create's <c>formpresentation</c>, by contrast, reads back at once.
+    /// write (<c>RetrieveUnpublished</c> reads the new value, a plain read still the old one), and publishing the
+    /// table then makes it the published value (also confirmed live). A create's <c>formpresentation</c>, by contrast, reads back at once.
     /// </summary>
     Task UpdateSystemFormPresentationAsync(Uri environmentUrl, string accessToken, Guid formId, int formPresentation, string? solutionUniqueName, CancellationToken cancellationToken);
 
