@@ -1,0 +1,98 @@
+using System.Xml.Linq;
+using D365Architect.Services.Conversion.Models;
+
+namespace D365Architect.Services.Conversion;
+
+/// <summary>What the merge is given. Pure data: no Dataverse access happens inside the merge.</summary>
+/// <param name="Yaml">The file being imported.</param>
+/// <param name="LiveDiff">The table's current unmanaged <c>&lt;RibbonDiffXml&gt;</c> (an empty diff when it has none).</param>
+/// <param name="EffectiveRibbons">The effective ribbon for each location the YAML names (key: "form", "homeGrid", "subGrid").</param>
+/// <param name="AllowRemovals">Remove live fragments no YAML entry claims, instead of keeping them.</param>
+public sealed record RibbonMergeInput(RibbonDefinition Yaml, XElement LiveDiff, IReadOnlyDictionary<string, EffectiveRibbon> EffectiveRibbons, bool AllowRemovals);
+
+/// <summary>How one fragment of the diff fares in the merge.</summary>
+public enum RibbonPlanAction
+{
+    /// <summary>New: no live fragment has its key.</summary>
+    Add,
+
+    /// <summary>A live fragment with its key is replaced by a different one.</summary>
+    Change,
+
+    /// <summary>Live, claimed by no YAML entry, and dropped because of <c>--allow-removals</c>.</summary>
+    Remove,
+
+    /// <summary>Live, claimed by no YAML entry, and kept (shown as "would remove").</summary>
+    KeptNotInYaml,
+}
+
+/// <summary>One line of the import plan, e.g. "+ CustomAction tn.tn_example.Form.Extend.CustomAction (button tn.tn_example.Form.Extend, form)".</summary>
+/// <param name="FragmentKey">The fragment's identity, as in <c>docs/ribbon-design.md</c> ("Fragment keys"), e.g. "CommandDefinition:Mscrm.SavePrimary".</param>
+/// <param name="Owner">The YAML entry the fragment belongs to (e.g. "button tn.tn_example.Form.Extend (form)"), or null for one no entry claims.</param>
+public sealed record RibbonPlanItem(RibbonPlanAction Action, string FragmentKey, string? Owner);
+
+/// <summary>A reason the YAML can't be imported (REQ-17). <paramref name="Path"/> locates it in the file, e.g. "ribbons[form].buttons[tn.tn_example.Form.Extend].after".</summary>
+public sealed record RibbonValidationError(string Path, string Message);
+
+/// <summary>
+/// The merge's result. When <see cref="Errors"/> is non-empty nothing else may be used
+/// and nothing is written. <see cref="HasChanges"/> is false when the merged diff is
+/// equivalent to the live one (the comparison in <c>docs/ribbon-design.md</c>), which is
+/// what makes a second import of the same file report no changes.
+/// </summary>
+/// <param name="MergedDiff">The complete diff to import: every live fragment kept or replaced in its place, new fragments appended in their section.</param>
+/// <param name="ComparableLiveDiff">The live diff normalised the same way as <paramref name="MergedDiff"/>, for the printed diff.</param>
+/// <param name="Warnings">Non-blocking notes, e.g. a command override shared with other buttons, listing them.</param>
+public sealed record RibbonMergeResult(
+    XElement MergedDiff,
+    XElement ComparableLiveDiff,
+    bool HasChanges,
+    IReadOnlyList<RibbonPlanItem> Plan,
+    IReadOnlyList<string> Warnings,
+    IReadOnlyList<RibbonValidationError> Errors);
+
+/// <summary>
+/// YAML + live diff + effective ribbons in, merged diff out (the algorithm in
+/// <c>docs/ribbon-design.md</c>, "Merge"). Pure and deterministic: the same input always
+/// gives byte-identical output, with every generated id derived from YAML ids.
+/// </summary>
+public interface IRibbonDiffMerger
+{
+    RibbonMergeResult Merge(RibbonMergeInput input);
+}
+
+/// <inheritdoc cref="IRibbonDiffMerger"/>
+public sealed class RibbonDiffMerger : IRibbonDiffMerger
+{
+    public RibbonMergeResult Merge(RibbonMergeInput input) => throw new NotImplementedException();
+}
+
+/// <summary>
+/// The live diff → YAML direction used by export (REQ-2): every fragment either becomes a
+/// structured YAML entry, when building that entry back gives an equivalent fragment, or
+/// is kept verbatim in <see cref="RibbonDefinition.Raw"/>. So for any live diff D,
+/// merging Read(D) into D gives back D with no changes. Pure.
+/// </summary>
+public interface IRibbonDiffReader
+{
+    /// <summary>Reads <paramref name="ribbonDiffXml"/> (the table's <c>&lt;RibbonDiffXml&gt;</c> element) into a file for <paramref name="tableLogicalName"/>. Never needs the effective ribbon.</summary>
+    RibbonDefinition Read(string tableLogicalName, XElement ribbonDiffXml);
+}
+
+/// <inheritdoc cref="IRibbonDiffReader"/>
+public sealed class RibbonDiffReader : IRibbonDiffReader
+{
+    public RibbonDefinition Read(string tableLogicalName, XElement ribbonDiffXml) => throw new NotImplementedException();
+}
+
+/// <summary>
+/// Checks generated fragments against the vendored ribbon schema, as the complex type
+/// <c>RibbonEntityDiffXmlType</c> (what FormXml.xsd uses for a table's diff), using the same
+/// embedded schema set as <see cref="FormXmlValidator"/>. Only fragments the YAML generated
+/// are checked; kept and raw fragments are not, since a live diff may legitimately hold
+/// content newer than the 9.0.0.2090 schema.
+/// </summary>
+public static class RibbonDiffValidator
+{
+    public static IReadOnlyList<FormXmlValidationMessage> Validate(XElement ribbonDiffXml) => throw new NotImplementedException();
+}

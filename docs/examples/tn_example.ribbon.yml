@@ -1,0 +1,163 @@
+# Example tn_example.ribbon.yml: the contract in docs/ribbon-design.md, one entry per requirement.
+# tn_example is a fictional table (publisher prefix tn). The out-of-the-box ids below follow the
+# platform's Mscrm.<Ribbon>.<table>.<name> pattern; `ribbon list --table tn_example` shows the real ones.
+table: tn_example
+ribbons:
+  - ribbon: form
+    tabs:
+      # REQ-12: a new tab, after the main tab.
+      - id: tn.tn_example.Form.ReviewTab
+        title: Review
+        after: Mscrm.Form.tn_example.MainTab
+    groups:
+      # REQ-12: a new group on the existing main tab, after the Save group.
+      - id: tn.tn_example.Form.Extensions
+        tab: Mscrm.Form.tn_example.MainTab
+        title: Extensions
+        after: Mscrm.Form.tn_example.MainTab.Save
+      # REQ-12: a group on the new tab (alone there, so sequence 100).
+      - id: tn.tn_example.Form.ReviewTab.Decide
+        tab: tn.tn_example.Form.ReviewTab
+        title: Decide
+    buttons:
+      # REQ-3, REQ-5, REQ-6, REQ-7: placed after Save & Close; runs a JS function with
+      # parameters in order; rules in YAML, by ref and as raw XML; a per-language label.
+      - id: tn.tn_example.Form.Extend
+        label:
+          1033: Extend
+          1036: Prolonger
+        toolTip: Extend the due date
+        icon: tn_/icons/extend16.png
+        largeIcon: tn_/icons/extend32.png
+        after: Mscrm.Form.tn_example.SaveAndClose
+        command:
+          function: TnExample.extend
+          library: tn_/scripts/tn_example.js
+          parameters: [PrimaryControl, "x"]
+          enableRules:
+            - formState: Existing
+            - ref: Mscrm.CanWritePrimary
+            - xml: |
+                <EnableRule Id="tn.tn_example.Form.Extend.Command.EnableRule.3">
+                  <CustomRule FunctionName="TnExample.canExtend" Library="$webresource:tn_/scripts/tn_example.js" Default="false">
+                    <CrmParameter Value="PrimaryControl" />
+                  </CustomRule>
+                </EnableRule>
+          displayRules:
+            - or:
+                - formState: Existing
+                - formState: ReadOnly
+      # REQ-4: placed by group + sequence; reuses an existing command by id.
+      - id: tn.tn_example.Form.SaveCopy
+        label: Save a copy
+        group: Mscrm.Form.tn_example.MainTab.Save
+        sequence: 45
+        command: tn.tn_example.Shared.SaveCopy
+      # REQ-12: a flyout with two child buttons, in the new group.
+      - id: tn.tn_example.Form.Actions
+        type: flyout
+        label: Actions
+        group: tn.tn_example.Form.Extensions
+        items:
+          - id: tn.tn_example.Form.Actions.Escalate
+            label: Escalate
+            command:
+              function: TnExample.escalate
+              library: tn_/scripts/tn_example.js
+              parameters: [PrimaryControl]
+          - id: tn.tn_example.Form.Actions.Withdraw
+            label: Withdraw
+            command:
+              function: TnExample.withdraw
+              library: tn_/scripts/tn_example.js
+              parameters: [PrimaryControl, {string: PrimaryControl}, 3, true]
+      # REQ-12: a split button on the new tab.
+      - id: tn.tn_example.Form.Decide
+        type: split
+        label: Decide
+        group: tn.tn_example.Form.ReviewTab.Decide
+        command: tn.tn_example.Shared.Decide
+        items:
+          - id: tn.tn_example.Form.Decide.Approve
+            label: Approve
+            command: tn.tn_example.Shared.Approve
+          - id: tn.tn_example.Form.Decide.Reject
+            label: Reject
+            command: tn.tn_example.Shared.Reject
+    # REQ-8: hide an existing button.
+    hide:
+      - Mscrm.Form.tn_example.Deactivate
+    modify:
+      # REQ-10 + REQ-11: relabel Assign to "Allocate" and move it after Save.
+      - id: Mscrm.Form.tn_example.Assign
+        label: Allocate
+        after: Mscrm.Form.tn_example.Save
+      # REQ-9 (one button): point Delete at a different command.
+      - id: Mscrm.Form.tn_example.Delete
+        command: tn.tn_example.Shared.GuardedDelete
+  - ribbon: homeGrid
+    buttons:
+      - id: tn.tn_example.HomeGrid.BulkExtend
+        label: Extend selected
+        group: Mscrm.HomepageGrid.tn_example.MainTab.Management
+        sequence: 15
+        command:
+          function: TnExample.extendSelected
+          library: tn_/scripts/tn_example.js
+          parameters: [SelectedControl, SelectedControlSelectedItemIds]
+          enableRules:
+            - selectionCount: {min: 1, appliesTo: SelectedEntity}
+    hide:
+      - Mscrm.HomepageGrid.tn_example.NewRecord
+commands:
+  # REQ-9 (shared command): override Save & Close's command with an extra display rule.
+  # Import warns with every other button that uses Mscrm.SaveAndClosePrimary. Function, library and
+  # rules are illustrative: start an override from the live definition `ribbon list` points at.
+  - id: Mscrm.SaveAndClosePrimary
+    function: XrmCore.Commands.Save.saveAndCloseForm
+    library: /_static/_common/scripts/CommandBarActions.js
+    parameters: [PrimaryControl]
+    enableRules:
+      - ref: Mscrm.AvailableOnForm
+      - ref: Mscrm.CanSavePrimary
+    displayRules:
+      - ref: Mscrm.CanWritePrimary
+      - ref: tn.tn_example.NotClosed
+  - id: tn.tn_example.Shared.SaveCopy
+    function: TnExample.saveCopy
+    library: tn_/scripts/tn_example.js
+    parameters: [PrimaryControl]
+  - id: tn.tn_example.Shared.GuardedDelete
+    function: TnExample.guardedDelete
+    library: tn_/scripts/tn_example.js
+    parameters: [PrimaryControl]
+    enableRules:
+      - ref: tn.tn_example.NotClosed
+  - id: tn.tn_example.Shared.Decide
+    displayRules:
+      - formType: Main
+  - id: tn.tn_example.Shared.Approve
+    function: TnExample.decide
+    library: tn_/scripts/tn_example.js
+    parameters: [PrimaryControl, "approve"]
+  - id: tn.tn_example.Shared.Reject
+    function: TnExample.decide
+    library: tn_/scripts/tn_example.js
+    parameters: [PrimaryControl, "reject"]
+rules:
+  display:
+    - id: tn.tn_example.NotClosed
+      value: {field: statecode, value: "0"}
+  enable:
+    # A table-level rule; reusing an existing rule id here would override that rule.
+    - id: tn.tn_example.OnlyOnWeb
+      clientType: Web
+raw:
+  # REQ-6 fallback at fragment level: kept verbatim on export and import.
+  customActions:
+    - |
+      <CustomAction Id="isv.tn_example.Legacy.CustomAction" Location="Mscrm.Form.tn_example.MainTab.Collaborate.Controls._children" Sequence="70">
+        <CommandUIDefinition>
+          <Button Id="isv.tn_example.Legacy" Command="tn.tn_example.Shared.SaveCopy" LabelText="Legacy" Sequence="70" TemplateAlias="o2" />
+        </CommandUIDefinition>
+      </CustomAction>
