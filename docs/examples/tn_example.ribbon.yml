@@ -4,21 +4,14 @@
 table: tn_example
 ribbons:
   - ribbon: form
-    tabs:
-      # REQ-12: a new tab, after the main tab.
-      - id: tn.tn_example.Form.ReviewTab
-        title: Review
-        after: Mscrm.Form.tn_example.MainTab
+    # REQ-12: no `tabs:` here. New tabs do not render in UCI and are rejected (design doc,
+    # open question 11).
     groups:
       # REQ-12: a new group on the existing main tab, after the Save group.
       - id: tn.tn_example.Form.Extensions
         tab: Mscrm.Form.tn_example.MainTab
         title: Extensions
         after: Mscrm.Form.tn_example.MainTab.Save
-      # REQ-12: a group on the new tab (alone there, so sequence 100).
-      - id: tn.tn_example.Form.ReviewTab.Decide
-        tab: tn.tn_example.Form.ReviewTab
-        title: Decide
     buttons:
       # REQ-3, REQ-5, REQ-6, REQ-7: placed after Save & Close; runs a JS function with
       # parameters in order; rules in YAML, by ref and as raw XML; a per-language label.
@@ -71,11 +64,11 @@ ribbons:
               function: TnExample.withdraw
               library: tn_/scripts/tn_example.js
               parameters: [PrimaryControl, {string: PrimaryControl}, 3, true]
-      # REQ-12: a split button on the new tab.
+      # REQ-12: a split button in the new group, after the flyout.
       - id: tn.tn_example.Form.Decide
         type: split
         label: Decide
-        group: tn.tn_example.Form.ReviewTab.Decide
+        after: tn.tn_example.Form.Actions
         command: tn.tn_example.Shared.Decide
         items:
           - id: tn.tn_example.Form.Decide.Approve

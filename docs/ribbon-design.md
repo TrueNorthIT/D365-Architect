@@ -3,7 +3,11 @@
 Status: **frozen contract, not implemented.** The model classes, interfaces and stubs named
 here compile. Every behaviour below is what the implementation must do. Anything Microsoft
 Learn does not confirm is marked *unverified* and listed under [Open questions](#open-questions),
-and must be settled with a live test before the code that depends on it is written.
+and must be settled with a live test before the code that depends on it is written. A live
+spike on 2026-12-07 answered them (see each question) and changed the contract in these
+places: `tabs:` rejected, moves as hide + same-id copy, a generated no-op command for a
+flyout/split without one, no `EntityInfo` in the import package, the import result rule and
+the read-back, and `--solution` membership.
 
 Scope: the classic ribbon only, meaning a table's own `<RibbonDiffXml>` for its form, home grid
 and subgrid ribbons. Modern commanding (command designer, `appaction` records) is out of scope.
@@ -57,7 +61,7 @@ A complete example covering every requirement is in
 table: tn_example            # required, logical name
 ribbons:                     # one entry per ribbon touched, each ribbon at most once
   - ribbon: form             # form | homeGrid | subGrid (enum, REQ-20)
-    tabs: [...]              # new tabs (REQ-12)
+    tabs: [...]              # new tabs (REQ-12): rejected, see REQ-12
     groups: [...]            # new groups (REQ-12)
     buttons: [...]           # new controls: button | flyout | split (REQ-3/4/5/12)
     hide: [...]              # ids of existing elements to hide (REQ-8)
@@ -164,7 +168,9 @@ modify:
 ```
 
 `after`/`before` move the control within the anchor's group. `group` (with optional
-`sequence`) moves it to another group on the same ribbon.
+`sequence`) moves it to another group on the same ribbon. Both kinds of move are written as
+hide + copy (see the mapping table), because an in-place override with a new `Sequence` does
+not reorder the control (open question 7).
 
 ### REQ-12: groups, tabs, flyout and split
 
@@ -173,6 +179,13 @@ modify:
 tabs. `buttons:` entries with `type: flyout` or `type: split` carry `items:` (child buttons
 with label, icons, sequence and command). Items cannot nest further; a deeper menu goes in
 `raw`.
+
+**Live finding (2026-12-07), contract change proposed:** a new tab never appears, neither in
+`RetrieveEntityRibbon` output nor in the Unified Interface command bar (open question 11). A
+new group on an existing tab, and flyout and split buttons in it, do render. Until the user
+decides otherwise, `tabs:` is rejected with a validation error (see error 23) rather than
+imported, and the example file no longer uses it. A flyout or split with no `command` gets a
+generated no-op command (open question 10).
 
 ### REQ-13 to REQ-20
 
@@ -209,18 +222,18 @@ Ids are derived, so the same YAML always produces the same ids (needed for REQ-1
 |---|---|
 | button/flyout/split `X` | `<CustomAction Id="X.CustomAction" Location="<group>.Controls._children">` holding `<Button Id="X">`, `<FlyoutAnchor>` or `<SplitButton>`. `customActionId` overrides the CustomAction id (kept for foreign ids on export). |
 | group `G` on tab `T` | `<CustomAction Id="G.CustomAction" Location="<T groups id>._children">` with `<Group Id="G" Template="Mscrm.Templates.Flexible2">` holding `<Controls Id="G.Controls"/>`; plus `<CustomAction Id="G.MaxSize.CustomAction" Location="<T scaling id>._children">` with `<MaxSize Id="G.MaxSize" GroupId="G" Size="LargeMedium" Sequence=...>`. Each tab needs a MaxSize per group ([define-scaling-ribbon-elements](https://learn.microsoft.com/power-apps/developer/model-driven-apps/define-scaling-ribbon-elements)). |
-| tab `T` | `<CustomAction Id="T.CustomAction" Location="<TabsContainerId>._children">` with `<Tab Id="T">`, `<Scaling Id="T.Scaling">`, `<Groups Id="T.Groups">`. `TabsContainerId` is read from the effective ribbon, never hard-coded (open question 12). |
-| flyout/split items | `<Menu Id="X.Menu">`, then `<MenuSection Id="X.MenuSection" Sequence="10" DisplayMode="Menu16">`, then `<Controls Id="X.MenuSection.Controls">`; item sequences default to 10, 20, 30... |
-| `modify` of `E` | `<CustomAction Id="E.Override.CustomAction" Location="E">` with a copy of `E` (same element `Id`) with the changed attributes. |
-| `modify` of `E` with `group` | `<HideCustomAction HideActionId="E.Hide" Location="E">` plus `<CustomAction Id="E.Moved.CustomAction" Location="<group>.Controls._children">` with a copy of `E` with `Id="E.Moved"` (open question 8). |
+| tab `T` | Not supported: rejected by validation error 23 (open question 11, live). The mapping that was tried, and stored but never rendered, was `<CustomAction Id="T.CustomAction" Location="Mscrm.Tabs._children">` with `<Tab Id="T">`, `<Scaling Id="T.Scaling">`, `<Groups Id="T.Groups">`. |
+| flyout/split items | `<Menu Id="X.Menu">`, then `<MenuSection Id="X.MenuSection" Sequence="10" DisplayMode="Menu16">`, then `<Controls Id="X.MenuSection.Controls">`; item sequences default to 10, 20, 30... A flyout/split with no `command` gets `Command="X.Command"` and a generated `<CommandDefinition Id="X.Command">` with empty rules and an empty `<Actions/>`: a `FlyoutAnchor` with no `Command` does not render in UCI (open question 10, live). |
+| `modify` of `E` without a placement | `<CustomAction Id="E.Override.CustomAction" Location="E">` with a copy of `E` (same element `Id`, same `Sequence`) with the changed attributes. The control keeps its position (live). The copy's base is taken without the effective ribbon's `SolutionUniqueName` attribute. |
+| `modify` of `E` with `after`/`before`/`group` | `<HideCustomAction HideActionId="E.Hide" Location="E">` plus `<CustomAction Id="E.Moved.CustomAction" Location="<group>.Controls._children">` with a copy of `E` that **keeps `Id="E"`** and has the new `Sequence`. This applies to a move within the same group too, because an in-place override does not reorder (open questions 7 and 8, live). |
 | `hide` of `E` | `<HideCustomAction HideActionId="E.Hide" Location="E">`. A live HideCustomAction with the same `Location` is kept as it is. |
 | button's inline command | `<CommandDefinition Id="X.Command">` unless `command.id` is given. |
 | inline rules | `<command id>.EnableRule.<n>` / `.DisplayRule.<n>`, where n counts that list's defined (non-ref) rules from 1, unless `id` is given. |
 | per-language label | `<LocLabel Id="<element id>.<Attribute>">` with one `<Title languagecode description>` per language, referenced as `$LocLabels:<id>` ([use-localized-labels-ribbons](https://learn.microsoft.com/power-apps/developer/model-driven-apps/use-localized-labels-ribbons)). Attribute is LabelText, ToolTipTitle, ToolTipDescription, Alt, Title or Description. |
 
 Defaults for new controls are `TemplateAlias="o2"` and `Sequence` as computed below. `o2` is
-observed in existing customisations, not documented (open question 5). Learn reserves the
-`isv` alias for ISVs.
+observed in existing customisations, not documented. Live, `o1` and `o2` both render in UCI
+(open question 5). Learn reserves the `isv` alias for ISVs.
 
 ### Rule mapping, with raw fallback
 
@@ -285,7 +298,11 @@ prefixed. The prefix format is from
 `RibbonSequenceCalculator` is pure, so it can be tested without Dataverse.
 
 1. **Siblings** are the container's children in the effective ribbon, minus controls this
-   YAML owns, hides or moves, minus the element being placed. YAML entries are placed in
+   YAML owns, hides or moves, minus the element being placed, **ordered by `Sequence`**. The
+   effective ribbon's document order is not sequence order (an override stays where the
+   original was, and out-of-the-box groups list e.g. `@25` after `@110`), and out-of-the-box
+   siblings can share a sequence (two `@45` in the form Save group): ties keep document
+   order. YAML entries are placed in
    dependency order, so an entry anchored on another new entry sees that entry's sequence.
 2. **`after: A`** gives `floor((A + next) / 2)`, or `A + 10` if A is last.
 3. **`before: B`** gives `floor((prev + B) / 2)`, or `B - 10` if B is first. If that is below 1,
@@ -299,8 +316,14 @@ prefixed. The prefix format is from
 
 The rule that a sequence must lie between the neighbours is Learn's
 ([define-custom-actions-modify-ribbon](https://learn.microsoft.com/power-apps/developer/model-driven-apps/define-custom-actions-modify-ribbon)).
-Whether a `modify` override with a new sequence actually reorders the element is unverified
-(open question 7).
+An in-place override with a new `Sequence` does **not** reorder the element (live, open
+question 7), so every placement change is written as hide + copy.
+
+**Siblings hidden or moved by the live diff.** `RetrieveEntityRibbon` applies the live diff:
+an element hidden by a live `HideCustomAction` is absent from its output, and a moved element
+appears only at its new place (live). So "target not found" checks (errors 3 and 10) must
+also accept an id that the live diff hides or moves, and the base copy for such an element is
+the live diff's copy.
 
 ## Merge algorithm
 
@@ -324,16 +347,22 @@ So import must merge the YAML into the live diff, and never write the YAML alone
    | `MaxSize`/`Scale` CustomAction | `GroupId` |
 
    `raw` entries are keyed the same way.
-3. **Match** against the live diff by key. Live order is preserved: a matched fragment stays
-   in place and is replaced only if the rebuilt one is not XML-equivalent (whitespace-normalised
-   `XNode.DeepEquals`). New fragments are appended to the end of their section.
+3. **Match** against the live diff by key. A matched fragment is replaced only if the rebuilt
+   one is not XML-equivalent (whitespace-normalised `XNode.DeepEquals`). Dataverse stores each
+   section sorted by id (live: `CustomActions` by `Id`/`HideActionId` interleaved, and
+   `CommandDefinitions` and `LocLabels` by `Id`), so the merged diff is written in that order
+   too, and order never counts as a change.
 4. **Unclaimed** live fragments are kept and reported as `KeptNotInYaml` ("~ would remove"),
    or removed with `--allow-removals` (see [Removal semantics](#removal-semantics)).
 5. **Validate**:
    - references after the merge (every `Command`, rule ref, `$LocLabels:` and Location target resolves in the merged diff or the effective ribbon);
    - generated fragments against `RibbonEntityDiffXmlType` using `FormXmlValidator`'s schema set (`RibbonDiffValidator`).
 
-   Live and raw fragments are not schema-checked, because Dataverse accepted them already.
+   Live fragments are not schema-checked, because Dataverse accepted them already. **Raw
+   fragments are schema-checked too**: live, a diff that fails the XSD (an unknown element)
+   imports with `succeeded="success"` and changes nothing, so Dataverse gives no error to rely
+   on (open question 4). `$LocLabels:` references resolve against the merged diff only:
+   `RetrieveEntityRibbon` output has no `LocLabels` (open question 13).
 6. **Result**: `MergedDiff`, `ComparableLiveDiff` (the live diff normalised the same way, for
    the printed diff), `HasChanges`, `Plan` (Add/Change/Remove/KeptNotInYaml per key),
    `Warnings`, and `Errors`. Any error blocks the import.
@@ -343,8 +372,11 @@ Section order follows the XSD: CustomActions, Templates, CommandDefinitions, Rul
 
 **Idempotence (REQ-16).** Ids are derived, sequences are stable, and replacement happens
 only on non-equivalence. So importing the same YAML twice gives `HasChanges == false`.
-Whether Dataverse rewrites the stored diff (attribute order, defaults) is unverified (open
-question 9). If it does, equivalence must normalise those rewrites.
+Live, Dataverse keeps attributes, their order and values exactly, adds no defaults, keeps
+`LocLabel` titles for languages that are not provisioned, strips whitespace, sorts each
+section by id, and writes the empty template as `<RibbonTemplates Id="Mscrm.Templates"></RibbonTemplates>`.
+Re-importing an exported diff unchanged gives a byte-identical export (open question 9).
+Whitespace-normalised, order-insensitive equivalence is therefore enough.
 
 ## Export and round-trip
 
@@ -374,8 +406,10 @@ question 9). If it does, equivalence must normalise those rewrites.
 - **HideCustomAction caveat.** Learn says a `HideCustomAction` cannot be removed by a patch.
   It recommends hiding with the display rules `Mscrm.HideOnModern` +
   `Mscrm.ShowOnlyOnModern` instead. REQ-8 asks for hide, so this design keeps
-  `HideCustomAction`. The caveat applies to managed patches, not unmanaged edits, and is
-  recorded as open question 14.
+  `HideCustomAction`. Live, importing an unmanaged diff without a `HideCustomAction` and
+  publishing removes it (open question 14), so the caveat is for managed patches only.
+- **Removal is real.** Live, the imported diff replaces the whole stored diff once published:
+  fragments left out of the import were gone after publish.
 
 ## Validation errors
 
@@ -404,12 +438,12 @@ listed and its YAML path.
 20. `function` is not a valid JS identifier path, or `function` is given without `library`.
 21. A flyout/split without `items`, or `items` on a plain button.
 22. A reference to a fragment being removed.
-23. A new tab on the subGrid ribbon.
+23. A `tabs:` entry on any ribbon (new tabs do not render, open question 11; was: on the subGrid ribbon only).
 24. A `modify` moving a control to another ribbon.
 25. `ribbon import` with neither `--solution` nor `--publisher`.
 26. Table not found.
 27. A generated fragment fails `RibbonEntityDiffXmlType` (the schema message is shown).
-28. `--solution` given and the ribbon can't yet be added to it (open question 1).
+28. `--solution` given and the table is in it as a shell (behaviour 2), which is untested (open question 1).
 
 Warnings, which do not block the import:
 
@@ -429,10 +463,25 @@ Form=1, HomepageGrid=2, SubGrid=4, All=7). It returns a compressed ZIP whose par
 ([export-ribbon-definitions](https://learn.microsoft.com/power-apps/developer/model-driven-apps/export-ribbon-definitions)).
 `EffectiveRibbonParser.Decompress` + `Parse` read it.
 
-These points are unverified:
+Verified live (open questions 3, 12, 13):
 
-- the URL literal for the enum parameter (`RibbonLocationFilter=Microsoft.Dynamics.CRM.RibbonLocationFilters'Form'`), open question 3;
-- whether the output includes CommandDefinitions/RuleDefinitions, open question 13.
+- URL: `RetrieveEntityRibbon(EntityName='<table>',RibbonLocationFilter=Microsoft.Dynamics.CRM.RibbonLocationFilters'Form')`. `'HomepageGrid'`, `'SubGrid'`, `'All'`, the flags form `'Form,HomepageGrid'` and the numeric string `'7'` also work; a bare `7` is rejected (400).
+- Response property `CompressedEntityXml`: base64 of a ZIP (starts `PK`) with entries `RibbonXml.xml` (no leading slash) and `[Content_Types].xml`. Root `<RibbonDefinitions><RibbonDefinition>`, then `UI/Ribbon`, `Templates`, `CommandDefinitions`, `RuleDefinitions` (`DisplayRules`, `EnableRules`).
+- Commands and rules are included (form: 73 commands, about 400 rules). **`LocLabels` are not**: custom labels stay as `$LocLabels:<id>` tokens.
+- Out-of-the-box elements carry an extra `SolutionUniqueName="System"` attribute, which is not part of the diff schema and must be dropped when an element is copied for `modify`.
+- The live diff is already applied: hidden elements are absent and overrides show their new attributes.
+- Containers: form and homeGrid tabs sit in `<Tabs Id="Mscrm.Tabs">`. The subGrid ribbon has no `Mscrm.Tabs` entry: its tab `Mscrm.SubGrid.<table>.MainTab` sits in `<ContextualTabs Id="Mscrm.ContextualTabs">` / `<ContextualGroup Id="Mscrm.SubGrid.<table>.ContextualTabs">`. Group containers are `<tab id>.Groups`, scaling `<tab id>.Scaling`, controls `<group id>.Controls`.
+
+### Direct reads of stored diff rows (live finding)
+
+The `ribbondiffs` entity set is readable:
+`ribbondiffs?$filter=entity eq '<table>'&$select=diffid,difftype,tabid,sequence,rdx`. It holds
+one row per `CustomAction`/`HideCustomAction` (difftype 0), tab (1) and `LocLabel` (3), with
+the fragment XML in `rdx`. It does **not** hold `CommandDefinitions` or rules, so it cannot
+replace the solution export. One duplicate row (same `diffid`, a non-templated `tabid`) was
+seen after failed imports; the export still showed the fragment once. `ribboncustomizations`
+has one row per table (`entity` = logical name). Like the export, both show the **published**
+state only.
 
 ### Table diff (read)
 
@@ -448,9 +497,10 @@ There is no Web API read for a table's `RibbonDiffXml`. Only a solution export c
 4. [`AddSolutionComponent`](https://learn.microsoft.com/power-apps/developer/data-platform/webapi/reference/addsolutioncomponent):
    `ComponentType` 1 (Entity,
    [solutioncomponent](https://learn.microsoft.com/power-apps/developer/data-platform/reference/entities/solutioncomponent)),
-   `ComponentId` = MetadataId, `DoNotIncludeSubcomponents` false, `AddRequiredComponents`
-   false. Learn says required components are not needed. Prior art suggests that `true`
-   leaves out the ribbon, but that is unverified (open question 1).
+   `ComponentId` = MetadataId, **`DoNotIncludeSubcomponents` true**, `AddRequiredComponents`
+   false. Live, `true` still exports `RibbonDiffXml` (the prior art was wrong), and the entity
+   then holds only `Name`, `EntityInfo` and `RibbonDiffXml`, without forms and views, so the
+   export is smaller (open question 1).
 5. [`ExportSolution`](https://learn.microsoft.com/power-apps/developer/data-platform/webapi/reference/exportsolution),
    unmanaged.
 6. Read `customizations.xml` `Entities/Entity[Name=SchemaName]`: its `RibbonDiffXml` and
@@ -458,6 +508,11 @@ There is no Web API read for a table's `RibbonDiffXml`. Only a solution export c
 7. Delete the temporary solution in a `finally`. Deleting an unmanaged solution removes only
    the container
    ([solution-concepts-alm](https://learn.microsoft.com/power-platform/alm/solution-concepts-alm)).
+
+**The read sees the published diff only** (live). An import writes the unpublished layer;
+the export, `ribbondiffs` and `RetrieveEntityRibbon` show nothing of it until a publish. So
+after `ribbon import --no-publish`, a second import would merge against the older published
+diff and overwrite the pending change. `--no-publish` must print a warning saying this.
 
 `solution export` adds all its tables to one temporary solution.
 
@@ -474,21 +529,41 @@ export rather than writing table XML from scratch.
 
 1. Build the package with `RibbonSolutionPackage.BuildImportPackage`:
    - `solution.xml` and `[Content_Types].xml` from the export, unchanged;
-   - `customizations.xml` keeping only `Entity Name` + `EntityInfo` + the merged `RibbonDiffXml`, with other sections emptied.
+   - `customizations.xml` keeping only `Entity Name` + the merged `RibbonDiffXml`, with other sections emptied. **`EntityInfo` is left out.**
 
    Learn's manual steps clear "Include entity metadata" and "Add all assets"
    ([remove-an-unmanaged-layer-for-ribbon](https://learn.microsoft.com/troubleshoot/power-platform/power-apps/create-and-use-apps/remove-an-unmanaged-layer-for-ribbon)).
-   Whether `EntityInfo` can lose its `attributes` is unverified (open question 2), so v1
-   keeps it verbatim.
+   Live, an import with `EntityInfo` stripped of `<attributes>`, and one with no `EntityInfo`
+   at all, both applied the ribbon and left the table's columns, display name and
+   description unchanged (open question 2). Leaving it out means the import cannot touch
+   table settings.
 2. [`ImportSolution`](https://learn.microsoft.com/power-apps/developer/data-platform/webapi/reference/importsolution)
    with `OverwriteUnmanagedCustomizations` true and a new `ImportJobId`, on the long timeout.
-3. Check the result. The
+   The call is synchronous (20 to 40 seconds in the sandbox) and returns 204; the job row is
+   complete when it returns.
+3. Check the result (open questions 4 and 7, live). The
    [importjob](https://learn.microsoft.com/power-apps/developer/data-platform/reference/entities/importjob)
-   table is "For internal use only" and its `data` is "Unstructured data". Reading the root's
-   `succeeded` attribute is prior art, not documented (open question 4).
-   `RibbonImportFailedException` carries the job's error.
-4. Delete the temporary solution that the import created.
+   table is "For internal use only" and its `data` is "Unstructured data". Its root
+   `succeeded` attribute is a word, not a boolean: `success`, `warning` or `failure`.
+   - A broken reference (missing command, missing `LocLabel`, missing `Location` container) gives a 204, `succeeded="warning"`, and `<result result="failure" errorcode="0x8004F105|0x8004F107" errortext="The ribbon item '…' is dependent on …">` elements. The ribbon is **not** applied.
+   - An XSD-invalid diff gives `succeeded="success"` and no failure elements, and the ribbon is **not** applied. Only local XSD validation (merge step 5) catches it.
+   - A package problem (for example a root component missing from `solution.xml`) gives a synchronous 400 and `succeeded="failure"`.
+
+   So: fail on a non-2xx response, on `succeeded` other than `success`, or on any
+   `result="failure"` element, and carry each `errortext` in `RibbonImportFailedException`.
+   After a failed import, do **not** publish: the unpublished layer may hold a partial
+   change. Live, a later good import + publish after two failed, unpublished imports lost one
+   `CustomAction` once (not reproduced). On failure, re-import the pre-import diff to reset
+   the unpublished layer.
+4. Delete the temporary solution. The import re-creates it under the name in `solution.xml`
+   even though the read deleted it (live).
 5. Publish (REQ-18): `PublishEntityAsync` (already exists) unless `--no-publish`.
+6. Verify (recommended): after the publish, read the diff again and compare it with the merged
+   diff by equivalence. This is the only check that catches a silently ignored import.
+
+The model-driven app picked up a published change after anything from a few seconds to
+several minutes. The first change took several minutes and a cleared client cache. That is
+client caching and doesn't affect the contract.
 
 The temporary solution's publisher should be the Active layer's publisher, per Learn
 ([ribbon-issues-button-hidden](https://learn.microsoft.com/troubleshoot/power-platform/power-apps/create-and-use-apps/ribbon-issues-button-hidden)).
@@ -502,15 +577,28 @@ and `rootcomponentbehavior` (0 include subcomponents, 1 do not include, 2 shell 
 the `ribboncustomization`/`ribbondiff` table pages do not exist, so how the ribbon of a
 table joins a solution is **not settled by Learn**.
 
+Live (open question 1): the ribbon is not a separate solution component. Type 50
+`AddSolutionComponent` with the `ribboncustomizationid` fails ("cannot be added to the
+solution because the root component RibbonCustomization is missing"). Type 55 fails ("does
+not exist"). The ribbon travels with the table component: an export of a solution that holds
+the table with behaviour 0 **or** 1 includes `RibbonDiffXml`.
+
 The contract is:
 
 1. Preview calls `GetSolutionMembershipAsync`.
-2. If the table is in the solution with behaviour 0 or null, the ribbon is assumed to travel
-   with it, and nothing more is done. This is to be confirmed live.
-3. If the table is absent, or present with behaviour 1/2, `EnsureTableRibbonInSolutionAsync`
-   is the place for the add. Until open question 1 is settled it throws
-   `NotSupportedException`, and preview turns that into validation error 28, so nothing is
-   written.
+2. If the table is in the solution with behaviour 0, 1 or null, nothing more is done (live).
+3. If the table is absent, `EnsureTableRibbonInSolutionAsync` calls `AddSolutionComponent`
+   with type 1, the MetadataId, `DoNotIncludeSubcomponents` true and `AddRequiredComponents`
+   false. That adds the table with behaviour 1, so no forms, views or columns, and the
+   solution's export then holds `Name`, `EntityInfo` and `RibbonDiffXml` (live). This is the
+   cleanest candidate.
+4. Behaviour 2 (shell) was not tested, so it stays validation error 28.
+
+Importing the package directly under the named solution's own `solution.xml` also works,
+but only if `solution.xml` declares the table as a `RootComponent`. Without one, the import
+fails with a 400: "component … of type 1 is not declared in the solution file as a root
+component". It is rejected because it rewrites the named solution's manifest (version,
+names, publisher) from whatever was in the package.
 
 ## CLI surface
 
@@ -535,6 +623,7 @@ ribbon import --input <file>.ribbon.yml [--solution <name>] [--publisher <unique
   - the `ImportFlowSpec` prints the plan (`+ add`, `* change`, `- remove`, `~ would remove`), then the warnings, then a unified diff of `ComparableLiveDiff` vs `MergedDiff`;
   - errors block the import;
   - `--whatif` stops after the diff and `--yes` skips the prompt (REQ-13);
+  - `--no-publish` prints a warning that later reads and imports see the published diff only (live finding);
   - `RunAsync`/`PreviewAsync` are exposed for `solution import`.
 
 ## Solution export and import
@@ -548,7 +637,7 @@ The REQ-19 integration (not yet wired):
   - add a `SolutionImportStage.ImportRibbon` member after `ImportForm` and before `ImportSecurity`, for each table folder's `*.ribbon.yml`;
   - the order is table, then view, then form, then **ribbon**, then security, then `roles/`;
   - a ribbon can reference forms and web resources, but nothing later depends on it;
-  - the stage passes the solution's name as `--solution`, so open question 1 gates it too.
+  - the stage passes the solution's name as `--solution` (membership is settled, open question 1).
 
 The enum member is **not** added in this commit. It is documented here so the orchestrator
 change is a single, reviewed step.
@@ -578,8 +667,8 @@ the command and the two generator additions are in.
 ## Decisions
 
 1. **`--solution`** writes via a throwaway temporary solution, then makes the ribbon part of
-   the named solution. How to do that is open question 1, and the add is blocked until it
-   is settled.
+   the named solution by adding the table with `DoNotIncludeSubcomponents` true when it is
+   absent (open question 1, settled live).
 2. **Temporary solution publisher**: the `--solution`'s publisher. Without `--solution`,
    `--publisher <uniquename>` is required for import. Export falls back to the Default
    solution's publisher.
@@ -594,8 +683,11 @@ the command and the two generator additions are in.
 
 ## Open questions
 
-Each needs a live test in a non-production environment with fictional data before the
-dependent code is written.
+Each was tested live on 2026-12-07 in the user's personal sandbox
+(`orgb25c7f41.crm11.dynamics.com`), with a throwaway table `rbs_ribbontest`, fictional
+data, and the Web API called directly. "Browser" means checked in the model-driven app's
+command bar in Chrome; otherwise the evidence is from the API (stored diff, effective ribbon,
+import job).
 
 1. **How a table's ribbon joins a named solution.** The candidates are:
    - `AddSolutionComponent` type 1 with `DoNotIncludeSubcomponents` false;
@@ -605,30 +697,126 @@ dependent code is written.
 
    The same test should confirm the step 4 prior art: does `DoNotIncludeSubcomponents=true`
    omit `RibbonDiffXml` from the export?
+
+   **Answered (live, 2026-12-07):** type 1 + `DoNotIncludeSubcomponents` true gives
+   `rootcomponentbehavior` 1, and the solution export holds `Name`, `EntityInfo` and
+   `RibbonDiffXml` (all 14 fragments). The prior art is wrong. Type 1 + false gives behaviour
+   0 and also exports `RibbonDiffXml`, plus forms and views. Type 50 with the
+   `ribboncustomizationid` fails: "cannot be added to the solution because the root component
+   RibbonCustomization is missing". Type 55 fails: "does not exist". A direct import under
+   the named solution's `solution.xml` works only with the table declared as a
+   `RootComponent` (it then lands as type 1, behaviour 1), and fails with a 400 without one.
+   Recommended: type 1 + `DoNotIncludeSubcomponents` true when the table is absent. Behaviour
+   2 (shell) is untested.
 2. Can `EntityInfo` be stripped of `<attributes>` in the import package without altering
    columns?
+
+   **Answered (live, 2026-12-07):** yes, and `EntityInfo` can be left out completely. Both
+   variants imported, applied the ribbon (a changed diff applied with no `EntityInfo`), and
+   left the column count (33), display name and description unchanged. The contract now
+   leaves `EntityInfo` out.
 3. What is the exact Web API URL syntax for the `RibbonLocationFilter` enum parameter of
    `RetrieveEntityRibbon`?
+
+   **Answered (live, 2026-12-07):**
+   `RetrieveEntityRibbon(EntityName='rbs_ribbontest',RibbonLocationFilter=Microsoft.Dynamics.CRM.RibbonLocationFilters'Form')`.
+   Parameter aliases (`?@f=Microsoft.Dynamics.CRM.RibbonLocationFilters'All'`), flags
+   (`'Form,HomepageGrid'`) and `'7'` also work; a bare `7` gives a 400 ("Expression of type
+   'Edm.Int32' cannot be converted"). The payload is `CompressedEntityXml`, base64 of a ZIP
+   (`PK`) with `RibbonXml.xml` (no leading slash) and `[Content_Types].xml`.
 4. Is `importjob.data`'s root `@succeeded` reliable for detecting failure, or should the
    synchronous `ImportSolution` error alone be trusted?
+
+   **Answered (live, 2026-12-07):** neither alone. `@succeeded` takes the values
+   `success`/`warning`/`failure`. Broken references return a 204 with `warning` and
+   `result="failure"` children (0x8004F105 dependency on a command or `LocLabel`,
+   0x8004F107 dependency on a control container), and the ribbon is not applied. An
+   XSD-invalid diff (an unknown element) returns 204 with `success` and is silently not
+   applied. A package error is a synchronous 400. See
+   [Table diff (write)](#table-diff-write) step 3 for the resulting rule: local XSD
+   validation of the whole merged diff, and a read-back after publish.
 5. Should the default `TemplateAlias` be `o2` (observed), `o1`, or something else, for UCI
    rendering?
+
+   **Answered (live, 2026-12-07; browser):** both render in UCI: a form button with `o2` and
+   flyout/split buttons with `o1` all showed. Keep `o2`.
 6. What are the right MaxSize `Size` default (`LargeMedium`) and `MenuSection`
    `DisplayMode` (`Menu16`) for UCI?
+
+   **Answered (live, 2026-12-07; browser):** a new group with a `LargeMedium` `MaxSize` and a
+   `Popup` `Scale`, holding a flyout and a split button whose menus use `Menu16`, imported
+   and rendered. The flyout menu and the split drop-down both listed their items. Keep both
+   defaults.
 7. Does an in-place override (`Location` = element id) with a new `Sequence` move the element
    within its group?
+
+   **Answered (live, 2026-12-07; browser):** no. Overriding `Delete` with `Sequence="25"`
+   stored the new sequence, but the effective ribbon kept it at its original place and the
+   command bar still showed it after `New`. Hide + a same-id copy at sequence 25 moved it
+   between the custom button (15) and `Save & Close` (30). The mapping now writes every
+   placement change as hide + copy.
 8. Can a cross-group move keep the element's own id, or must the copy be renamed
    (`E.Moved`)?
+
+   **Answered (live, 2026-12-07; browser):** it keeps its id. `HideCustomAction
+   Location="E"` plus a copy with `Id="E"` in another group leaves exactly one `E`, in the
+   new group: `RefreshModernButton` moved from the ModernClient group to the Save group and
+   showed between `Save` and the custom button. The mapping no longer renames.
 9. Does Dataverse normalise the stored diff (attribute order, added defaults, whitespace) in
    a way that breaks the REQ-16 equivalence check?
+
+   **Answered (live, 2026-12-07):** it keeps every element's attributes, attribute order and
+   values (19 of 19 fragments equal after whitespace normalisation), and adds no defaults.
+   It strips whitespace, sorts `CustomActions` (by `Id`/`HideActionId`, the two kinds
+   interleaved), `CommandDefinitions` and `LocLabels` by id, and writes the empty template
+   unselfclosed. Re-importing the exported diff gave a byte-identical export. Equivalence
+   must ignore section order; the merger writes sorted output.
 10. Does a flyout with no `Command` render in UCI, or does it need a command with no action?
+
+    **Answered (live, 2026-12-07; browser):** a `FlyoutAnchor` without `Command` is stored and
+    is in the effective ribbon, but it does not render. One pointing at a command with empty
+    `<Actions/>` renders, and its menu items run their own commands. The mapping now
+    generates a no-op command.
 11. Do new tabs render in UCI's command bar at all (tabs are a legacy concept)?
+
+    **Answered (live, 2026-12-07):** no, and they are not even in the effective ribbon. A
+    `Tab` added at `Mscrm.Tabs._children` (ids `rbs.….SpikeTab` and
+    `Mscrm.Form.rbs_ribbontest.SpikeTab2`, the latter also with a `TabDisplayRule`) is stored
+    (a `ribbondiffs` row with difftype 1), but `RetrieveEntityRibbon` (Form and All) lists
+    only the three out-of-the-box form tabs, and its button never showed in the browser. The
+    contract now rejects `tabs:` (error 23). This changes REQ-12 and needs the user's sign-off.
 12. What is the `TabsContainerId` (`Mscrm.Tabs`?), and is it the same for all three ribbons?
+
+    **Answered (live, 2026-12-07):** `Mscrm.Tabs` for form and homeGrid. The subGrid tab is
+    in `Mscrm.ContextualTabs` → `ContextualGroup Mscrm.SubGrid.<table>.ContextualTabs`. With
+    tabs rejected (question 11), only the group and controls containers are needed:
+    `<tab>.Groups`, `<tab>.Scaling` and `<group>.Controls`.
 13. Does `RetrieveEntityRibbon` output include `CommandDefinitions` and `RuleDefinitions`
     (needed for ref validation and the shared-command warning)?
+
+    **Answered (live, 2026-12-07):** yes: 73 commands and about 400 rules for the form,
+    including custom commands from the live diff. It has **no** `LocLabels`; labels stay as
+    `$LocLabels:` tokens. It already applies the live diff (hidden elements are absent), and
+    out-of-the-box elements carry `SolutionUniqueName="System"`.
 14. `HideCustomAction` cannot be removed by a patch. Does this affect unmanaged-only use, or
     should hide switch to the `Mscrm.HideOnModern` display-rule pattern?
+
+    **Answered (live, 2026-12-07; browser):** unmanaged use is not affected. The hide
+    removed `Deactivate` from the command bar, and importing a diff without the
+    `CopySelected.Hide` fragment, then publishing, removed it from the stored diff. Keep
+    `HideCustomAction`.
 15. Is reading the Default solution's publisher allowed for export, or should export also
     require `--publisher`?
+
+    **Partly answered (live, 2026-12-07):** reading it works
+    (`solutions?$filter=uniquename eq 'Default'&$expand=publisherid(...)` returned
+    `DefaultPublisher<org>`, prefix `new`). Creating the temporary solution under it was not
+    tried; every spike read used a custom publisher. Keep the fallback; still open whether
+    to require `--publisher`.
 16. Should the temporary solution's unique name carry a recognisable prefix so orphans
     (after a crash) can be found and cleaned up?
+
+    **Answered (live, 2026-12-07):** yes. The spike used `tn_ribbon_<8 hex>`. Note that
+    `ImportSolution` re-creates the temporary solution named in `solution.xml` even after the
+    read deleted it, so there are two deletes per import. A
+    `startswith(uniquename,'tn_ribbon_')` query found any orphans; none were left.
