@@ -1,3 +1,4 @@
+using D365Architect.Services.Conversion.Models;
 using D365Architect.Services.Dataverse;
 
 namespace D365Architect.Services.Conversion;
@@ -25,6 +26,11 @@ public sealed class SolutionExportService(
         var security = await securityExportService.ExportSecurityAsync(environmentUrl, accessToken, solutionUniqueName, tables is { Count: > 0 } ? entityLogicalNames : null, roles: null, cancellationToken);
         var securityByTable = security.Tables.ToDictionary(t => t.TableLogicalName, t => t.Yaml, StringComparer.OrdinalIgnoreCase);
 
+        // Every table's ribbon through one temporary solution under the exported solution's own publisher (REQ-19); null for an empty diff, so no file is written.
+        IReadOnlyDictionary<string, RibbonDefinition?> ribbonsByTable = ribbonExportService is null || entityLogicalNames.Count == 0
+            ? new Dictionary<string, RibbonDefinition?>()
+            : await ribbonExportService.ExportManyAsync(environmentUrl, accessToken, entityLogicalNames, solutionUniqueName, cancellationToken);
+
         var entities = new List<SolutionExportEntity>();
         foreach (var entityLogicalName in entityLogicalNames)
         {
@@ -36,7 +42,9 @@ public sealed class SolutionExportService(
             // own command layer narrows it down to a single pick.
             var forms = await formExportService.ExportFormsAsync(environmentUrl, accessToken, entityLogicalName, solutionUniqueName, formId: null, cancellationToken);
 
-            entities.Add(new SolutionExportEntity(entityLogicalName, tableYaml, views, forms, securityByTable.GetValueOrDefault(entityLogicalName)));
+            var ribbon = ribbonsByTable.GetValueOrDefault(entityLogicalName);
+            entities.Add(new SolutionExportEntity(entityLogicalName, tableYaml, views, forms, securityByTable.GetValueOrDefault(entityLogicalName),
+                ribbon is null ? null : RibbonYamlSerializer.ToYaml(ribbon)));
         }
 
         // A table-limited export never touches choices: they belong to the

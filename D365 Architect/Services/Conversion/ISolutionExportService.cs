@@ -31,7 +31,7 @@ public interface ISolutionExportService
 /// <param name="Views">Every view this solution customizes on the table — empty when it customizes none.</param>
 /// <param name="Forms">Every form this solution customizes on the table — empty when it customizes none.</param>
 /// <param name="SecurityYaml">The table's security file (<c>&lt;entity&gt;.security.yml</c>) as <see cref="ISecurityExportService"/> produced it - null when no role of the solution holds any privilege on the table, so the caller writes no file rather than an empty one.</param>
-/// <param name="RibbonYaml">The table's ribbon file (<c>&lt;entity&gt;.ribbon.yml</c>) as <see cref="IRibbonExportService"/> produced it, null when the table has no ribbon customisations, so the caller writes no file (REQ-19; docs/ribbon-design.md, "Solution export and import"). Not filled in yet.</param>
+/// <param name="RibbonYaml">The table's ribbon file (<c>&lt;entity&gt;.ribbon.yml</c>) as <see cref="IRibbonExportService"/> produced it, null when the table has no ribbon customisations, so the caller writes no file (REQ-19; docs/ribbon-design.md, "Solution export and import").</param>
 public sealed record SolutionExportEntity(string EntityLogicalName, string TableYaml, IReadOnlyList<ExportedView> Views, IReadOnlyList<ExportedForm> Forms, string? SecurityYaml = null, string? RibbonYaml = null);
 
 /// <param name="Entities">One entry per table the solution's Entity components name — see <see cref="Dataverse.IDataverseClient.TryGetSolutionEntityLogicalNamesAsync"/>. Empty when the solution carries no table components at all (e.g. a choices-only solution).</param>

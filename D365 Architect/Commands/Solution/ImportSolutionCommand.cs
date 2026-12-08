@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using D365Architect.Commands.Choice;
 using D365Architect.Commands.Form;
+using D365Architect.Commands.Ribbon;
 using D365Architect.Commands.Security;
 using D365Architect.Commands.Table;
 using D365Architect.Commands.View;
@@ -25,7 +26,7 @@ namespace D365Architect.Commands.Solution;
 /// transaction — see <see cref="StepRunner.CreateTablesAsync"/>. Then
 /// everything is previewed in the same order `solution export` would have
 /// written it (choices first, then each table folder's own table, then its
-/// views, then its forms, then its security file; then the role files in
+/// views, then its forms, then its ribbon file, then its security file; then the role files in
 /// <c>roles/</c>). Each of those previews reads live state afresh,
 /// so it sees the tables just created.
 ///
@@ -77,7 +78,8 @@ public sealed class ImportSolutionCommand(
     IFormImportService formImportService,
     IGlobalChoiceImportService globalChoiceImportService,
     ISecurityImportService securityImportService,
-    ImportRunner importRunner) : AsyncCommand<ImportSolutionCommand.Settings>
+    ImportRunner importRunner,
+    IRibbonImportService? ribbonImportService = null) : AsyncCommand<ImportSolutionCommand.Settings>
 {
     public sealed class Settings : CommandSettings
     {
@@ -86,11 +88,11 @@ public sealed class ImportSolutionCommand(
         public required string Input { get; init; }
 
         [CommandOption("-s|--solution <UNIQUE_NAME>")]
-        [Description("Unique name of the solution these files came from. Forwarded to every table/choice/view/form import so any brand-new column/lookup relationship/global choice this run creates, and any view or form it creates or changes, actually joins the solution, rather than silently landing outside it.")]
+        [Description("Unique name of the solution these files came from. Forwarded to every table/choice/view/form/ribbon import so any brand-new column/lookup relationship/global choice this run creates, and any view, form or table ribbon it creates or changes, actually joins the solution, rather than silently landing outside it. Its publisher is also the one ribbon imports write under.")]
         public required string Solution { get; init; }
 
         [CommandOption("-t|--table <LOGICAL_NAME>")]
-        [Description("Limit the import to this table's table/view/form/security files (folder name, case-insensitive). Repeat for several. Global choices and role files are skipped. Errors if a name matches no table folder.")]
+        [Description("Limit the import to this table's table/view/form/ribbon/security files (folder name, case-insensitive). Repeat for several. Global choices and role files are skipped. Errors if a name matches no table folder.")]
         public string[] Tables { get; init; } = [];
 
         [CommandOption("-y|--yes")]
@@ -114,7 +116,7 @@ public sealed class ImportSolutionCommand(
         public bool AllowSchemaViolations { get; init; }
 
         [CommandOption("--allow-removals")]
-        [Description("For every form import: remove what's on the live form but missing from the YAML (and not just moved), instead of keeping it. For every security and role file: remove a privilege the role holds live but the file leaves out or sets to None, instead of keeping it.")]
+        [Description("For every form import: remove what's on the live form but missing from the YAML (and not just moved), instead of keeping it. For every ribbon file: remove live ribbon customisations of the table the file doesn't mention. For every security and role file: remove a privilege the role holds live but the file leaves out or sets to None, instead of keeping it.")]
         public bool AllowRemovals { get; init; }
 
         [CommandOption("--allow-unexpected")]
@@ -122,7 +124,7 @@ public sealed class ImportSolutionCommand(
         public bool AllowUnexpected { get; init; }
 
         [CommandOption("--no-publish")]
-        [Description("For every table/choice/view/form import: don't publish after importing.")]
+        [Description("For every table/choice/view/form/ribbon import: don't publish after importing.")]
         public bool NoPublish { get; init; }
     }
 
@@ -164,7 +166,7 @@ public sealed class ImportSolutionCommand(
 
         if (result.StoppedAtAssetPath is { } stoppedAt)
         {
-            ErrorConsole.Print($"Stopped: creating the tables failed at '{stoppedAt}', so none was created and no choices, columns, views, forms or security were imported.");
+            ErrorConsole.Print($"Stopped: creating the tables failed at '{stoppedAt}', so none was created and no choices, columns, views, forms, ribbons or security were imported.");
             return 1;
         }
 
@@ -172,11 +174,11 @@ public sealed class ImportSolutionCommand(
         {
             if (limitedToTables)
             {
-                ErrorConsole.Warn($"The selected table folder(s) under '{settings.Input}' contain no *.table.yml, *.view.yml, *.form.yml or *.security.yml files — nothing to import.");
+                ErrorConsole.Warn($"The selected table folder(s) under '{settings.Input}' contain no *.table.yml, *.view.yml, *.form.yml, *.ribbon.yml or *.security.yml files — nothing to import.");
             }
             else
             {
-                ErrorConsole.Warn($"No choices.yml, roles/*.role.yml, or table sub-folders containing *.table.yml/*.view.yml/*.form.yml/*.security.yml files, found under '{settings.Input}' — nothing to import.");
+                ErrorConsole.Warn($"No choices.yml, roles/*.role.yml, or table sub-folders containing *.table.yml/*.view.yml/*.form.yml/*.ribbon.yml/*.security.yml files, found under '{settings.Input}' — nothing to import.");
             }
 
             return 0;
@@ -201,6 +203,8 @@ public sealed class ImportSolutionCommand(
             new ImportViewCommand.Settings { Input = assetPath, Yes = settings.Yes, WhatIf = settings.WhatIf, NoPublish = settings.NoPublish, Solution = settings.Solution }, printUnchanged, cancellationToken),
         SolutionImportStage.ImportForm => new ImportFormCommand(formImportService, importRunner).PreviewAsync(
             new ImportFormCommand.Settings { Input = assetPath, Yes = settings.Yes, WhatIf = settings.WhatIf, NoPublish = settings.NoPublish, Solution = settings.Solution, AllowSchemaViolations = settings.AllowSchemaViolations, AllowRemovals = settings.AllowRemovals, AllowUnexpected = settings.AllowUnexpected }, printUnchanged, cancellationToken),
+        SolutionImportStage.ImportRibbon => new ImportRibbonCommand(ribbonImportService ?? throw new InvalidOperationException("Ribbon import isn't registered."), importRunner).PreviewAsync(
+            new ImportRibbonCommand.Settings { Input = assetPath, Yes = settings.Yes, WhatIf = settings.WhatIf, NoPublish = settings.NoPublish, Solution = settings.Solution, AllowRemovals = settings.AllowRemovals }, printUnchanged, cancellationToken),
         SolutionImportStage.ImportSecurity => new SecurityFilePreviewer(securityImportService, importRunner.GetContextAsync).PreviewAsync(
             assetPath, SecurityFileKind.TableSecurity, settings.Solution, settings.AllowRemovals, printUnchanged, cancellationToken, expectedTable: Path.GetFileName(Path.GetDirectoryName(assetPath)), batch: securityBatch),
         SolutionImportStage.ImportRole => new SecurityFilePreviewer(securityImportService, importRunner.GetContextAsync).PreviewAsync(

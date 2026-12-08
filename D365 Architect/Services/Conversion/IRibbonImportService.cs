@@ -9,7 +9,7 @@ namespace D365Architect.Services.Conversion;
 public sealed record RibbonImportOptions(string? SolutionUniqueName, string? PublisherUniqueName, bool AllowRemovals);
 
 /// <summary>
-/// The previewed import of one <c>*.ribbon.yml</c>: what <see cref="IRibbonImportService.ApplyAsync(Uri, string, RibbonImportPreview, CancellationToken)"/>
+/// The previewed import of one <c>*.ribbon.yml</c>: what <see cref="IImportService{TInput,TPreview}.ApplyAsync"/>
 /// writes, and what the command prints. <see cref="Merge"/>'s errors block the import (REQ-17);
 /// <see cref="RibbonMergeResult.HasChanges"/> false means "No changes".
 /// </summary>

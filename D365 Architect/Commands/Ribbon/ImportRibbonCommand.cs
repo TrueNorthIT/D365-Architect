@@ -1,0 +1,179 @@
+using System.ComponentModel;
+using D365Architect.Services.Conversion;
+using D365Architect.Services.Conversion.Models;
+using D365Architect.Services.Dataverse;
+using Spectre.Console;
+using Spectre.Console.Cli;
+
+namespace D365Architect.Commands.Ribbon;
+
+/// <summary>
+/// `d365architect ribbon import --input account.ribbon.yml [--solution NAME | --publisher NAME] [--yes] [--whatif] [--no-publish] [--allow-removals]`
+/// Merges a <c>*.ribbon.yml</c> into the table's live unmanaged ribbon diff (read through a
+/// temporary solution) and writes the merged diff back by importing a solution package: the
+/// imported diff replaces the table's whole diff, so the file is never written on its own (REQ-15).
+///
+/// Before anything is written it prints the plan (<c>+</c> add, <c>*</c> change, <c>- remove</c>,
+/// <c>~ would remove</c> for a live fragment the file doesn't claim, which is kept unless
+/// <c>--allow-removals</c>), any warnings (a shared command or rule being overridden, listing the
+/// other controls that use it), and a line diff of the live and merged diff, pretty-printed. A
+/// validation error blocks the import and lists every reason with its YAML path (REQ-17).
+/// <c>--whatif</c> stops after the diff and <c>--yes</c> skips the prompt (REQ-13).
+///
+/// The temporary solution's publisher comes from <c>--solution</c>, else <c>--publisher</c>, which is
+/// then required. With <c>--solution</c> the table is added to that solution (without its
+/// subcomponents) when it isn't already in it, so the ribbon travels with the solution; a table in
+/// it as a shell is refused. After a successful import the table is published and its diff read
+/// back, which catches an import Dataverse reported as a success but ignored. A failed import is
+/// never published. With <c>--no-publish</c> a warning says that later reads and imports see only
+/// the published diff. The shared flow is <see cref="ImportRunner"/>'s; <see cref="PreviewAsync"/>
+/// is what <c>solution import</c> uses.
+/// </summary>
+public sealed class ImportRibbonCommand(IRibbonImportService ribbonImportService, ImportRunner importRunner)
+    : AsyncCommand<ImportRibbonCommand.Settings>
+{
+    public sealed class Settings : PublishableImportSettings
+    {
+        [CommandOption("-s|--solution <UNIQUE_NAME>")]
+        [Description("Unique name of the solution the ribbon becomes part of. Its publisher is used for the temporary solution, and the table is added to it (without subcomponents) when it isn't in it yet.")]
+        public string? Solution { get; init; }
+
+        [CommandOption("-p|--publisher <UNIQUE_NAME>")]
+        [Description("Unique name of the publisher for the temporary solution the ribbon is written through. Required when --solution isn't given; use the publisher of the layer you are changing.")]
+        public string? Publisher { get; init; }
+
+        [CommandOption("--allow-removals")]
+        [Description("Remove live ribbon customisations of the table that the file doesn't mention. Off by default: they're kept and listed as 'would remove', so leaving something out of the file never deletes it by accident.")]
+        public bool AllowRemovals { get; init; }
+    }
+
+    protected override Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken) =>
+        RunAsync(settings, cancellationToken);
+
+    public Task<int> RunAsync(Settings settings, CancellationToken cancellationToken) =>
+        importRunner.RunAsync(settings, new OptionsAwareImport(ribbonImportService, OptionsOf(settings)), BuildSpec(settings), cancellationToken);
+
+    /// <summary>Previews without prompting or writing: the first half of <see cref="RunAsync"/>, for <c>solution import</c>.</summary>
+    public Task<PreparedImport> PreviewAsync(Settings settings, bool printUnchanged, CancellationToken cancellationToken) =>
+        importRunner.PreviewAsync(settings, new OptionsAwareImport(ribbonImportService, OptionsOf(settings)), BuildSpec(settings), printUnchanged, cancellationToken);
+
+    private static RibbonImportOptions OptionsOf(Settings settings) => new(settings.Solution, settings.Publisher, settings.AllowRemovals);
+
+    private ImportFlowSpec<Settings, RibbonDefinition, RibbonImportPreview> BuildSpec(Settings settings) => new()
+    {
+        ReadInputAsync = (current, ct) => YamlFileReader.TryReadAsync(current.Input, "ribbon", RibbonYamlDeserializer.FromYaml, ct),
+
+        SubjectName = ribbon => $"{ribbon.Table} ribbon",
+
+        PreviewStatusMessage = ribbon => $"Reading the ribbon of '{ribbon.Table}' through a temporary solution and merging the file into it...",
+
+        SkipBeforePrinting = preview => preview.Merge.HasChanges || preview.Merge.Errors.Count > 0
+            ? null
+            : KeptSummary(preview) is { } kept
+                ? $"the table's ribbon already matches the file. Nothing to import. {kept}"
+                : "the table's ribbon already matches the file. Nothing to import.",
+
+        PrintChanges = preview => PrintChanges(preview, settings.AllowRemovals),
+
+        BlockReason = (_, preview) => preview.Merge.Errors.Count > 0
+            ? $"{preview.Merge.Errors.Count} error(s) above. Nothing was written."
+            : null,
+
+        ApplyStatusMessage = "Importing the ribbon through a temporary solution...",
+
+        ApplyAsync = (auth, preview, ct) => ribbonImportService.ApplyAsync(auth.EnvironmentUrl, auth.AccessToken, preview, ct),
+
+        PrintSuccess = (ribbon, preview) =>
+        {
+            AnsiConsole.MarkupLine($"[green]Imported.[/] The ribbon of '{ribbon.Table.EscapeMarkup()}' was written.");
+            if (settings.NoPublish)
+            {
+                ErrorConsole.Warn($"Not published (--no-publish). Later reads and imports of this table's ribbon see only the published diff, so publish '{ribbon.Table}' before importing its ribbon again, or the next import will overwrite this pending change.");
+            }
+        },
+
+        PublishAsync = (auth, preview, ct) => ribbonImportService.PublishAsync(auth.EnvironmentUrl, auth.AccessToken, preview, ct),
+
+        FormatDomainException = (exception, ribbon) => exception switch
+        {
+            RibbonImportFailedException => $"[red]Import failed:[/] {exception.Message.EscapeMarkup()}",
+            SolutionNotFoundException or InvalidDataException or InvalidOperationException or TimeoutException => $"[red]{exception.Message.EscapeMarkup()}[/]",
+            _ => null,
+        },
+    };
+
+    /// <summary>The plan, the warnings and the diff, or only the errors when the file can't be imported.</summary>
+    private static void PrintChanges(RibbonImportPreview preview, bool allowRemovals)
+    {
+        var merge = preview.Merge;
+        if (merge.Errors.Count > 0)
+        {
+            foreach (var error in merge.Errors)
+            {
+                ErrorConsole.Print($"  {error.Path}: {error.Message}");
+            }
+
+            AnsiConsole.WriteLine();
+            return;
+        }
+
+        foreach (var item in merge.Plan)
+        {
+            var owner = item.Owner is null ? "" : $" ({item.Owner})";
+            switch (item.Action)
+            {
+                case RibbonPlanAction.Add:
+                    AnsiConsole.MarkupLine($"[green]{$"+ {item.FragmentKey}{owner}".EscapeMarkup()}[/]");
+                    break;
+                case RibbonPlanAction.Change:
+                    AnsiConsole.MarkupLine($"[yellow]{$"* {item.FragmentKey}{owner}".EscapeMarkup()}[/]");
+                    break;
+                case RibbonPlanAction.Remove:
+                    AnsiConsole.MarkupLine($"[red]{$"- remove {item.FragmentKey}".EscapeMarkup()}[/] (live, not in the file)");
+                    break;
+                case RibbonPlanAction.KeptNotInYaml:
+                    AnsiConsole.MarkupLine(allowRemovals
+                        ? $"[red]{$"- remove {item.FragmentKey}".EscapeMarkup()}[/] (live, not in the file)"
+                        : $"[yellow]{$"~ would remove {item.FragmentKey}".EscapeMarkup()}[/] (live, not in the file) — kept; pass --allow-removals to remove it");
+                    break;
+            }
+        }
+
+        if (merge.Plan.Count > 0)
+        {
+            AnsiConsole.WriteLine();
+        }
+
+        foreach (var warning in merge.Warnings)
+        {
+            ErrorConsole.Warn($"Warning: {warning}");
+        }
+
+        if (merge.Warnings.Count > 0)
+        {
+            AnsiConsole.WriteLine();
+        }
+
+        DiffConsole.PrintDiff(TextDiff.Compute(DiffConsole.PrettyPrintXml(merge.ComparableLiveDiff.ToString()), DiffConsole.PrettyPrintXml(merge.MergedDiff.ToString())));
+        AnsiConsole.WriteLine();
+    }
+
+    /// <summary>For a "No changes" line: how many live fragments the file doesn't mention were kept, or null when none.</summary>
+    private static string? KeptSummary(RibbonImportPreview preview)
+    {
+        var kept = preview.Merge.Plan.Where(item => item.Action == RibbonPlanAction.KeptNotInYaml).Select(item => item.FragmentKey).ToList();
+        return kept.Count == 0
+            ? null
+            : $"{kept.Count} live fragment(s) not in the file were kept: {string.Join(", ", kept).EscapeMarkup()}. Pass --allow-removals to remove them.";
+    }
+
+    /// <summary>Passes the command's options to the preview, which the shared import runner doesn't know about.</summary>
+    private sealed class OptionsAwareImport(IRibbonImportService inner, RibbonImportOptions options) : IImportService<RibbonDefinition, RibbonImportPreview>
+    {
+        public Task<RibbonImportPreview> PreviewAsync(Uri environmentUrl, string accessToken, RibbonDefinition input, CancellationToken cancellationToken) =>
+            inner.PreviewAsync(environmentUrl, accessToken, input, options, cancellationToken);
+
+        public Task ApplyAsync(Uri environmentUrl, string accessToken, RibbonImportPreview preview, CancellationToken cancellationToken) =>
+            inner.ApplyAsync(environmentUrl, accessToken, preview, cancellationToken);
+    }
+}
