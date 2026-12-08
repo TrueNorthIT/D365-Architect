@@ -150,4 +150,67 @@ public sealed class SolutionRibbonCommandTests : IDisposable
         Expect.Equal(0, exitCode, $"REQ-19: nothing to import is not a failure. Output: <{console.Output}>");
         Expect.True(gateway.Written.Count == 0, "REQ-19/REQ-16: nothing is written when the table already has the file's ribbon.");
     }
+
+    // ---- the command bar reminder ----
+
+    // Live finding: the form's command bar can take up to about 20 minutes to show a published ribbon change, so a run that published a ribbon ends with one reminder.
+    private const string PublishReminder = "command bar can take up to about 20 minutes to show ribbon changes; check with 'ribbon export'";
+
+    [Fact]
+    [Trait("Requirement", "REQ-19")]
+    public async Task SolutionImport_AfterPublishingARibbon_PrintsTheCommandBarReminderOnceAtTheEnd()
+    {
+        using var console = new ConsoleHarness();
+        var host = new RibbonCliHost { Gateway = new FakeRibbonSolutionGateway() };
+
+        var exitCode = await host.RunAsync(console, "solution", "import", "--input", WriteRibbonFolder(ExtendButtonFile()), "--solution", SolutionName, "--yes");
+
+        Expect.Equal(0, exitCode, $"REQ-19: --yes should import. Output: <{console.Output}>");
+        Expect.Equal(1, console.Output.Split(PublishReminder).Length - 1, $"The reminder is printed once for the run. Output: <{console.Output}>");
+        Expect.True(console.Output.IndexOf("1 changed", StringComparison.Ordinal) < console.Output.IndexOf(PublishReminder, StringComparison.Ordinal), $"The reminder comes after the run's summary. Output: <{console.Output}>");
+    }
+
+    [Fact]
+    [Trait("Requirement", "REQ-19")]
+    public async Task SolutionImport_WithNoPublish_DoesNotPrintTheCommandBarReminder()
+    {
+        using var console = new ConsoleHarness();
+        var gateway = new FakeRibbonSolutionGateway();
+        var host = new RibbonCliHost { Gateway = gateway };
+
+        var exitCode = await host.RunAsync(console, "solution", "import", "--input", WriteRibbonFolder(ExtendButtonFile()), "--solution", SolutionName, "--yes", "--no-publish");
+
+        Expect.Equal(0, exitCode, $"REQ-19: --no-publish should still import. Output: <{console.Output}>");
+        Expect.Equal(1, gateway.Written.Count, "REQ-19: the ribbon is written.");
+        Expect.True(!console.Output.Contains(PublishReminder, StringComparison.Ordinal), $"Nothing was published, so no reminder. Output: <{console.Output}>");
+    }
+
+    [Fact]
+    [Trait("Requirement", "REQ-19")]
+    public async Task SolutionImport_WithWhatIf_DoesNotPrintTheCommandBarReminder()
+    {
+        using var console = new ConsoleHarness();
+        var host = new RibbonCliHost { Gateway = new FakeRibbonSolutionGateway() };
+
+        var exitCode = await host.RunAsync(console, "solution", "import", "--input", WriteRibbonFolder(ExtendButtonFile()), "--solution", SolutionName, "--whatif");
+
+        Expect.Equal(0, exitCode, $"REQ-19: --whatif should succeed. Output: <{console.Output}>");
+        Expect.True(!console.Output.Contains(PublishReminder, StringComparison.Ordinal), $"--whatif publishes nothing, so no reminder. Output: <{console.Output}>");
+    }
+
+    [Fact]
+    [Trait("Requirement", "REQ-19")]
+    public async Task SolutionImport_ARibbonFileThatAlreadyMatches_DoesNotPrintTheCommandBarReminder()
+    {
+        using var console = new ConsoleHarness();
+        var yaml = ExtendButtonFile();
+        var built = MergeOk(yaml);
+        var gateway = new FakeRibbonSolutionGateway { LiveDiff = built };
+        gateway.Effective = location => EffectiveRibbonParser.Parse(ApplyDiff(Text(EffectiveFileName(location)), built), location);
+
+        var exitCode = await new RibbonCliHost { Gateway = gateway }.RunAsync(console, "solution", "import", "--input", WriteRibbonFolder(yaml), "--solution", SolutionName, "--yes");
+
+        Expect.Equal(0, exitCode, $"REQ-19: nothing to import is not a failure. Output: <{console.Output}>");
+        Expect.True(!console.Output.Contains(PublishReminder, StringComparison.Ordinal), $"Nothing was published, so no reminder. Output: <{console.Output}>");
+    }
 }

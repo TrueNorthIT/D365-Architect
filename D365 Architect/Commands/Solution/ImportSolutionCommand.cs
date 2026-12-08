@@ -193,7 +193,7 @@ public sealed class ImportSolutionCommand(
     /// the single place a stage maps to a command so the orchestrator (the
     /// ordering) and the per-asset commands (the safety) stay separate.
     /// </summary>
-    private Task<PreparedImport> PreviewStepAsync(Settings settings, SolutionImportStage stage, string assetPath, bool printUnchanged, IReadOnlySet<string> pendingChoiceNames, SecurityImportBatch securityBatch, CancellationToken cancellationToken) => stage switch
+    private Task<PreparedImport> PreviewStepAsync(Settings settings, SolutionImportStage stage, string assetPath, bool printUnchanged, IReadOnlySet<string> pendingChoiceNames, SecurityImportBatch securityBatch, Action onRibbonPublished, CancellationToken cancellationToken) => stage switch
     {
         SolutionImportStage.ImportChoices => new ImportChoiceCommand(globalChoiceImportService, importRunner).PreviewAsync(
             new ImportChoiceCommand.Settings { Input = assetPath, Yes = settings.Yes, WhatIf = settings.WhatIf, NoPublish = settings.NoPublish, Solution = settings.Solution }, printUnchanged, cancellationToken),
@@ -204,7 +204,7 @@ public sealed class ImportSolutionCommand(
         SolutionImportStage.ImportForm => new ImportFormCommand(formImportService, importRunner).PreviewAsync(
             new ImportFormCommand.Settings { Input = assetPath, Yes = settings.Yes, WhatIf = settings.WhatIf, NoPublish = settings.NoPublish, Solution = settings.Solution, AllowSchemaViolations = settings.AllowSchemaViolations, AllowRemovals = settings.AllowRemovals, AllowUnexpected = settings.AllowUnexpected }, printUnchanged, cancellationToken),
         SolutionImportStage.ImportRibbon => new ImportRibbonCommand(ribbonImportService ?? throw new InvalidOperationException("Ribbon import isn't registered."), importRunner).PreviewAsync(
-            new ImportRibbonCommand.Settings { Input = assetPath, Yes = settings.Yes, WhatIf = settings.WhatIf, NoPublish = settings.NoPublish, Solution = settings.Solution, AllowRemovals = settings.AllowRemovals }, printUnchanged, cancellationToken),
+            new ImportRibbonCommand.Settings { Input = assetPath, Yes = settings.Yes, WhatIf = settings.WhatIf, NoPublish = settings.NoPublish, Solution = settings.Solution, AllowRemovals = settings.AllowRemovals }, printUnchanged, onRibbonPublished, cancellationToken),
         SolutionImportStage.ImportSecurity => new SecurityFilePreviewer(securityImportService, importRunner.GetContextAsync).PreviewAsync(
             assetPath, SecurityFileKind.TableSecurity, settings.Solution, settings.AllowRemovals, printUnchanged, cancellationToken, expectedTable: Path.GetFileName(Path.GetDirectoryName(assetPath)), batch: securityBatch),
         SolutionImportStage.ImportRole => new SecurityFilePreviewer(securityImportService, importRunner.GetContextAsync).PreviewAsync(
@@ -326,6 +326,7 @@ public sealed class ImportSolutionCommand(
         private readonly SolutionImportFlow _flow;
         private readonly SecurityImportBatch _securityBatch = new();
         private readonly IReadOnlySet<string> _pendingChoiceNames;
+        private bool _ribbonPublished;
 
         public StepRunner(ImportSolutionCommand command, Settings settings)
         {
@@ -338,18 +339,27 @@ public sealed class ImportSolutionCommand(
         public async Task<SolutionImportStepOutcome> RunAsync(SolutionImportStage stage, string assetPath, CancellationToken cancellationToken)
         {
             var item = new SolutionImportItem(assetPath, (printUnchanged, ct) =>
-                _command.PreviewStepAsync(_settings, stage, assetPath, printUnchanged, _pendingChoiceNames, _securityBatch, ct));
+                _command.PreviewStepAsync(_settings, stage, assetPath, printUnchanged, _pendingChoiceNames, _securityBatch, () => _ribbonPublished = true, ct));
             return await _flow.PreviewAsync(item, cancellationToken) == ImportOutcome.Failed
                 ? SolutionImportStepOutcome.Failed
                 : SolutionImportStepOutcome.Succeeded;
         }
 
-        /// <summary>Asks once (unless <c>--yes</c>; never under <c>--whatif</c>) and applies every change <see cref="RunAsync"/> previewed. Returns the exit code.</summary>
-        public Task<int> ConfirmAndApplyAsync(CancellationToken cancellationToken)
+        /// <summary>
+        /// Asks once (unless <c>--yes</c>; never under <c>--whatif</c>) and applies every change <see cref="RunAsync"/> previewed. Returns the exit code.
+        /// When at least one ribbon was published, ends with the ribbon reminder, once for the run.
+        /// </summary>
+        public async Task<int> ConfirmAndApplyAsync(CancellationToken cancellationToken)
         {
             // The cross-file step: security and role files disagreeing about one privilege fail before anything is confirmed.
             SecurityConflictCheck.Apply(_securityBatch, _flow);
-            return _flow.ConfirmAndApplyAsync(_settings.Yes, _settings.WhatIf, confirm: null, cancellationToken);
+            var exitCode = await _flow.ConfirmAndApplyAsync(_settings.Yes, _settings.WhatIf, confirm: null, cancellationToken);
+            if (_ribbonPublished)
+            {
+                ImportRibbonCommand.PrintPublishReminder();
+            }
+
+            return exitCode;
         }
 
         public Task<SolutionTableCreateResult> CreateTablesAsync(IReadOnlyList<string> tableAssetPaths, CancellationToken cancellationToken) =>

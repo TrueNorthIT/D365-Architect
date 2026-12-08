@@ -174,6 +174,7 @@ public sealed class ImportRunner(IAuthenticationService authenticationService)
             {
                 await AnsiConsole.Status().StartAsync("Publishing...", async _ => await publishAsync(auth, preview, cancellationToken));
                 AnsiConsole.MarkupLine("[green]Published.[/]");
+                spec.PrintPublished?.Invoke(input, preview);
             }
 
             return true;

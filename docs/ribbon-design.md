@@ -556,9 +556,10 @@ export rather than writing table XML from scratch.
 6. Verify (recommended): after the publish, read the diff again and compare it with the merged
    diff by equivalence. This is the only check that catches a silently ignored import.
 
-The model-driven app picked up a published change after anything from a few seconds to
-several minutes. The first change took several minutes and a cleared client cache. That is
-client caching and doesn't affect the contract.
+The form's command bar can take from about 5 to more than 20 minutes to show a published
+change, and labels may change before added or moved buttons appear; clearing the browser
+cache doesn't help (live), so the result is checked with `ribbon export`, which is correct
+straight away, and both imports print a reminder after publishing.
 
 The temporary solution's publisher has no effect on the ribbon. Learn's
 [remove-an-unmanaged-layer-for-ribbon](https://learn.microsoft.com/troubleshoot/power-platform/power-apps/create-and-use-apps/remove-an-unmanaged-layer-for-ribbon)
