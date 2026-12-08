@@ -1,0 +1,895 @@
+<RibbonDefinitions>
+  <RibbonDefinition>
+    <UI>
+      <Ribbon>
+        <Tabs Id="Mscrm.Tabs">
+          <Tab Id="Mscrm.Form.tn_example.MainTab" Command="Mscrm.Form.tn_example.MainTab" Title="Example" Description="Example" Sequence="10">
+            <Scaling Id="Mscrm.Form.tn_example.MainTab.Scaling">
+              <MaxSize Id="Mscrm.Form.tn_example.MainTab.Save.MaxSize" GroupId="Mscrm.Form.tn_example.MainTab.Save" Sequence="10" Size="LargeMedium" />
+              <MaxSize Id="Mscrm.Form.tn_example.MainTab.Collaborate.MaxSize" GroupId="Mscrm.Form.tn_example.MainTab.Collaborate" Sequence="20" Size="LargeMedium" />
+              <MaxSize Id="Mscrm.Form.tn_example.MainTab.Management.MaxSize" GroupId="Mscrm.Form.tn_example.MainTab.Management" Sequence="30" Size="LargeLarge" />
+              <Scale Id="Mscrm.Form.tn_example.MainTab.Collaborate.Scale.1" GroupId="Mscrm.Form.tn_example.MainTab.Collaborate" Sequence="110" Size="LargeSmall" />
+              <Scale Id="Mscrm.Form.tn_example.MainTab.Save.Scale.1" GroupId="Mscrm.Form.tn_example.MainTab.Save" Sequence="130" Size="LargeSmall" />
+              <Scale Id="Mscrm.Form.tn_example.MainTab.Management.Scale.4" GroupId="Mscrm.Form.tn_example.MainTab.Management" Sequence="150" Size="Popup" />
+              <Scale Id="Mscrm.Form.tn_example.MainTab.Collaborate.Scale.2" GroupId="Mscrm.Form.tn_example.MainTab.Collaborate" Sequence="160" Size="Popup" />
+              <Scale Id="Mscrm.Form.tn_example.MainTab.Save.Scale.2" GroupId="Mscrm.Form.tn_example.MainTab.Save" Sequence="170" Size="Popup" />
+            </Scaling>
+            <Groups Id="Mscrm.Form.tn_example.MainTab.Groups">
+              <Group Id="Mscrm.Form.tn_example.MainTab.Save" Command="Mscrm.Enabled" Sequence="10" Title="$Resources:Ribbon.Form.MainTab.Save" Image32by32Popup="/_imgs/ribbon/Save_32.png" Template="Mscrm.Templates.Flexible2" TabSequence="0">
+                <Controls Id="Mscrm.Form.tn_example.MainTab.Save.Controls">
+                  <Button Id="Mscrm.Form.tn_example.Save" ToolTipTitle="$Resources:Mscrm_Form_Other_MainTab_Save_Save_ToolTipTitle" ToolTipDescription="$Resources(EntityDisplayName):Ribbon.Tooltip.Save" Command="Mscrm.SavePrimary" Sequence="10" LabelText="$Resources:Ribbon.Form.MainTab.Save.Save" Alt="$Resources:Ribbon.Form.MainTab.Save.Save" Image16by16="/_imgs/ribbon/Save_16.png" Image32by32="/_imgs/ribbon/Save_32.png" TemplateAlias="o1" ModernImage="Save" SolutionUniqueName="System" />
+                  <Button Id="Mscrm.Form.tn_example.SaveAsComplete" ToolTipTitle="$Resources:Ribbon.Form.MainTab.Save.SaveAsComplete" ToolTipDescription="$Resources(EntityDisplayName):Ribbon.Tooltip.SaveAsComplete" Command="Mscrm.SavePrimaryActivityAsComplete" Sequence="20" LabelText="$Resources:Ribbon.Form.MainTab.Save.SaveAsComplete" Alt="$Resources:Ribbon.Form.MainTab.Save.SaveAsComplete" Image16by16="/_imgs/ribbon/MarkAsComplete_16.png" Image32by32="/_imgs/ribbon/SaveAsCompleted_32.png" TemplateAlias="o1" ModernImage="SaveAsComplete" SolutionUniqueName="System" />
+                  <Button Id="Mscrm.Form.tn_example.SaveAndClose" ToolTipTitle="$Resources:Mscrm_Form_Other_MainTab_Save_SaveAndClose_ToolTipTitle" ToolTipDescription="$Resources(EntityDisplayName):Ribbon.Tooltip.SaveAndClose" Command="Mscrm.SaveAndClosePrimary" Sequence="30" LabelText="$Resources:Ribbon.Form.MainTab.Save.SaveAndClose" Alt="$Resources:Ribbon.Form.MainTab.Save.SaveAndClose" Image16by16="/_imgs/FormEditorRibbon/SaveAndClose_16.png" Image32by32="/_imgs/ribbon/SaveAndClose_32.png" TemplateAlias="o1" ModernImage="SaveAndClose" SolutionUniqueName="System" />
+                  <Button Id="Mscrm.Form.tn_example.SaveAndNew" ToolTipTitle="$Resources:Mscrm_Form_Other_MainTab_Save_SaveAndNew_ToolTipTitle" ToolTipDescription="$Resources(EntityDisplayName):Ribbon.Tooltip.SaveAndNew" Command="Mscrm.SaveAndNewPrimary" Sequence="40" LabelText="$Resources:Ribbon.Form.MainTab.Save.SaveAndNew" Alt="$Resources:Ribbon.Form.MainTab.Save.SaveAndNew" Image16by16="/_imgs/ribbon/saveandnew16.png" Image32by32="/_imgs/ribbon/saveandnew32.png" TemplateAlias="o2" SolutionUniqueName="System" />
+                  <Button Id="Mscrm.Form.tn_example.NewRecord" ToolTipTitle="$Resources:Ribbon.HomepageGrid.MainTab.New" ToolTipDescription="$Resources(EntityDisplayName):Ribbon.Tooltip.New" Command="Mscrm.NewRecordFromForm" Sequence="45" LabelText="$Resources:Ribbon.HomepageGrid.MainTab.New" Alt="$Resources:Ribbon.HomepageGrid.MainTab.New" Image16by16="/_imgs/ribbon/NewRecord_16.png" Image32by32="/_imgs/ribbon/newrecord32.png" TemplateAlias="o1" ModernImage="New" SolutionUniqueName="System" />
+                  <Button Id="Mscrm.Form.tn_example.NewRecordForBPFEntity" ToolTipTitle="$Resources:Ribbon.HomepageGrid.MainTab.New" ToolTipDescription="$Resources(EntityDisplayName):Ribbon.Tooltip.New" Command="Mscrm.Form.NewRecordForBPFEntity" Sequence="45" LabelText="$Resources:Ribbon.HomepageGrid.MainTab.New" Alt="$Resources:Ribbon.HomepageGrid.MainTab.New" Image16by16="/_imgs/ribbon/NewRecord_16.png" Image32by32="/_imgs/ribbon/newrecord32.png" TemplateAlias="o1" ModernImage="New" SolutionUniqueName="System" />
+                  <Button Id="Mscrm.Form.tn_example.Activate" ToolTipTitle="$Resources:Ribbon.HomepageGrid.account.Record.Status.Activate" ToolTipDescription="$Resources(EntityPluralDisplayName):Ribbon.Tooltip.Activate" Command="Mscrm.Form.Activate" Sequence="50" Alt="$Resources:Ribbon.HomepageGrid.account.Record.Status.Activate" LabelText="$Resources:Ribbon.HomepageGrid.account.Record.Status.Activate" Image16by16="/_imgs/ribbon/Activate_16.png" Image32by32="/_imgs/ribbon/Activate_32.png" TemplateAlias="o2" ModernImage="Activate" SolutionUniqueName="System" />
+                  <Button Id="Mscrm.Form.tn_example.Deactivate" ToolTipTitle="$Resources:Ribbon.HomepageGrid.account.Record.Status.Deactivate" ToolTipDescription="$Resources(EntityPluralDisplayName):Ribbon.Tooltip.Deactivate" Command="Mscrm.Form.Deactivate" Sequence="60" Alt="$Resources:Ribbon.HomepageGrid.account.Record.Status.Deactivate" LabelText="$Resources:Ribbon.HomepageGrid.account.Record.Status.Deactivate" Image16by16="/_imgs/ribbon/Deactivate_16.png" Image32by32="/_imgs/ribbon/Deactivate_32.png" TemplateAlias="o2" ModernImage="DeActivate" SolutionUniqueName="System" />
+                  <Button Id="Mscrm.Form.tn_example.Delete" ToolTipTitle="$Resources:Mscrm_Form_Other_MainTab_Management_Delete_ToolTipTitle" ToolTipDescription="$Resources(EntityDisplayName):Ribbon.Form.Tooltip.Delete" Command="Mscrm.DeletePrimaryRecord" Sequence="70" LabelText="$Resources:Ribbon.HomepageGrid.MainTab.Management.Delete" Alt="$Resources:Ribbon.HomepageGrid.MainTab.Management.Delete" Image16by16="/_imgs/ribbon/Delete_16.png" Image32by32="/_imgs/Workplace/remove_32.png" TemplateAlias="o2" ModernImage="Remove" SolutionUniqueName="System" />
+                  <Button Id="Mscrm.Form.tn_example.OpenActiveStage" ToolTipTitle="$Resources:Mscrm_Form_Other_MainTab_OpenActiveStage_ToolTipTitle" ToolTipDescription="$Resources(EntityDisplayName):Ribbon.Form.Tooltip.OpenActiveStage" Command="Mscrm.Form.OpenActiveStage" Sequence="80" LabelText="$Resources:Ribbon.Form.MainTab.OpenActiveStage" Alt="$Resources:Ribbon.Form.MainTab.OpenActiveStage" Image16by16="/_imgs/ribbon/formdesign16.png" Image32by32="/_imgs/ribbon/EditForm_32.png" TemplateAlias="o2" ModernImage="FormDesign" SolutionUniqueName="System" />
+                </Controls>
+              </Group>
+              <Group Id="Mscrm.Form.tn_example.MainTab.ModernClient" Command="Mscrm.Enabled" Sequence="11" Template="Mscrm.Templates.Flexible" TabSequence="0">
+                <Controls Id="Mscrm.Form.tn_example.MainTab.ModernClient.Controls">
+                  <Button Id="Mscrm.Form.tn_example.RefreshModernButton" ToolTipTitle="$Resources:MobileClient.Commands.Refresh" Command="Mscrm.Modern.refreshCommand" ModernCommandType="ControlCommand" Sequence="17" LabelText="$Resources:MobileClient.Commands.Refresh" ModernImage="Refresh" TemplateAlias="o1" SolutionUniqueName="System" />
+                  <Button Id="AccessChecker.OpenDialog.tn_example.Button" Command="AccessChecker.OpenDialogCommand" Sequence="17" LabelText="$LocLabels:AccessChecker.OpenDialog.Button.Label" ToolTipTitle="$LocLabels:AccessChecker.OpenDialog.Button.Label" TemplateAlias="o1" ModernImage="$webresource:accessChecker_icon" />
+                  <Button Id="Mscrm.Form.tn_example.PDFButtonId" Command="Mscrm.Form.PDFCommand" ToolTipTitle="$LocLabels:AppCommon.PDFToolTip" ToolTipDescription="$LocLabels:AppCommon.PDFToolTip" LabelText="$LocLabels:AppCommon.PDF" Alt="$LocLabels:AppCommon.PDF" ModernImage="PdfIconFile" />
+                </Controls>
+              </Group>
+              <Group Id="Mscrm.Form.tn_example.MainTab.Management" Command="Mscrm.Enabled" Sequence="20" Title="$Resources:Ribbon.HomepageGrid.MainTab.Management" Image32by32Popup="/_imgs/ribbon/newrecord32.png" Template="Mscrm.Templates.Flexible2" TabSequence="0">
+                <Controls Id="Mscrm.Form.tn_example.MainTab.Management.Controls" />
+              </Group>
+              <Group Id="Mscrm.Form.tn_example.MainTab.Collaborate" Command="Mscrm.Enabled" Sequence="40" Title="$Resources:Ribbon.HomepageGrid.MainTab.Collaborate" Image32by32Popup="/_imgs/ribbon/Assign_32.png" Template="Mscrm.Templates.Flexible2" TabSequence="0">
+                <Controls Id="Mscrm.Form.tn_example.MainTab.Collaborate.Controls">
+                  <SplitButton Id="Mscrm.Form.tn_example.AddConnection" ToolTipTitle="$Resources:Ribbon.Connection.Splitbutton.AddConnection.Label" ToolTipDescription="$Resources:Ribbon.Connection.Splitbutton.AddConnection.Tooltip" Command="Mscrm.AddConnectionForm" Sequence="10" LabelText="$Resources:Ribbon.Connection.Splitbutton.AddConnection.Label" Alt="$Resources:Ribbon.Connection.Splitbutton.AddConnection.Label" Image16by16="/_imgs/ribbon/AddConnection_16.png" Image32by32="/_imgs/ribbon/AddConnection_32.png" TemplateAlias="o1" ModernImage="Connect" SolutionUniqueName="System">
+                    <Menu Id="Mscrm.Form.tn_example.AddConnection.Menu">
+                      <MenuSection Id="Mscrm.Form.tn_example.AddConnection.MenuSection" Sequence="10" DisplayMode="Menu16">
+                        <Controls Id="Mscrm.Form.tn_example.AddConnection.Controls">
+                          <Button Id="Mscrm.Form.tn_example.AddConnectionNew" ToolTipTitle="$Resources:Ribbon.Connection.AddConnectionNew.Label" ToolTipDescription="$Resources:Ribbon.Connection.AddConnectionNew.Tooltip" Command="Mscrm.AddConnectionForm" Sequence="40" LabelText="$Resources:Ribbon.Connection.AddConnectionNew.Label" Alt="$Resources:Ribbon.Connection.AddConnectionNew.Label" ModernImage="ConnectionToOther" SolutionUniqueName="System" />
+                          <Button Id="Mscrm.Form.tn_example.AddConnectionToMe" ToolTipTitle="$Resources:Ribbon.Connection.AddConnectionToMe.Label" ToolTipDescription="$Resources:Ribbon.Connection.AddConnectionToMe.Tooltip" Command="Mscrm.AddConnectionToMeForm" Sequence="41" LabelText="$Resources:Ribbon.Connection.AddConnectionToMe.Label" Alt="$Resources:Ribbon.Connection.AddConnectionToMe.Label" ModernImage="ConnectionToMe" SolutionUniqueName="System" />
+                        </Controls>
+                      </MenuSection>
+                    </Menu>
+                  </SplitButton>
+                  <Button Id="Mscrm.Form.tn_example.AddToQueue" ToolTipTitle="$Resources:Ribbon.HomepageGrid.MainTab.Actions.AddToQueue" ToolTipDescription="$Resources(EntityPluralDisplayName):Mscrm_Form_EntityLogicalName_MainTab_Actions_AddToQueue_ToolTipDescription" Command="Mscrm.AddPrimaryToQueue" Sequence="31" LabelText="$Resources:Ribbon.HomepageGrid.MainTab.Actions.AddToQueue" Alt="$Resources:Ribbon.HomepageGrid.MainTab.Actions.AddToQueue" Image16by16="/_imgs/ribbon/AddToQueue_16.png" Image32by32="/_imgs/ribbon/AddToQueue_32.png" TemplateAlias="o1" ModernImage="AddToQueue" SolutionUniqueName="System" />
+                  <Button Id="Mscrm.Form.tn_example.QueueItemDetail" ToolTipTitle="$Resources:Ribbon.HomepageGrid.queueitem.MainTab.Actions.QueueItemDetail" ToolTipDescription="$Resources:Mscrm_SubGrid_queueitem_MainTab_Actions_QueueItemDetail_ToolTipDescription" Command="Mscrm.QueueItemDetail" Sequence="32" Alt="$Resources:Ribbon.HomepageGrid.queueitem.MainTab.Actions.QueueItemDetail" LabelText="$Resources:Ribbon.HomepageGrid.queueitem.MainTab.Actions.QueueItemDetail" Image16by16="/_imgs/Workplace/QueueItemDetails_16.png" Image32by32="/_imgs/Workplace/QueueItemDetails_32.png" TemplateAlias="o1" ModernImage="QueueItemDetail" SolutionUniqueName="System" />
+                  <Button Id="Mscrm.Form.tn_example.Assign" ToolTipTitle="$Resources:Ribbon.HomepageGrid.MainTab.Actions.Assign" ToolTipDescription="$Resources(EntityPluralDisplayName):Ribbon.Tooltip.Assign" Command="Mscrm.AssignPrimaryRecord" Sequence="33" LabelText="$Resources:Ribbon.HomepageGrid.MainTab.Actions.Assign" Alt="$Resources:Ribbon.HomepageGrid.MainTab.Actions.Assign" Image16by16="/_imgs/ribbon/Assign_16.png" Image32by32="/_imgs/ribbon/Assign_32.png" TemplateAlias="o1" ModernImage="Assign" SolutionUniqueName="System" />
+                  <Button Id="Mscrm.Form.tn_example.ViewHierarchy" ToolTipTitle="$Resources:Ribbon.HomepageGrid.MainTab.Actions.ViewHierarchy" ToolTipDescription="$Resources:Mscrm_MainTab_Actions_ViewHierarchy_ToolTipDescription" Command="Mscrm.ViewHierarchyForPrimaryRecord" Sequence="35" Alt="$Resources:Ribbon.HomepageGrid.MainTab.Actions.ViewHierarchy" LabelText="$Resources:Ribbon.HomepageGrid.MainTab.Actions.ViewHierarchy" Image16by16="/_imgs/Hierarchy.png" Image32by32="/_imgs/ribbon/Hierarchy_32.png" TemplateAlias="o1" ModernImage="ViewHierarchy" SolutionUniqueName="System" />
+                  <FlyoutAnchor Id="Mscrm.Form.tn_example.Permissions" ToolTipTitle="$Resources:Ribbon.HomepageGrid.MainTab.Actions.Permissions" ToolTipDescription="$Resources(EntityDisplayName):Ribbon.Tooltip.Permissions" Command="Mscrm.ShareRecordsAndSecuredFieldsPrimaryRecord" Sequence="40" Alt="$Resources:Ribbon.HomepageGrid.MainTab.Actions.Permissions" LabelText="$Resources:Ribbon.HomepageGrid.MainTab.Actions.Permissions" Image16by16="/_imgs/ribbon/Share_16.png" Image32by32="/_imgs/ribbon/Sharing_32.png" TemplateAlias="o2" SolutionUniqueName="System">
+                    <Menu Id="Mscrm.Form.tn_example.Permissions.Menu">
+                      <MenuSection Id="Mscrm.Form.tn_example.Permissions.MenuSection" Sequence="10" DisplayMode="Menu16">
+                        <Controls Id="Mscrm.Form.tn_example.Permissions.Controls">
+                          <Button Id="Mscrm.Form.tn_example.Permissions.SharingNonRefresh" ToolTipTitle="$Resources:Ribbon.HomepageGrid.MainTab.Actions.Sharing" ToolTipDescription="$Resources(EntityPluralDisplayName):Ribbon.Tooltip.Share" Command="Mscrm.SharePrimaryRecord" Sequence="10" Alt="$Resources:Ribbon.HomepageGrid.MainTab.Actions.Sharing" LabelText="$Resources:Ribbon.HomepageGrid.MainTab.Actions.Sharing" Image16by16="/_imgs/ribbon/Share_16.png" Image32by32="/_imgs/ribbon/Sharing_32.png" ModernImage="Share" SolutionUniqueName="System" />
+                          <Button Id="Mscrm.Form.tn_example.Permissions.GrantNonRefresh" ToolTipTitle="$Resources:Ribbon.HomepageGrid.MainTab.Actions.Grant" ToolTipDescription="$Resources(EntityDisplayName):Ribbon.Tooltip.Grant" Command="Mscrm.ShareSecuredFieldsPrimaryRecord" Sequence="20" Alt="$Resources:Ribbon.HomepageGrid.MainTab.Actions.Grant" LabelText="$Resources:Ribbon.HomepageGrid.MainTab.Actions.Grant" Image16by16="/_imgs/ribbon/GrantPermissions_16.png" Image32by32="/_imgs/ribbon/GrantPermissions_32.png" SolutionUniqueName="System" />
+                        </Controls>
+                      </MenuSection>
+                    </Menu>
+                  </FlyoutAnchor>
+                  <Button Id="Mscrm.Form.tn_example.Permissions.Sharing" ToolTipTitle="$Resources:Ribbon.HomepageGrid.MainTab.Actions.Sharing" ToolTipDescription="$Resources(EntityPluralDisplayName):Ribbon.Tooltip.Share" Command="Mscrm.SharePrimaryRecordRefresh" Sequence="40" Alt="$Resources:Ribbon.HomepageGrid.MainTab.Actions.Sharing" LabelText="$Resources:Ribbon.HomepageGrid.MainTab.Actions.Sharing" Image16by16="/_imgs/ribbon/Sharing_16.png" Image32by32="/_imgs/ribbon/Sharing_32.png" ModernImage="Share" />
+                  <Button Id="Mscrm.Form.tn_example.Permissions.Grant" ToolTipTitle="$Resources:Ribbon.HomepageGrid.MainTab.Actions.Grant" ToolTipDescription="$Resources(EntityDisplayName):Ribbon.Tooltip.Grant" Command="Mscrm.ShareSecuredFieldsPrimaryRecord" Sequence="50" Alt="$Resources:Ribbon.HomepageGrid.MainTab.Actions.Grant" LabelText="$Resources:Ribbon.HomepageGrid.MainTab.Actions.Grant" Image16by16="/_imgs/ribbon/GrantPermissions_16.png" Image32by32="/_imgs/ribbon/GrantPermissions_32.png" />
+                  <Button Id="Mscrm.Form.tn_example.Permissions.GrantUCI" ToolTipTitle="$Resources:Ribbon.HomepageGrid.MainTab.Actions.Grant" ToolTipDescription="$Resources(EntityDisplayName):Ribbon.Tooltip.Grant" Command="Mscrm.ShareSecuredFieldsPrimaryRecordUCI" Sequence="50" Alt="$Resources:Ribbon.HomepageGrid.MainTab.Actions.Grant" LabelText="$Resources:Ribbon.HomepageGrid.MainTab.Actions.Grant" Image16by16="$webresource:AppCommon/_imgs/ico/16_SSF.svg" ModernImage="$webresource:AppCommon/_imgs/ico/16_SSF.svg" />
+                  <Button Id="Mscrm.Form.tn_example.CopySelected" ToolTipTitle="$Resources:Ribbon.HomepageGrid.Record.Shortcut.Copy" ToolTipDescription="$Resources:Ribbon.Tooltip.CopyShortcut" Command="Mscrm.CopyShortcutPrimary" Sequence="60" LabelText="$Resources:Ribbon.HomepageGrid.Record.Shortcut.Copy" Alt="$Resources:Ribbon.HomepageGrid.Record.Shortcut.Copy" Image16by16="/_imgs/ribbon/copyshortcut16.png" Image32by32="/_imgs/ribbon/copyshortcut32.png" TemplateAlias="o2" SolutionUniqueName="System" />
+                  <Button Id="Mscrm.Form.tn_example.SendSelected" ToolTipTitle="$Resources:Ribbon.HomepageGrid.Record.Shortcut.Send" ToolTipDescription="$Resources:Ribbon.Tooltip.SendShortcut" Command="Mscrm.SendShortcutPrimary" Sequence="70" LabelText="$Resources:Ribbon.HomepageGrid.Record.Shortcut.Send" Alt="$Resources:Ribbon.HomepageGrid.Record.Shortcut.Send" Image16by16="/_imgs/ribbon/EmailLink_16.png" Image32by32="/_imgs/ribbon/SendShortcut_32.png" TemplateAlias="o2" ModernImage="EmailLink" SolutionUniqueName="System" />
+                </Controls>
+              </Group>
+            </Groups>
+          </Tab>
+        </Tabs>
+        <ContextualTabs Id="Mscrm.ContextualTabs" />
+      </Ribbon>
+    </UI>
+    <Templates>
+      <RibbonTemplates Id="Mscrm.RibbonTemplates">
+        <GroupTemplate Id="Mscrm.Templates.Flexible2">
+          <Layout Title="LargeLarge">
+            <OverflowSection Type="OneRow" TemplateAlias="o1" DisplayMode="Large" />
+            <OverflowSection Type="OneRow" TemplateAlias="o2" DisplayMode="Large" />
+            <OverflowSection Type="OneRow" TemplateAlias="isv" DisplayMode="Large" />
+          </Layout>
+          <Layout Title="LargeMedium">
+            <OverflowSection Type="OneRow" TemplateAlias="o1" DisplayMode="Large" />
+            <OverflowSection Type="ThreeRow" TemplateAlias="o2" DisplayMode="Medium" />
+            <OverflowSection Type="ThreeRow" TemplateAlias="isv" DisplayMode="Medium" />
+          </Layout>
+          <Layout Title="MediumMedium">
+            <OverflowSection Type="ThreeRow" TemplateAlias="o1" DisplayMode="Medium" />
+            <OverflowSection Type="ThreeRow" TemplateAlias="o2" DisplayMode="Medium" />
+            <OverflowSection Type="ThreeRow" TemplateAlias="isv" DisplayMode="Medium" />
+          </Layout>
+          <Layout Title="MediumSmall">
+            <OverflowSection Type="ThreeRow" TemplateAlias="o1" DisplayMode="Medium" />
+            <OverflowSection Type="ThreeRow" TemplateAlias="o2" DisplayMode="Small" />
+            <OverflowSection Type="ThreeRow" TemplateAlias="isv" DisplayMode="Medium" />
+          </Layout>
+          <Layout Title="LargeSmall">
+            <OverflowSection Type="OneRow" TemplateAlias="o1" DisplayMode="Large" />
+            <OverflowSection Type="ThreeRow" TemplateAlias="o2" DisplayMode="Small" />
+            <OverflowSection Type="ThreeRow" TemplateAlias="isv" DisplayMode="Small" />
+          </Layout>
+          <Layout Title="Popup" LayoutTitle="LargeMedium" />
+        </GroupTemplate>
+      </RibbonTemplates>
+    </Templates>
+    <CommandDefinitions>
+      <CommandDefinition Id="Mscrm.SharePrimaryRecordRefresh">
+        <EnableRules>
+          <EnableRule Id="Mscrm.FormStateNotNew" />
+          <EnableRule Id="Mscrm.SharePrimaryPermission" />
+          <EnableRule Id="Mscrm.NotOffline" />
+          <EnableRule Id="Mscrm.ShowOnNonModernAndModernIfAllowed" />
+          <EnableRule Id="Mscrm.CollabNotEnabled" />
+        </EnableRules>
+        <DisplayRules>
+          <DisplayRule Id="Mscrm.SharePrimaryPermission" />
+          <DisplayRule Id="Mscrm.HybridDialogShareEnabled" />
+          <DisplayRule Id="Mscrm.HideInLegacyRibbon" />
+          <DisplayRule Id="Mscrm.OutlookRenderTypeWeb" />
+        </DisplayRules>
+        <Actions>
+          <JavaScriptFunction FunctionName="XrmCore.Commands.Common.onActionMenuClick" Library="$webresource:Main_system_library.js">
+            <StringParameter Value="share" />
+            <CrmParameter Value="PrimaryEntityTypeName" />
+          </JavaScriptFunction>
+        </Actions>
+      </CommandDefinition>
+      <CommandDefinition Id="Mscrm.ShareSecuredFieldsPrimaryRecord">
+        <EnableRules>
+          <EnableRule Id="Mscrm.FormStateNotNew" />
+          <EnableRule Id="Mscrm.NotOffline" />
+          <EnableRule Id="Mscrm.ShareSecuredFieldsPrimaryPermission" />
+        </EnableRules>
+        <DisplayRules>
+          <DisplayRule Id="Mscrm.ShareSecuredFieldsPrimaryPermission" />
+          <DisplayRule Id="Mscrm.HideOnModern" />
+        </DisplayRules>
+        <Actions>
+          <JavaScriptFunction FunctionName="XrmCore.Commands.Common.onActionMenuClickLegacy" Library="$webresource:Main_system_library.js">
+            <StringParameter Value="grant" />
+            <CrmParameter Value="PrimaryEntityTypeCode" />
+          </JavaScriptFunction>
+        </Actions>
+      </CommandDefinition>
+      <CommandDefinition Id="Mscrm.Enabled">
+        <EnableRules>
+          <EnableRule Id="Mscrm.Enabled" />
+        </EnableRules>
+        <DisplayRules />
+        <Actions />
+      </CommandDefinition>
+      <CommandDefinition Id="Mscrm.SavePrimary">
+        <EnableRules>
+          <EnableRule Id="Mscrm.AvailableOnForm" />
+          <EnableRule Id="Mscrm.CanSavePrimary" />
+          <EnableRule Id="Mscrm.ReadPrimaryPermission" />
+          <EnableRule Id="Mscrm.IsAutoSaveDisable" />
+          <EnableRule Id="Mscrm.IsEntityAvailableForUserInMocaOffline" />
+        </EnableRules>
+        <DisplayRules>
+          <DisplayRule Id="Mscrm.CanSavePrimaryEntityType" />
+        </DisplayRules>
+        <Actions>
+          <JavaScriptFunction FunctionName="XrmCore.Commands.Save.saveForm" Library="$webresource:Main_system_library.js">
+            <CrmParameter Value="PrimaryControl" />
+          </JavaScriptFunction>
+        </Actions>
+      </CommandDefinition>
+      <CommandDefinition Id="Mscrm.SavePrimaryActivityAsComplete">
+        <EnableRules>
+          <EnableRule Id="Mscrm.AvailableOnForm" />
+          <EnableRule Id="Mscrm.CanSavePrimary" />
+          <EnableRule Id="Mscrm.ReadPrimaryPermission" />
+          <EnableRule Id="Mscrm.IsEntityAvailableForUserInMocaOffline" />
+        </EnableRules>
+        <DisplayRules>
+          <DisplayRule Id="Mscrm.PrimaryIsActivity" />
+          <DisplayRule Id="Mscrm.CanSavePrimaryEntityType" />
+        </DisplayRules>
+        <Actions>
+          <JavaScriptFunction FunctionName="XrmCore.Commands.Save.saveAsCompleted" Library="$webresource:Main_system_library.js" />
+        </Actions>
+      </CommandDefinition>
+      <CommandDefinition Id="Mscrm.SaveAndClosePrimary">
+        <EnableRules>
+          <EnableRule Id="Mscrm.IsAutoSaveDisable" />
+          <EnableRule Id="Mscrm.AvailableOnForm" />
+          <EnableRule Id="Mscrm.CanSavePrimary" />
+          <EnableRule Id="Mscrm.IsEntityAvailableForUserInMocaOffline" />
+          <EnableRule Id="Mscrm.HideOnFormComponent" />
+        </EnableRules>
+        <DisplayRules>
+          <DisplayRule Id="Mscrm.CanSaveAndClosePrimaryEntityType" />
+        </DisplayRules>
+        <Actions>
+          <JavaScriptFunction FunctionName="XrmCore.Commands.Save.saveAndCloseForm" Library="$webresource:Main_system_library.js">
+            <CrmParameter Value="PrimaryControl" />
+          </JavaScriptFunction>
+        </Actions>
+      </CommandDefinition>
+      <CommandDefinition Id="Mscrm.SaveAndNewPrimary">
+        <EnableRules>
+          <EnableRule Id="Mscrm.AvailableOnForm" />
+          <EnableRule Id="Mscrm.CanSavePrimary" />
+        </EnableRules>
+        <DisplayRules>
+          <DisplayRule Id="Mscrm.HideOnCommandBar" />
+          <DisplayRule Id="Mscrm.CreatePrimaryEntityPermission" />
+          <DisplayRule Id="Mscrm.HideOnModern" />
+        </DisplayRules>
+        <Actions>
+          <JavaScriptFunction FunctionName="Mscrm.RibbonActions.saveAndNewForm" Library="/_static/_common/scripts/RibbonActions.js">
+            <CrmParameter Value="PrimaryControl" />
+          </JavaScriptFunction>
+        </Actions>
+      </CommandDefinition>
+      <CommandDefinition Id="Mscrm.NewRecordFromForm">
+        <EnableRules>
+          <EnableRule Id="Mscrm.AvailableOnForm" />
+          <EnableRule Id="Mscrm.IsEntityAvailableForUserInMocaOffline" />
+        </EnableRules>
+        <DisplayRules>
+          <DisplayRule Id="Mscrm.PrimaryIsNotActivity" />
+          <DisplayRule Id="Mscrm.HideInLegacyRibbon" />
+          <DisplayRule Id="Mscrm.CreatePrimaryEntityPermission" />
+          <DisplayRule Id="Mscrm.PrimaryEntityIsNotBPFEntity" />
+        </DisplayRules>
+        <Actions>
+          <JavaScriptFunction FunctionName="XrmCore.Commands.Open.openNewRecord" Library="$webresource:Main_system_library.js">
+            <CrmParameter Value="PrimaryEntityTypeName" />
+          </JavaScriptFunction>
+        </Actions>
+      </CommandDefinition>
+      <CommandDefinition Id="Mscrm.Form.NewRecordForBPFEntity">
+        <EnableRules>
+          <EnableRule Id="Mscrm.AvailableOnForm" />
+          <EnableRule Id="Mscrm.IsEntityAvailableForUserInMocaOffline" />
+        </EnableRules>
+        <DisplayRules>
+          <DisplayRule Id="Mscrm.IsPUV2EntityCustomizationEnabled" />
+          <DisplayRule Id="Mscrm.IsBPFEntityCustomizationFeatureEnabled" />
+          <DisplayRule Id="Mscrm.PrimaryEntityIsBPFEntity" />
+        </DisplayRules>
+        <Actions>
+          <JavaScriptFunction FunctionName="XrmCore.Commands.NewRecordForBPFEntity.openNewRecord" Library="$webresource:Main_system_library.js">
+            <CrmParameter Value="PrimaryEntityTypeName" />
+          </JavaScriptFunction>
+        </Actions>
+      </CommandDefinition>
+      <CommandDefinition Id="Mscrm.Form.Activate">
+        <EnableRules>
+          <EnableRule Id="Mscrm.CanWritePrimary" />
+        </EnableRules>
+        <DisplayRules>
+          <DisplayRule Id="Mscrm.CanWritePrimary" />
+          <DisplayRule Id="Mscrm.PrimaryIsInactive" />
+          <DisplayRule Id="Mscrm.PrimaryEntityHasStatecode" />
+          <DisplayRule Id="Mscrm.PrimaryIsNotActivity" />
+        </DisplayRules>
+        <Actions>
+          <JavaScriptFunction FunctionName="XrmCore.Commands.Activate.activatePrimaryRecord" Library="$webresource:Main_system_library.js">
+            <CrmParameter Value="FirstPrimaryItemId" />
+            <CrmParameter Value="PrimaryEntityTypeName" />
+          </JavaScriptFunction>
+        </Actions>
+      </CommandDefinition>
+      <CommandDefinition Id="Mscrm.Form.Deactivate">
+        <EnableRules>
+          <EnableRule Id="Mscrm.CanWritePrimary" />
+        </EnableRules>
+        <DisplayRules>
+          <DisplayRule Id="Mscrm.CanWritePrimary" />
+          <DisplayRule Id="Mscrm.PrimaryIsActive" />
+          <DisplayRule Id="Mscrm.PrimaryEntityHasStatecode" />
+          <DisplayRule Id="Mscrm.PrimaryIsNotActivity" />
+        </DisplayRules>
+        <Actions>
+          <JavaScriptFunction FunctionName="XrmCore.Commands.Deactivate.deactivatePrimaryRecord" Library="$webresource:Main_system_library.js">
+            <CrmParameter Value="FirstPrimaryItemId" />
+            <CrmParameter Value="PrimaryEntityTypeName" />
+          </JavaScriptFunction>
+        </Actions>
+      </CommandDefinition>
+      <CommandDefinition Id="Mscrm.DeletePrimaryRecord">
+        <EnableRules>
+          <EnableRule Id="Mscrm.FormStateNotNew" />
+          <EnableRule Id="Mscrm.CanDeletePrimary" />
+          <EnableRule Id="Mscrm.IsEntityAvailableForUserInMocaOffline" />
+        </EnableRules>
+        <DisplayRules>
+          <DisplayRule Id="Mscrm.DeletePrimaryEntityPermission" />
+        </DisplayRules>
+        <Actions>
+          <JavaScriptFunction FunctionName="XrmCore.Commands.Delete.deletePrimaryRecord" Library="$webresource:Main_system_library.js">
+            <CrmParameter Value="FirstPrimaryItemId" />
+            <CrmParameter Value="PrimaryEntityTypeName" />
+          </JavaScriptFunction>
+        </Actions>
+      </CommandDefinition>
+      <CommandDefinition Id="Mscrm.Form.OpenActiveStage">
+        <EnableRules>
+          <EnableRule Id="Mscrm.FormStateNotNew" />
+        </EnableRules>
+        <DisplayRules>
+          <DisplayRule Id="Mscrm.IsPUV2EntityCustomizationEnabled" />
+          <DisplayRule Id="Mscrm.IsBPFEntityCustomizationFeatureEnabled" />
+          <DisplayRule Id="Mscrm.PrimaryEntityIsBPFEntity" />
+        </DisplayRules>
+        <Actions>
+          <JavaScriptFunction FunctionName="XrmCore.Commands.OpenActiveStage.openActiveStageFromForm" Library="$webresource:Main_system_library.js">
+            <CrmParameter Value="FirstPrimaryItemId" />
+            <CrmParameter Value="PrimaryEntityTypeName" />
+          </JavaScriptFunction>
+        </Actions>
+      </CommandDefinition>
+      <CommandDefinition Id="Mscrm.Modern.refreshCommand">
+        <EnableRules>
+          <EnableRule Id="Mscrm.IsEntityAvailableForUserInMocaOffline" />
+          <EnableRule Id="Mscrm.FormStateNotNew" />
+        </EnableRules>
+        <DisplayRules>
+          <DisplayRule Id="Mscrm.ShowOnlyOnModern" />
+          <DisplayRule Id="Mscrm.HideInOfflineClassic" />
+        </DisplayRules>
+        <Actions>
+          <JavaScriptFunction FunctionName="XrmCore.Commands.Refresh.refreshCommand" Library="$webresource:Main_system_library.js">
+            <CrmParameter Value="SelectedControl" />
+          </JavaScriptFunction>
+        </Actions>
+      </CommandDefinition>
+      <CommandDefinition Id="Mscrm.AddConnectionForm">
+        <EnableRules>
+          <EnableRule Id="Mscrm.FormStateExistingOrReadOnlyOrDisabled" />
+        </EnableRules>
+        <DisplayRules>
+          <DisplayRule Id="Mscrm.HideOnCommandBar" />
+          <DisplayRule Id="Mscrm.CreateConnection" />
+          <DisplayRule Id="Mscrm.IsConnectionsEnabledPrimary" />
+          <DisplayRule Id="Mscrm.HideOnModern" />
+        </DisplayRules>
+        <Actions>
+          <JavaScriptFunction FunctionName="Mscrm.RibbonActions.addConnectionFromForm" Library="/_static/_common/scripts/RibbonActions.js">
+            <CrmParameter Value="FirstPrimaryItemId" />
+            <CrmParameter Value="PrimaryEntityTypeCode" />
+            <CrmParameter Value="PrimaryControl" />
+            <BoolParameter Value="false" />
+          </JavaScriptFunction>
+        </Actions>
+      </CommandDefinition>
+      <CommandDefinition Id="Mscrm.AddConnectionToMeForm">
+        <EnableRules>
+          <EnableRule Id="Mscrm.FormStateExistingOrReadOnlyOrDisabled" />
+        </EnableRules>
+        <DisplayRules>
+          <DisplayRule Id="Mscrm.HideOnCommandBar" />
+          <DisplayRule Id="Mscrm.CreateConnection" />
+          <DisplayRule Id="Mscrm.HideOnModern" />
+          <DisplayRule Id="Mscrm.IsConnectionsEnabledPrimary" />
+        </DisplayRules>
+        <Actions>
+          <JavaScriptFunction FunctionName="Mscrm.RibbonActions.addConnectionFromForm" Library="/_static/_common/scripts/RibbonActions.js">
+            <CrmParameter Value="FirstPrimaryItemId" />
+            <CrmParameter Value="PrimaryEntityTypeCode" />
+            <CrmParameter Value="PrimaryControl" />
+            <BoolParameter Value="true" />
+          </JavaScriptFunction>
+        </Actions>
+      </CommandDefinition>
+      <CommandDefinition Id="Mscrm.AddPrimaryToQueue">
+        <EnableRules>
+          <EnableRule Id="Mscrm.FormStateNotNew" />
+          <EnableRule Id="Mscrm.AppendToPrimary" />
+        </EnableRules>
+        <DisplayRules>
+          <DisplayRule Id="Mscrm.AppendToPrimary" />
+          <DisplayRule Id="Mscrm.WorksWithQueuePrimary" />
+        </DisplayRules>
+        <Actions>
+          <JavaScriptFunction FunctionName="AppCommon.Commands.Queue.AddRecordToQueue" Library="$webresource:AppCommon/Commands/QueueCommands.js">
+            <CrmParameter Value="PrimaryEntityTypeCode" />
+          </JavaScriptFunction>
+        </Actions>
+      </CommandDefinition>
+      <CommandDefinition Id="Mscrm.QueueItemDetail">
+        <EnableRules>
+          <EnableRule Id="Mscrm.FormStateNotNew" />
+        </EnableRules>
+        <DisplayRules>
+          <DisplayRule Id="Mscrm.AppendToPrimary" />
+          <DisplayRule Id="Mscrm.AppendToQueue" />
+          <DisplayRule Id="Mscrm.WorksWithQueuePrimary" />
+        </DisplayRules>
+        <Actions>
+          <JavaScriptFunction FunctionName="AppCommon.Commands.Queue.entityQueueItemDetail" Library="$webresource:AppCommon/Commands/QueueCommands.js">
+            <CrmParameter Value="FirstPrimaryItemId" />
+          </JavaScriptFunction>
+        </Actions>
+      </CommandDefinition>
+      <CommandDefinition Id="Mscrm.AssignPrimaryRecord">
+        <EnableRules>
+          <EnableRule Id="Mscrm.FormStateNotNew" />
+          <EnableRule Id="Mscrm.AssignPrimaryPermission" />
+          <EnableRule Id="Mscrm.NotOffline" />
+        </EnableRules>
+        <DisplayRules>
+          <DisplayRule Id="Mscrm.AssignPrimaryPermission" />
+          <DisplayRule Id="Mscrm.NotClosedActivity" />
+        </DisplayRules>
+        <Actions>
+          <JavaScriptFunction FunctionName="XrmCore.Commands.Assign.assignObject" Library="$webresource:Main_system_library.js">
+            <CrmParameter Value="PrimaryEntityTypeName" />
+          </JavaScriptFunction>
+        </Actions>
+      </CommandDefinition>
+      <CommandDefinition Id="Mscrm.ViewHierarchyForPrimaryRecord">
+        <EnableRules>
+          <EnableRule Id="Mscrm.IsFormHierarchyEnabled" />
+          <EnableRule Id="Mscrm.FormStateNotNew" />
+          <EnableRule Id="Mscrm.IsViewHierarchyEnabled" />
+        </EnableRules>
+        <Actions>
+          <JavaScriptFunction FunctionName="XrmCore.Commands.Hierarchy.ViewHierarchy" Library="$webresource:Main_system_library.js">
+            <CrmParameter Value="PrimaryEntityTypeCode" />
+            <CrmParameter Value="PrimaryControl" />
+          </JavaScriptFunction>
+        </Actions>
+      </CommandDefinition>
+      <CommandDefinition Id="Mscrm.ShareRecordsAndSecuredFieldsPrimaryRecord">
+        <EnableRules>
+          <EnableRule Id="Mscrm.FormStateNotNew" />
+          <EnableRule Id="Mscrm.NotOffline" />
+          <EnableRule Id="Mscrm.ShareRecordsAndSecuredFieldsPrimaryPermission" />
+        </EnableRules>
+        <DisplayRules>
+          <DisplayRule Id="Mscrm.HideOnCommandBar" />
+          <DisplayRule Id="Mscrm.ShareRecordsAndSecuredFieldsPrimaryPermission" />
+          <DisplayRule Id="Mscrm.HideOnModern" />
+        </DisplayRules>
+        <Actions />
+      </CommandDefinition>
+      <CommandDefinition Id="Mscrm.SharePrimaryRecord">
+        <EnableRules>
+          <EnableRule Id="Mscrm.FormStateNotNew" />
+          <EnableRule Id="Mscrm.SharePrimaryPermission" />
+          <EnableRule Id="Mscrm.NotOffline" />
+          <EnableRule Id="Mscrm.ShowOnNonModernAndModernIfAllowed" />
+        </EnableRules>
+        <DisplayRules>
+          <DisplayRule Id="Mscrm.SharePrimaryPermission" />
+          <DisplayRule Id="Mscrm.HybridDialogShareEnabled" />
+        </DisplayRules>
+        <Actions>
+          <JavaScriptFunction FunctionName="XrmCore.Commands.Common.onActionMenuClick" Library="$webresource:Main_system_library.js">
+            <StringParameter Value="share" />
+            <CrmParameter Value="PrimaryEntityTypeName" />
+          </JavaScriptFunction>
+        </Actions>
+      </CommandDefinition>
+      <CommandDefinition Id="Mscrm.CopyShortcutPrimary">
+        <EnableRules>
+          <EnableRule Id="Mscrm.FormStateNotNew" />
+          <EnableRule Id="Mscrm.EnableInIEBrowser" />
+        </EnableRules>
+        <DisplayRules>
+          <DisplayRule Id="Mscrm.HideOnCommandBar" />
+          <DisplayRule Id="Mscrm.HideOnModern" />
+        </DisplayRules>
+        <Actions>
+          <JavaScriptFunction FunctionName="Mscrm.RibbonActions.sendFormShortcut" Library="/_static/_common/scripts/RibbonActions.js">
+            <BoolParameter Value="false" />
+            <CrmParameter Value="PrimaryControl" />
+          </JavaScriptFunction>
+        </Actions>
+      </CommandDefinition>
+      <CommandDefinition Id="Mscrm.SendShortcutPrimary">
+        <EnableRules>
+          <EnableRule Id="Mscrm.FormStateNotNew" />
+          <EnableRule Id="Mscrm.CollabNotEnabled" />
+        </EnableRules>
+        <DisplayRules />
+        <Actions>
+          <JavaScriptFunction FunctionName="XrmCore.Commands.EmailCopyLink.emailCopyLinkPrimaryRecord" Library="$webresource:Main_system_library.js">
+            <BoolParameter Value="true" />
+            <CrmParameter Value="PrimaryControl" />
+          </JavaScriptFunction>
+        </Actions>
+      </CommandDefinition>
+      <CommandDefinition Id="Mscrm.Form.PDFCommand">
+        <EnableRules>
+          <EnableRule Id="Mscrm.FormStateNotNew" />
+          <EnableRule Id="Mscrm.AppCommon.IsPdfEnabledForEntity" />
+        </EnableRules>
+        <DisplayRules>
+          <DisplayRule Id="Mscrm.ShowOnlyOnModern" />
+          <DisplayRule Id="Mscrm.ShowOnlyInBrowsersForModern" />
+          <DisplayRule Id="Mscrm.Pdf2020Wave2UpdatesEnabled" />
+          <DisplayRule Id="Mscrm.October2020UpdateEnabled" />
+        </DisplayRules>
+        <Actions>
+          <JavaScriptFunction FunctionName="AppCommon.CommandActions.LaunchPDFDialog" Library="$webresource:AppCommon/CommandActions/AppCommon_CommandActions.js">
+            <CrmParameter Value="CommandProperties" />
+            <CrmParameter Value="PrimaryEntityTypeCode" />
+            <CrmParameter Value="PrimaryControl" />
+            <CrmParameter Value="FirstPrimaryItemId" />
+          </JavaScriptFunction>
+        </Actions>
+      </CommandDefinition>
+      <CommandDefinition Id="Mscrm.ShareSecuredFieldsPrimaryRecordUCI">
+        <EnableRules>
+          <EnableRule Id="Mscrm.FormStateNotNew" />
+          <EnableRule Id="Mscrm.NotOffline" />
+          <EnableRule Id="Mscrm.CheckIfEntityContainsecureField" />
+          <EnableRule Id="Mscrm.ShowSharedSecuredFieldButtonInUCI" />
+        </EnableRules>
+        <DisplayRules>
+          <DisplayRule Id="Mscrm.IsEnableGrantPermissionsOnUCIEnabled" />
+          <DisplayRule Id="Mscrm.HideInLegacyRibbon" />
+          <DisplayRule Id="Mscrm.ShareSecuredFieldsPrimaryPermissionUCI" />
+        </DisplayRules>
+        <Actions>
+          <JavaScriptFunction FunctionName="XrmCore.Commands.Common.onActionMenuClickLegacy" Library="$webresource:Main_system_library.js">
+            <StringParameter Value="grant" />
+            <CrmParameter Value="PrimaryEntityTypeCode" />
+          </JavaScriptFunction>
+        </Actions>
+      </CommandDefinition>
+      <CommandDefinition Id="AccessChecker.OpenDialogCommand">
+        <EnableRules>
+          <EnableRule Id="Mscrm.FormStateNotNew" />
+        </EnableRules>
+        <DisplayRules>
+          <DisplayRule Id="FCB.EnableAccessChecker.IsEnabled" />
+          <DisplayRule Id="IsModernClientType" />
+        </DisplayRules>
+        <Actions>
+          <JavaScriptFunction FunctionName="openAccessChecker" Library="$webresource:accessChecker_openDialog.js">
+            <CrmParameter Value="PrimaryControl" />
+            <CrmParameter Value="FirstPrimaryItemId" />
+            <CrmParameter Value="PrimaryEntityTypeName" />
+          </JavaScriptFunction>
+        </Actions>
+      </CommandDefinition>
+    </CommandDefinitions>
+    <RuleDefinitions>
+      <DisplayRules>
+        <DisplayRule Id="Mscrm.SharePrimaryPermission">
+          <EntityPrivilegeRule AppliesTo="PrimaryEntity" PrivilegeType="Share" PrivilegeDepth="Basic" />
+          <FormEntityContextRule EntityName="bulkoperation" InvertResult="true" />
+        </DisplayRule>
+        <DisplayRule Id="Mscrm.HybridDialogShareEnabled">
+          <OrRule>
+            <Or>
+              <CommandClientTypeRule Type="Modern" InvertResult="true" />
+            </Or>
+            <Or>
+              <FeatureControlRule FeatureControlBit="FCB.HybridDialog.Share" ExpectedValue="true" />
+              <FeatureControlRule FeatureControlBit="FCB.AllowLegacyDialogsInUci" ExpectedValue="true" />
+            </Or>
+          </OrRule>
+        </DisplayRule>
+        <DisplayRule Id="Mscrm.HideInLegacyRibbon">
+          <CommandClientTypeRule Type="Legacy" InvertResult="true" />
+          <PageRule Address="/userdefined/edit.aspx" InvertResult="true" />
+          <PageRule Address="/advancedfind/advfind.aspx" InvertResult="true" />
+          <PageRule Address="/advancedfind/fetchData.aspx" InvertResult="true" />
+          <PageRule Address="/tools/formeditor/formeditor.aspx" InvertResult="true" />
+          <PageRule Address="/tools/visualizationdesigner/visualizationdesigner.aspx" InvertResult="true" />
+        </DisplayRule>
+        <DisplayRule Id="Mscrm.OutlookRenderTypeWeb">
+          <OutlookRenderTypeRule Type="Web" />
+        </DisplayRule>
+        <DisplayRule Id="Mscrm.ShareSecuredFieldsPrimaryPermission">
+          <EntityPrivilegeRule EntityName="principalobjectattributeaccess" PrivilegeType="Read" PrivilegeDepth="Basic" />
+        </DisplayRule>
+        <DisplayRule Id="Mscrm.HideOnModern">
+          <CommandClientTypeRule Type="Modern" InvertResult="true" />
+        </DisplayRule>
+        <DisplayRule Id="Mscrm.CanSavePrimaryEntityType">
+          <OrRule>
+            <Or>
+              <EntityPrivilegeRule AppliesTo="PrimaryEntity" PrivilegeType="Create" PrivilegeDepth="Basic" />
+            </Or>
+            <Or>
+              <EntityPrivilegeRule AppliesTo="PrimaryEntity" PrivilegeType="Write" PrivilegeDepth="Basic" />
+            </Or>
+          </OrRule>
+          <EntityPrivilegeRule AppliesTo="PrimaryEntity" PrivilegeType="Read" PrivilegeDepth="Basic" />
+        </DisplayRule>
+        <DisplayRule Id="Mscrm.PrimaryIsActivity">
+          <EntityPropertyRule AppliesTo="PrimaryEntity" PropertyName="IsActivity" PropertyValue="true" />
+        </DisplayRule>
+        <DisplayRule Id="Mscrm.CanSaveAndClosePrimaryEntityType">
+          <OrRule>
+            <Or>
+              <EntityPrivilegeRule AppliesTo="PrimaryEntity" PrivilegeType="Create" PrivilegeDepth="Basic" />
+            </Or>
+            <Or>
+              <EntityPrivilegeRule AppliesTo="PrimaryEntity" PrivilegeType="Write" PrivilegeDepth="Basic" />
+            </Or>
+          </OrRule>
+        </DisplayRule>
+        <DisplayRule Id="Mscrm.HideOnCommandBar">
+          <OrRule>
+            <Or>
+              <CommandClientTypeRule Type="Legacy" />
+            </Or>
+            <Or>
+              <PageRule Address="/userdefined/edit.aspx" />
+            </Or>
+            <Or>
+              <PageRule Address="/advancedfind/advfind.aspx" />
+            </Or>
+            <Or>
+              <PageRule Address="/advancedfind/fetchData.aspx" />
+            </Or>
+            <Or>
+              <PageRule Address="/tools/formeditor/formeditor.aspx" />
+            </Or>
+            <Or>
+              <PageRule Address="/tools/visualizationdesigner/visualizationdesigner.aspx" />
+            </Or>
+          </OrRule>
+        </DisplayRule>
+        <DisplayRule Id="Mscrm.CreatePrimaryEntityPermission">
+          <EntityPrivilegeRule AppliesTo="PrimaryEntity" PrivilegeType="Create" PrivilegeDepth="Basic" />
+        </DisplayRule>
+        <DisplayRule Id="Mscrm.PrimaryIsNotActivity">
+          <EntityPropertyRule AppliesTo="PrimaryEntity" PropertyName="IsActivity" PropertyValue="false" />
+        </DisplayRule>
+        <DisplayRule Id="Mscrm.PrimaryEntityIsNotBPFEntity">
+          <EntityPropertyRule AppliesTo="PrimaryEntity" PropertyName="IsBPFEntity" PropertyValue="false" />
+        </DisplayRule>
+        <DisplayRule Id="Mscrm.IsPUV2EntityCustomizationEnabled">
+          <FeatureControlRule FeatureControlBit="FCB.ProcessUnificationV2EntityCustomization" ExpectedValue="true" />
+        </DisplayRule>
+        <DisplayRule Id="Mscrm.IsBPFEntityCustomizationFeatureEnabled">
+          <OrganizationSettingRule Setting="IsBPFEntityCustomizationFeatureEnabled" />
+        </DisplayRule>
+        <DisplayRule Id="Mscrm.PrimaryEntityIsBPFEntity">
+          <EntityPropertyRule AppliesTo="PrimaryEntity" PropertyName="IsBPFEntity" PropertyValue="true" />
+        </DisplayRule>
+        <DisplayRule Id="Mscrm.CanWritePrimary">
+          <EntityPrivilegeRule AppliesTo="PrimaryEntity" PrivilegeType="Write" PrivilegeDepth="Basic" />
+        </DisplayRule>
+        <DisplayRule Id="Mscrm.PrimaryIsInactive">
+          <FormStateRule State="Disabled" />
+        </DisplayRule>
+        <DisplayRule Id="Mscrm.PrimaryEntityHasStatecode">
+          <EntityPropertyRule AppliesTo="PrimaryEntity" PropertyName="HasStateCode" PropertyValue="true" />
+        </DisplayRule>
+        <DisplayRule Id="Mscrm.PrimaryIsActive">
+          <FormStateRule State="Existing" />
+        </DisplayRule>
+        <DisplayRule Id="Mscrm.DeletePrimaryEntityPermission">
+          <EntityPrivilegeRule AppliesTo="PrimaryEntity" PrivilegeType="Delete" PrivilegeDepth="Basic" />
+        </DisplayRule>
+        <DisplayRule Id="Mscrm.ShowOnlyOnModern">
+          <CommandClientTypeRule Type="Modern" />
+        </DisplayRule>
+        <DisplayRule Id="Mscrm.HideInOfflineClassic">
+          <OrRule>
+            <Or>
+              <CrmOfflineAccessStateRule State="Offline" InvertResult="true" />
+            </Or>
+            <Or>
+              <FeatureControlRule FeatureControlBit="FCB.April2022Update" InvertResult="true" ExpectedValue="true" />
+            </Or>
+            <Or>
+              <CustomRule FunctionName="XrmCore.Rules.Online.IsOfflineByDefaultEnabledForApp" Library="$webresource:Main_system_library.js" />
+            </Or>
+          </OrRule>
+        </DisplayRule>
+        <DisplayRule Id="Mscrm.CreateConnection">
+          <MiscellaneousPrivilegeRule PrivilegeName="CreateConnection" />
+        </DisplayRule>
+        <DisplayRule Id="Mscrm.IsConnectionsEnabledPrimary">
+          <EntityPropertyRule Default="false" AppliesTo="PrimaryEntity" PropertyName="IsConnectionsEnabled" PropertyValue="true" />
+        </DisplayRule>
+        <DisplayRule Id="Mscrm.AppendToPrimary">
+          <EntityPrivilegeRule AppliesTo="PrimaryEntity" PrivilegeType="AppendTo" PrivilegeDepth="Basic" />
+        </DisplayRule>
+        <DisplayRule Id="Mscrm.WorksWithQueuePrimary">
+          <EntityPropertyRule Default="false" AppliesTo="PrimaryEntity" PropertyName="WorksWithQueue" PropertyValue="true" />
+        </DisplayRule>
+        <DisplayRule Id="Mscrm.AppendToQueue">
+          <EntityPrivilegeRule EntityName="queue" PrivilegeType="AppendTo" PrivilegeDepth="Basic" />
+        </DisplayRule>
+        <DisplayRule Id="Mscrm.AssignPrimaryPermission">
+          <EntityPrivilegeRule AppliesTo="PrimaryEntity" PrivilegeType="Assign" PrivilegeDepth="Basic" />
+        </DisplayRule>
+        <DisplayRule Id="Mscrm.NotClosedActivity">
+          <OrRule>
+            <Or>
+              <EntityPropertyRule AppliesTo="PrimaryEntity" PropertyName="IsActivity" PropertyValue="false" />
+            </Or>
+            <Or>
+              <EntityPropertyRule AppliesTo="PrimaryEntity" PropertyName="IsActivity" PropertyValue="true" />
+              <ValueRule Value="Open" Field="statecode" />
+            </Or>
+            <Or>
+              <EntityPropertyRule AppliesTo="PrimaryEntity" PropertyName="IsActivity" PropertyValue="true" />
+              <ValueRule Value="Scheduled" Field="statecode" />
+            </Or>
+          </OrRule>
+        </DisplayRule>
+        <DisplayRule Id="Mscrm.ShareRecordsAndSecuredFieldsPrimaryPermission">
+          <OrRule>
+            <Or>
+              <EntityPrivilegeRule AppliesTo="PrimaryEntity" PrivilegeType="Share" PrivilegeDepth="Basic" />
+            </Or>
+            <Or>
+              <EntityPrivilegeRule EntityName="principalobjectattributeaccess" PrivilegeType="Read" PrivilegeDepth="Basic" />
+            </Or>
+          </OrRule>
+        </DisplayRule>
+        <DisplayRule Id="Mscrm.NotOffline">
+          <CrmOfflineAccessStateRule State="Offline" InvertResult="true" />
+        </DisplayRule>
+        <DisplayRule Id="Mscrm.ShowOnlyInBrowsersForModern">
+          <OrRule>
+            <Or>
+              <CommandClientTypeRule Type="Modern" InvertResult="true" />
+            </Or>
+            <Or>
+              <CommandClientTypeRule Type="Modern" />
+              <CrmClientTypeRule Type="Outlook" InvertResult="true" />
+              <DeviceTypeRule Type="Phone" InvertResult="true" />
+              <HideForTabletExperienceRule />
+            </Or>
+          </OrRule>
+        </DisplayRule>
+        <DisplayRule Id="Mscrm.Pdf2020Wave2UpdatesEnabled">
+          <FeatureControlRule FeatureControlBit="FCB.PDF2020Wave2Updates" ExpectedValue="true" />
+        </DisplayRule>
+        <DisplayRule Id="Mscrm.October2020UpdateEnabled">
+          <FeatureControlRule FeatureControlBit="FCB.October2020Update" ExpectedValue="true" />
+        </DisplayRule>
+        <DisplayRule Id="Mscrm.IsEnableGrantPermissionsOnUCIEnabled">
+          <FeatureControlRule FeatureControlBit="FCB.EnableGrantPermissionOnUCI" ExpectedValue="true" />
+        </DisplayRule>
+        <DisplayRule Id="Mscrm.ShareSecuredFieldsPrimaryPermissionUCI">
+          <EntityPrivilegeRule EntityName="principalobjectattributeaccess" PrivilegeType="Read" PrivilegeDepth="Basic" />
+        </DisplayRule>
+        <DisplayRule Id="FCB.EnableAccessChecker.IsEnabled">
+          <FeatureControlRule FeatureControlBit="FCB.EnableAccessChecker" ExpectedValue="true" />
+        </DisplayRule>
+        <DisplayRule Id="IsModernClientType">
+          <CommandClientTypeRule Type="Modern" />
+        </DisplayRule>
+      </DisplayRules>
+      <EnableRules>
+        <EnableRule Id="Mscrm.FormStateNotNew">
+          <FormStateRule State="Create" InvertResult="true" />
+        </EnableRule>
+        <EnableRule Id="Mscrm.SharePrimaryPermission">
+          <RecordPrivilegeRule AppliesTo="PrimaryEntity" PrivilegeType="Share" />
+        </EnableRule>
+        <EnableRule Id="Mscrm.NotOffline">
+          <CrmOfflineAccessStateRule State="Offline" InvertResult="true" />
+        </EnableRule>
+        <EnableRule Id="Mscrm.ShowOnNonModernAndModernIfAllowed">
+          <OrRule>
+            <Or>
+              <CommandClientTypeRule Type="Modern" InvertResult="true" />
+            </Or>
+            <Or>
+              <CustomRule FunctionName="XrmCore.InternalUtilities.DialogUtilities.isAllowLegacyDialogsEmbedding" Library="$webresource:Main_system_library.js" />
+            </Or>
+          </OrRule>
+        </EnableRule>
+        <EnableRule Id="Mscrm.CollabNotEnabled">
+          <CustomRule FunctionName="XrmCore.Commands.Share.showLegacyShareAndEmailALink" Library="$webresource:Main_system_library.js">
+            <CrmParameter Value="PrimaryEntityTypeName" />
+          </CustomRule>
+        </EnableRule>
+        <EnableRule Id="Mscrm.ShareSecuredFieldsPrimaryPermission">
+          <CustomRule FunctionName="Mscrm.RibbonActions.hasSecuredFields" Library="/_static/_common/scripts/RibbonActions.js" />
+        </EnableRule>
+        <EnableRule Id="Mscrm.Enabled">
+          <CustomRule FunctionName="XrmCore.Rules.Enabled.alwaysEnabled" Library="$webresource:Main_system_library.js" />
+        </EnableRule>
+        <EnableRule Id="Mscrm.AvailableOnForm">
+          <EntityRule AppliesTo="PrimaryEntity" Default="false" Context="Form" />
+        </EnableRule>
+        <EnableRule Id="Mscrm.CanSavePrimary">
+          <OrRule>
+            <Or>
+              <RecordPrivilegeRule AppliesTo="PrimaryEntity" PrivilegeType="Create" />
+              <FormStateRule State="Create" />
+            </Or>
+            <Or>
+              <RecordPrivilegeRule AppliesTo="PrimaryEntity" PrivilegeType="Write" />
+              <FormStateRule State="Existing" />
+            </Or>
+          </OrRule>
+        </EnableRule>
+        <EnableRule Id="Mscrm.ReadPrimaryPermission">
+          <RecordPrivilegeRule AppliesTo="PrimaryEntity" PrivilegeType="Read" />
+        </EnableRule>
+        <EnableRule Id="Mscrm.IsAutoSaveDisable">
+          <OrRule>
+            <Or>
+              <FormStateRule State="Create" />
+            </Or>
+            <Or>
+              <CustomRule FunctionName="XrmCore.Rules.AutoSave.isAutoSaveEnabled" Library="$webresource:Main_system_library.js" InvertResult="true" />
+            </Or>
+            <Or>
+              <CustomRule FunctionName="XrmCore.Rules.RefreshForm.isRefreshForm" Library="$webresource:Main_system_library.js" InvertResult="true" />
+            </Or>
+            <Or>
+              <CommandClientTypeRule Type="Modern" />
+              <FeatureControlRule FeatureControlBit="FCB.AlwaysShowSaveAndSaveAndClose" ExpectedValue="true" />
+              <FeatureControlRule FeatureControlBit="FCB.April2020Update" ExpectedValue="true" />
+            </Or>
+          </OrRule>
+        </EnableRule>
+        <EnableRule Id="Mscrm.IsEntityAvailableForUserInMocaOffline">
+          <CustomRule Library="$webresource:Main_system_library.js" FunctionName="XrmCore.Rules.Online.IsEntityAvailableForUserInMocaOffline">
+            <CrmParameter Value="SelectedEntityTypeName" />
+          </CustomRule>
+        </EnableRule>
+        <EnableRule Id="Mscrm.HideOnFormComponent">
+          <CustomRule FunctionName="XrmCore.Rules.Form.isFormComponent" Library="$webresource:Main_system_library.js" Default="false" InvertResult="true">
+            <CrmParameter Value="PrimaryControl" />
+          </CustomRule>
+        </EnableRule>
+        <EnableRule Id="Mscrm.CanWritePrimary">
+          <RecordPrivilegeRule AppliesTo="PrimaryEntity" PrivilegeType="Write" />
+        </EnableRule>
+        <EnableRule Id="Mscrm.CanDeletePrimary">
+          <RecordPrivilegeRule AppliesTo="PrimaryEntity" PrivilegeType="Delete" />
+        </EnableRule>
+        <EnableRule Id="Mscrm.FormStateExistingOrReadOnlyOrDisabled">
+          <OrRule>
+            <Or>
+              <FormStateRule State="ReadOnly" />
+            </Or>
+            <Or>
+              <FormStateRule State="Existing" />
+            </Or>
+            <Or>
+              <FormStateRule State="Disabled" />
+            </Or>
+          </OrRule>
+        </EnableRule>
+        <EnableRule Id="Mscrm.AppendToPrimary">
+          <RecordPrivilegeRule AppliesTo="PrimaryEntity" PrivilegeType="AppendTo" />
+        </EnableRule>
+        <EnableRule Id="Mscrm.AssignPrimaryPermission">
+          <RecordPrivilegeRule AppliesTo="PrimaryEntity" PrivilegeType="Assign" />
+        </EnableRule>
+        <EnableRule Id="Mscrm.IsFormHierarchyEnabled">
+          <CustomRule FunctionName="XrmCore.Rules.Hierarchy.IsFormHierarchyEnabled" Library="$webresource:Main_system_library.js">
+            <CrmParameter Value="PrimaryControl" />
+          </CustomRule>
+        </EnableRule>
+        <EnableRule Id="Mscrm.IsViewHierarchyEnabled">
+          <CustomRule FunctionName="XrmCore.Rules.Enabled.isViewHierarchyEnabled" Library="$webresource:Main_system_library.js" Default="false" />
+        </EnableRule>
+        <EnableRule Id="Mscrm.ShareRecordsAndSecuredFieldsPrimaryPermission">
+          <OrRule>
+            <Or>
+              <RecordPrivilegeRule AppliesTo="PrimaryEntity" PrivilegeType="Share" />
+            </Or>
+            <Or>
+              <CustomRule FunctionName="Mscrm.RibbonActions.hasSecuredFields" Library="/_static/_common/scripts/RibbonActions.js" />
+            </Or>
+          </OrRule>
+        </EnableRule>
+        <EnableRule Id="Mscrm.EnableInIEBrowser">
+          <CustomRule FunctionName="Mscrm.IsIEBrowser_0" Library="$Webresource:Ribbon_main_system_library.js" />
+        </EnableRule>
+        <EnableRule Id="Mscrm.AppCommon.IsPdfEnabledForEntity">
+          <CustomRule FunctionName="AppCommon.RibbonRules.isPdfCommandEnabled" Library="$webresource:AppCommon/CommandActions/AppCommon_CommandActions.js">
+            <CrmParameter Value="PrimaryEntityTypeName" />
+          </CustomRule>
+        </EnableRule>
+        <EnableRule Id="Mscrm.CheckIfEntityContainsecureField">
+          <CustomRule FunctionName="AppCommon.DialogActions.showShareSecuredFieldsButton" Default="false" Library="$webresource:AppCommon/ClientCommon/AppCommon_ClientCommon.js" />
+        </EnableRule>
+        <EnableRule Id="Mscrm.ShowSharedSecuredFieldButtonInUCI">
+          <CustomRule FunctionName="AppCommon.DialogActions.showSecuredFieldButtonInUCI" Library="$webresource:AppCommon/ClientCommon/AppCommon_ClientCommon.js" Default="true" />
+        </EnableRule>
+      </EnableRules>
+    </RuleDefinitions>
+  </RibbonDefinition>
+</RibbonDefinitions>

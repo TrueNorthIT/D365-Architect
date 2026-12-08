@@ -1,0 +1,153 @@
+using D365Architect.Services.Conversion;
+using D365Architect.Services.Conversion.Models;
+using D365Architect.Tests.TestSupport;
+using Xunit;
+using static D365Architect.Tests.TestSupport.RibbonFixtures;
+
+namespace D365Architect.Tests.Commands.Ribbon;
+
+/// <summary>
+/// REQ-19: <c>solution export</c> writes <c>&lt;table&gt;/&lt;table&gt;.ribbon.yml</c> and <c>solution import</c> imports it, with <c>--solution</c> passed on (<c>docs/ribbon-design.md</c>,
+/// "Solution export and import"), through the real command tree (<see cref="RibbonCliHost"/>). Export: the export service is faked and returns a canned
+/// <see cref="SolutionExportResult"/> (how it is built is covered by <c>SolutionExportServiceRibbonTests</c>). Import: a folder holding just a table's ribbon file, over
+/// <see cref="FakeRibbonSolutionGateway"/> (the stage order itself is pinned by <c>SolutionImportOrchestratorRibbonTests</c>).
+/// In the "Console" collection because it swaps <c>AnsiConsole.Console</c>.
+/// </summary>
+[Collection(ConsoleCollection.Name)]
+[Trait("Feature", "ribbons")]
+public sealed class SolutionRibbonCommandTests : IDisposable
+{
+    private const string SolutionName = "qadsolution";
+    private const string ExampleRibbon = "table: tn_example\nribbons:\n  - ribbon: form\n    hide:\n      - Mscrm.Form.tn_example.Deactivate\n";
+
+    private sealed class CannedSolutionExport(SolutionExportResult result) : ISolutionExportService
+    {
+        public Task<SolutionExportResult> ExportSolutionAsync(Uri environmentUrl, string accessToken, string solutionUniqueName, CancellationToken cancellationToken, IReadOnlyCollection<string>? tables = null) =>
+            Task.FromResult(result);
+    }
+
+    private readonly TempDirectory _directory = new();
+
+    public void Dispose() => _directory.Dispose();
+
+    // ---- solution export ----
+
+    private Task<int> Export(ConsoleHarness console) =>
+        new RibbonCliHost
+        {
+            SolutionExport = new CannedSolutionExport(new SolutionExportResult(
+            [
+                new SolutionExportEntity("tn_example", "logicalName: tn_example\n", [], [], RibbonYaml: ExampleRibbon),
+                new SolutionExportEntity("tn_plain", "logicalName: tn_plain\n", [], [], RibbonYaml: null),
+            ],
+            ChoicesYaml: null)),
+        }.RunAsync(console, "solution", "export", "--solution", SolutionName, "--output", _directory.Path);
+
+    // REQ-19: "`solution export` writes `<table>/<table>.ribbon.yml` when the diff is non-empty": in each table's folder, as the export produced it.
+    // Code path: ExportSolutionCommand writes SolutionExportEntity.RibbonYaml to <output>/<solution>/<table>/<table>.ribbon.yml.
+    [Fact]
+    [Trait("Requirement", "REQ-19")]
+    public async Task SolutionExport_WritesATablesRibbonFileIntoItsFolder()
+    {
+        using var console = new ConsoleHarness();
+
+        var exitCode = await Export(console);
+
+        Expect.Equal(0, exitCode, $"REQ-19: solution export should succeed. Output: <{console.Output}>");
+        var path = Path.Combine(_directory.Path, SolutionName, "tn_example", "tn_example.ribbon.yml");
+        Expect.True(File.Exists(path), $"REQ-19: expected '{path}' to be written.");
+        Expect.Equal(ExampleRibbon, File.ReadAllText(path), "REQ-19: the ribbon file's text should be what the export produced, unchanged.");
+    }
+
+    // REQ-19 with REQ-2: a table with an empty diff gets no ribbon file, but keeps its table file.
+    [Fact]
+    [Trait("Requirement", "REQ-19")]
+    public async Task SolutionExport_ATableWithoutRibbonCustomisationsGetsNoRibbonFile()
+    {
+        using var console = new ConsoleHarness();
+
+        await Export(console);
+
+        Expect.True(File.Exists(Path.Combine(_directory.Path, SolutionName, "tn_example", "tn_example.ribbon.yml")), "REQ-19: tn_example has ribbon customisations, so its ribbon file should be written (the contrast with tn_plain below).");
+        Expect.True(!File.Exists(Path.Combine(_directory.Path, SolutionName, "tn_plain", "tn_plain.ribbon.yml")), "REQ-2/REQ-19: tn_plain has no ribbon customisations, so no ribbon file is written.");
+        Expect.True(File.Exists(Path.Combine(_directory.Path, SolutionName, "tn_plain", "tn_plain.table.yml")), "the table's own file should still be written.");
+    }
+
+    // ---- solution import ----
+
+    private string WriteRibbonFolder(RibbonDefinition definition)
+    {
+        var folder = Path.Combine(_directory.Path, "import");
+        Directory.CreateDirectory(Path.Combine(folder, "tn_example"));
+        File.WriteAllText(Path.Combine(folder, "tn_example", "tn_example.ribbon.yml"), RibbonYamlSerializer.ToYaml(definition));
+        return folder;
+    }
+
+    private static RibbonDefinition ExtendButtonFile() => Definition(RibbonFixtures.Form(buttons: [new RibbonButton { Id = "tn.tn_example.Form.Extend", Label = Label("Extend"), After = SaveAndClose, Command = Js("TnExample.extend", "tn_/scripts/tn_example.js", Crm("PrimaryControl")) }]));
+
+    // REQ-19: "`solution import --whatif` shows the diff and writes nothing."
+    [Fact]
+    [Trait("Requirement", "REQ-19")]
+    public async Task SolutionImport_WhatIf_ShowsTheRibbonDiffAndWritesNothing()
+    {
+        using var console = new ConsoleHarness();
+        var gateway = new FakeRibbonSolutionGateway();
+        var host = new RibbonCliHost { Gateway = gateway };
+
+        var exitCode = await host.RunAsync(console, "solution", "import", "--input", WriteRibbonFolder(ExtendButtonFile()), "--solution", SolutionName, "--whatif");
+
+        Expect.Equal(0, exitCode, $"REQ-19: --whatif should succeed. Output: <{console.Output}>");
+        Expect.Contains("tn.tn_example.Form.Extend", console.Output, "REQ-19: the ribbon diff should be shown.");
+        Expect.True(gateway.Written.Count == 0, "REQ-19: --whatif writes nothing.");
+        PublishAssertions.NothingPublished(host.Client, "REQ-19: --whatif publishes nothing.");
+    }
+
+    // REQ-19: "the stage passes the solution's name as `--solution`": the temporary solution takes the solution's publisher, and the table is added to it.
+    [Fact]
+    [Trait("Requirement", "REQ-19")]
+    public async Task SolutionImport_Yes_ImportsTheRibbonFileWithTheSolutionNamePassedAsSolution()
+    {
+        using var console = new ConsoleHarness();
+        var gateway = new FakeRibbonSolutionGateway();
+        var host = new RibbonCliHost { Gateway = gateway };
+
+        var exitCode = await host.RunAsync(console, "solution", "import", "--input", WriteRibbonFolder(ExtendButtonFile()), "--solution", SolutionName, "--yes");
+
+        Expect.Equal(0, exitCode, $"REQ-19: --yes should import without asking. Output: <{console.Output}>");
+        Expect.Equal(1, gateway.Written.Count, "REQ-19: the ribbon is written once.");
+        Expect.Equal(SolutionName, gateway.ResolveCalls.Single().Solution ?? "<null>", "REQ-19: --solution is the solution's name, so its publisher is used for the temporary solution.");
+        Expect.Sequence([("tn_example", SolutionName)], gateway.EnsureCalls, "REQ-19: and the table is added to the solution.");
+        Expect.Sequence(["tn_example"], host.Client.PublishEntityCalls, "REQ-18: solution import publishes the table as other stages do.");
+    }
+
+    // The one question solution import always asks, once for the whole run.
+    [Fact]
+    [Trait("Requirement", "REQ-19")]
+    public async Task SolutionImport_AsksOnceAndImportsOnConfirmation()
+    {
+        using var console = new ConsoleHarness("y");
+        var gateway = new FakeRibbonSolutionGateway();
+
+        var exitCode = await new RibbonCliHost { Gateway = gateway }.RunAsync(console, "solution", "import", "--input", WriteRibbonFolder(ExtendButtonFile()), "--solution", SolutionName);
+
+        Expect.Equal(0, exitCode, $"REQ-19: confirming once should import. Output: <{console.Output}>");
+        Expect.Equal(1, gateway.Written.Count, "REQ-19: the ribbon is written after the single confirmation.");
+    }
+
+    // REQ-19 with REQ-16: a ribbon file that already matches the table is "no changes" for the solution import too.
+    [Fact]
+    [Trait("Requirement", "REQ-19")]
+    public async Task SolutionImport_ARibbonFileThatAlreadyMatches_WritesNothing()
+    {
+        using var console = new ConsoleHarness();
+        var yaml = ExtendButtonFile();
+        var built = MergeOk(yaml);
+        var gateway = new FakeRibbonSolutionGateway { LiveDiff = built };
+        gateway.Effective = location => EffectiveRibbonParser.Parse(ApplyDiff(Text(EffectiveFileName(location)), built), location);
+
+        var exitCode = await new RibbonCliHost { Gateway = gateway }.RunAsync(console, "solution", "import", "--input", WriteRibbonFolder(yaml), "--solution", SolutionName, "--yes");
+
+        Expect.Equal(0, exitCode, $"REQ-19: nothing to import is not a failure. Output: <{console.Output}>");
+        Expect.True(gateway.Written.Count == 0, "REQ-19/REQ-16: nothing is written when the table already has the file's ribbon.");
+    }
+}

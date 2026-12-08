@@ -8,7 +8,8 @@ public sealed class SolutionExportService(
     IViewExportService viewExportService,
     IFormExportService formExportService,
     IGlobalChoiceExportService globalChoiceExportService,
-    ISecurityExportService securityExportService) : ISolutionExportService
+    ISecurityExportService securityExportService,
+    IRibbonExportService? ribbonExportService = null) : ISolutionExportService
 {
     public async Task<SolutionExportResult> ExportSolutionAsync(Uri environmentUrl, string accessToken, string solutionUniqueName, CancellationToken cancellationToken, IReadOnlyCollection<string>? tables = null)
     {
