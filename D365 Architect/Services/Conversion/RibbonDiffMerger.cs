@@ -86,11 +86,11 @@ public sealed class RibbonDiffReader : IRibbonDiffReader
 }
 
 /// <summary>
-/// Checks generated fragments against the vendored ribbon schema, as the complex type
+/// Checks the merge's fragments against the vendored ribbon schema, as the complex type
 /// <c>RibbonEntityDiffXmlType</c> (what FormXml.xsd uses for a table's diff), using the same
-/// embedded schema set as <see cref="FormXmlValidator"/>. Only fragments the YAML generated
-/// are checked; kept and raw fragments are not, since a live diff may legitimately hold
-/// content newer than the 9.0.0.2090 schema.
+/// embedded schema set as <see cref="FormXmlValidator"/>. Every fragment the YAML gives is
+/// checked, raw ones included, because Dataverse imports a schema-invalid diff as a success and
+/// applies nothing; kept live fragments are not, since Dataverse accepted them already.
 /// </summary>
 public static class RibbonDiffValidator
 {
