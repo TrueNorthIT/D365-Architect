@@ -71,6 +71,16 @@ services.AddSingleton<IGlobalChoiceImportService, GlobalChoiceImportService>();
 services.AddSingleton<ISecurityExportService, SecurityExportService>();
 services.AddSingleton<ISecurityImportService, SecurityImportService>();
 
+// A table's classic ribbon: a *.ribbon.yml per table. The XML logic (merge,
+// read, validate) is pure; every Dataverse call goes through the gateway,
+// which reads and writes the diff through a temporary solution - see
+// docs/ribbon-design.md.
+services.AddSingleton<IRibbonDiffMerger, RibbonDiffMerger>();
+services.AddSingleton<IRibbonDiffReader, RibbonDiffReader>();
+services.AddSingleton<IRibbonSolutionGateway, RibbonSolutionGateway>();
+services.AddSingleton<IRibbonImportService, RibbonImportService>();
+services.AddSingleton<IRibbonExportService, RibbonExportService>();
+
 // `solution export` composes the export services above (discovering
 // which tables a solution touches is the only piece none of them already
 // do) rather than reading from Dataverse itself — see

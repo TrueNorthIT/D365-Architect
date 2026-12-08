@@ -4,6 +4,9 @@ using D365Architect.Services.Dataverse;
 namespace D365Architect.Services.Conversion;
 
 /// <summary>A table's live ribbon diff as read through a temporary solution, plus what writing it back needs.</summary>
+/// <param name="Table">The table's logical name, SchemaName and MetadataId.</param>
+/// <param name="RibbonDiffXml">The table's own unmanaged diff as published (the empty diff when it has none).</param>
+/// <param name="Exported">The table's entry in the temporary solution's export.</param>
 /// <param name="ExportedSolutionZip">The temporary solution's export, the base <see cref="RibbonSolutionPackage.BuildImportPackage"/> builds the write from.</param>
 public sealed record LiveTableRibbon(EntitySolutionIdentity Table, XElement RibbonDiffXml, ExportedTableRibbon Exported, byte[] ExportedSolutionZip);
 
@@ -28,7 +31,8 @@ public interface IRibbonSolutionGateway
 
     /// <summary>
     /// Reads each table's own unmanaged diff in one temporary solution: create it under
-    /// <paramref name="publisher"/>, add each table (component type 1, subcomponents included),
+    /// <paramref name="publisher"/>, add each table (component type 1, subcomponents not included: the export still carries
+    /// <c>RibbonDiffXml</c>, live),
     /// export it unmanaged, read every <c>&lt;Entity&gt;</c>, delete the solution (always, also on failure).
     /// Keyed by logical name. A table that doesn't exist throws <see cref="InvalidDataException"/> naming it.
     /// </summary>
@@ -47,18 +51,17 @@ public interface IRibbonSolutionGateway
 
     /// <summary>
     /// The table's membership of <paramref name="solutionUniqueName"/>, checked during preview so a
-    /// refusal happens before anything is written. Behaviour 0 or null (subcomponents included) means
-    /// the ribbon already travels with the solution and nothing more is done (to be confirmed live,
-    /// docs/ribbon-design.md open question 1).
+    /// refusal happens before anything is written. Behaviour 0, 1 or null means the ribbon already
+    /// travels with the solution and nothing more is done (live, docs/ribbon-design.md open question 1);
+    /// behaviour 2 (shell) is untested and refused (validation error 28).
     /// </summary>
     Task<SolutionEntityMembership> GetSolutionMembershipAsync(Uri environmentUrl, string accessToken, EntitySolutionIdentity table, string solutionUniqueName, CancellationToken cancellationToken);
 
     /// <summary>
     /// After a successful write with <c>--solution</c>, when <see cref="GetSolutionMembershipAsync"/> found the
-    /// table absent, or present without subcomponents: make the table's ribbon part of that solution.
-    /// HOW is open question 1 in docs/ribbon-design.md (Learn doesn't settle it) and must be settled by a
-    /// live test before this is implemented. Until then implementations throw <see cref="NotSupportedException"/>,
-    /// and preview turns that case into a block reason, so nothing is written.
+    /// table absent: make the table's ribbon part of that solution by adding the table as component type 1
+    /// with <c>DoNotIncludeSubcomponents</c> true and <c>AddRequiredComponents</c> false, so no forms, views or
+    /// columns come with it (live, docs/ribbon-design.md open question 1: the ribbon is not a separate component).
     /// </summary>
     Task EnsureTableRibbonInSolutionAsync(Uri environmentUrl, string accessToken, EntitySolutionIdentity table, string solutionUniqueName, CancellationToken cancellationToken);
 }

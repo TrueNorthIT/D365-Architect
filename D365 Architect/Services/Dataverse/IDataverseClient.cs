@@ -644,9 +644,8 @@ public interface IDataverseClient
     /// <see cref="Conversion.EffectiveRibbonParser.Decompress"/>). Parameters per
     /// https://learn.microsoft.com/power-apps/developer/data-platform/webapi/reference/retrieveentityribbon
     /// and https://learn.microsoft.com/power-apps/developer/data-platform/webapi/reference/ribbonlocationfilters .
-    /// The enum is passed as the OData literal <c>Microsoft.Dynamics.CRM.RibbonLocationFilters'Form'</c> through a
-    /// parameter alias; Learn shows no worked example of an enum argument to this function, so that URL form is
-    /// UNCONFIRMED until run live (prior art used it).
+    /// The enum is passed inline as the OData literal <c>Microsoft.Dynamics.CRM.RibbonLocationFilters'Form'</c>, the
+    /// form that worked live (a bare number is a 400; docs/ribbon-design.md open question 3).
     /// </summary>
     Task<byte[]> RetrieveEntityRibbonAsync(Uri environmentUrl, string accessToken, string entityLogicalName, string locationFilter, CancellationToken cancellationToken);
 
