@@ -507,6 +507,8 @@ There is no Web API read for a table's `RibbonDiffXml`. Only a solution export c
 7. Delete the temporary solution in a `finally`. Deleting an unmanaged solution removes only
    the container
    ([solution-concepts-alm](https://learn.microsoft.com/power-platform/alm/solution-concepts-alm)).
+   A failed delete never replaces the outcome: it is a warning naming the solution, so it can
+   be deleted by hand, and the read's own error (or its result) stands.
 
 **The read sees the published diff only** (live). An import writes the unpublished layer;
 the export, `ribbondiffs` and `RetrieveEntityRibbon` show nothing of it until a publish. So
@@ -555,7 +557,9 @@ export rather than writing table XML from scratch.
    `CustomAction` once (not reproduced). On failure, re-import the pre-import diff to reset
    the unpublished layer.
 4. Delete the temporary solution. The import re-creates it under the name in `solution.xml`
-   even though the read deleted it (live).
+   even though the read deleted it (live). As for the read, a failed lookup or delete is a
+   warning naming the solution: after a failed import the import's error is reported, and
+   after a successful one the command still succeeds.
 5. Publish (REQ-18): `PublishEntityAsync` (already exists) unless `--no-publish`.
 6. Verify (recommended): after the publish, read the diff again and compare it with the merged
    diff by equivalence. This is the only check that catches a silently ignored import.

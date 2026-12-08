@@ -3,6 +3,7 @@ using D365Architect.Commands.Auth;
 using D365Architect.Commands.Choice;
 using D365Architect.Commands.Environments;
 using D365Architect.Commands.Form;
+using D365Architect.Commands.Ribbon;
 using D365Architect.Commands.Schema;
 using D365Architect.Commands.Solution;
 using D365Architect.Commands.Table;
@@ -77,6 +78,7 @@ services.AddSingleton<ISecurityImportService, SecurityImportService>();
 // docs/ribbon-design.md.
 services.AddSingleton<IRibbonDiffMerger, RibbonDiffMerger>();
 services.AddSingleton<IRibbonDiffReader, RibbonDiffReader>();
+services.AddSingleton<IRibbonWarningReporter, ConsoleRibbonWarningReporter>();
 services.AddSingleton<IRibbonSolutionGateway, RibbonSolutionGateway>();
 services.AddSingleton<IRibbonImportService, RibbonImportService>();
 services.AddSingleton<IRibbonExportService, RibbonExportService>();

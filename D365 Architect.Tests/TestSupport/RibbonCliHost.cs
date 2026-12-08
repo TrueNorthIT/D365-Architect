@@ -47,6 +47,7 @@ internal sealed class RibbonCliHost
         // The ribbon pieces.
         services.AddSingleton<IRibbonDiffMerger, RibbonDiffMerger>();
         services.AddSingleton<IRibbonDiffReader, RibbonDiffReader>();
+        services.AddSingleton<IRibbonWarningReporter, D365Architect.Commands.Ribbon.ConsoleRibbonWarningReporter>();
         if (Gateway is not null)
         {
             services.AddSingleton(Gateway);

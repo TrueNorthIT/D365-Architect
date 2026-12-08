@@ -10,9 +10,10 @@ namespace D365Architect.Services.Conversion;
 /// <c>docs/ribbon-design.md</c> ("Table diff (read)", "Table diff (write)", "--solution membership").
 /// Every temporary solution it makes is named <c>tn_ribbon_&lt;8 hex&gt;</c>, so an orphan left by a
 /// crash can be found with <c>startswith(uniquename,'tn_ribbon_')</c>, and is deleted in a
-/// <c>finally</c>.
+/// <c>finally</c>. A failed delete is reported to <see cref="IRibbonWarningReporter"/>, naming the
+/// solution, and never replaces the read's or write's own outcome.
 /// </summary>
-public sealed class RibbonSolutionGateway(IDataverseClient dataverseClient) : IRibbonSolutionGateway
+public sealed class RibbonSolutionGateway(IDataverseClient dataverseClient, IRibbonWarningReporter warnings) : IRibbonSolutionGateway
 {
     /// <summary>The unique-name prefix of every temporary solution (docs/ribbon-design.md, open question 16).</summary>
     public const string TemporarySolutionPrefix = "tn_ribbon_";
@@ -54,7 +55,7 @@ public sealed class RibbonSolutionGateway(IDataverseClient dataverseClient) : IR
         }
         finally
         {
-            await dataverseClient.DeleteSolutionAsync(environmentUrl, accessToken, temporaryId, CancellationToken.None);
+            await DeleteTemporarySolutionAsync(temporaryName, () => dataverseClient.DeleteSolutionAsync(environmentUrl, accessToken, temporaryId, CancellationToken.None));
         }
 
         var exportedTables = RibbonSolutionPackage.ReadTables(exportedZip);
@@ -102,7 +103,7 @@ public sealed class RibbonSolutionGateway(IDataverseClient dataverseClient) : IR
         finally
         {
             // The import re-creates the temporary solution named in solution.xml (live, open question 16), on success and on a job failure alike.
-            await DeleteSolutionIfPresentAsync(environmentUrl, accessToken, temporaryName);
+            await DeleteTemporarySolutionAsync(temporaryName, () => DeleteSolutionIfPresentAsync(environmentUrl, accessToken, temporaryName));
         }
     }
 
@@ -113,6 +114,23 @@ public sealed class RibbonSolutionGateway(IDataverseClient dataverseClient) : IR
         // Live (open question 1): the ribbon travels with the table component, and type 1 without subcomponents adds only Name, EntityInfo and RibbonDiffXml.
         dataverseClient.AddSolutionComponentAsync(environmentUrl, accessToken, table.MetadataId, EntityComponentType, solutionUniqueName,
             addRequiredComponents: false, doNotIncludeSubcomponents: true, cancellationToken);
+
+    /// <summary>
+    /// Runs a temporary solution's delete from a <c>finally</c>. It never throws: on a failure path the real error is
+    /// what the user needs, and on success the read or write already happened, so a failed delete is a warning naming
+    /// the solution, which can then be deleted by hand.
+    /// </summary>
+    private async Task DeleteTemporarySolutionAsync(string temporaryName, Func<Task> delete)
+    {
+        try
+        {
+            await delete();
+        }
+        catch (Exception deleteFailure)
+        {
+            warnings.Warn($"The temporary solution '{temporaryName}' could not be deleted ({deleteFailure.Message}). Delete it by hand; deleting it doesn't change the table.");
+        }
+    }
 
     private async Task DeleteSolutionIfPresentAsync(Uri environmentUrl, string accessToken, string solutionUniqueName)
     {

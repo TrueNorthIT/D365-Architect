@@ -529,6 +529,12 @@ public sealed class FakeDataverseClient : IDataverseClient
 
     public List<(string UniqueName, string FriendlyName, Guid PublisherId, Guid SolutionId)> CreateSolutionCalls { get; } = [];
     public List<Guid> DeleteSolutionCalls { get; } = [];
+
+    /// <summary>When set, <see cref="DeleteSolutionAsync"/> throws this (after recording the call) and deletes nothing.</summary>
+    public Exception? DeleteSolutionFailure { get; set; }
+
+    /// <summary>When set, <see cref="TryGetSolutionIdAsync"/> throws this instead of answering.</summary>
+    public Exception? SolutionIdLookupFailure { get; set; }
     public List<(Guid ComponentId, int ComponentType, string SolutionUniqueName, bool AddRequiredComponents, bool DoNotIncludeSubcomponents)> AddSolutionComponentCalls { get; } = [];
 
     /// <summary>Answers <see cref="ExportSolutionAsync"/>: (solution unique name, managed) -> the solution zip.</summary>
@@ -577,6 +583,11 @@ public sealed class FakeDataverseClient : IDataverseClient
     public Task DeleteSolutionAsync(Uri environmentUrl, string accessToken, Guid solutionId, CancellationToken cancellationToken)
     {
         DeleteSolutionCalls.Add(solutionId);
+        if (DeleteSolutionFailure is not null)
+        {
+            throw DeleteSolutionFailure;
+        }
+
         var name = CreatedSolutions.FirstOrDefault(s => s.Value == solutionId).Key;
         if (name is not null)
         {
@@ -588,7 +599,9 @@ public sealed class FakeDataverseClient : IDataverseClient
     }
 
     public Task<Guid?> TryGetSolutionIdAsync(Uri environmentUrl, string accessToken, string solutionUniqueName, CancellationToken cancellationToken) =>
-        Task.FromResult(CreatedSolutions.TryGetValue(solutionUniqueName, out var id) ? (Guid?)id : null);
+        SolutionIdLookupFailure is not null
+            ? Task.FromException<Guid?>(SolutionIdLookupFailure)
+            : Task.FromResult(CreatedSolutions.TryGetValue(solutionUniqueName, out var id) ? (Guid?)id : null);
 
     public Task AddSolutionComponentAsync(Uri environmentUrl, string accessToken, Guid componentId, int componentType, string solutionUniqueName, bool addRequiredComponents, bool doNotIncludeSubcomponents, CancellationToken cancellationToken)
     {

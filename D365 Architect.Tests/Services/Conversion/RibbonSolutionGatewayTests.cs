@@ -35,7 +35,7 @@ public sealed class RibbonSolutionGatewayTests
         return client;
     }
 
-    private static RibbonSolutionGateway GatewayOver(FakeDataverseClient client) => new(client);
+    private static RibbonSolutionGateway GatewayOver(FakeDataverseClient client, RecordingRibbonWarningReporter? warnings = null) => new(client, warnings ?? new RecordingRibbonWarningReporter());
 
     // ---- ReadTableRibbonsAsync ----
 
@@ -269,6 +269,84 @@ public sealed class RibbonSolutionGatewayTests
         client.ImportJobData = _ => null;
 
         await Assert.ThrowsAsync<RibbonImportFailedException>(() => GatewayOver(client).WriteTableRibbonAsync(EnvironmentUrl, "token", live, LiveDiffFull(), CancellationToken.None));
+    }
+
+    // ---- Clean-up failures: never replace the real outcome ----
+
+    private static string TemporarySolutionOf(FakeDataverseClient client) =>
+        client.SolutionCallLog.Select(call => call[(call.IndexOf(':') + 1)..]).First(name => name.StartsWith(TempPrefix, StringComparison.Ordinal));
+
+    private static void ExpectAWarningNaming(RecordingRibbonWarningReporter warnings, string temporarySolution, string because) =>
+        Expect.True(warnings.Warnings.Any(warning => warning.Contains(temporarySolution, StringComparison.Ordinal)), $"{because} Warnings: <{string.Join(" | ", warnings.Warnings)}>.");
+
+    // A failed export is the error the user sees, even when deleting the temporary solution afterwards fails too; the leftover solution is named in a warning.
+    [Fact]
+    [Trait("Requirement", "REQ-18")]
+    public async Task ReadTableRibbonsAsync_WhenTheExportAndTheDeleteBothFail_ThrowsTheExportFailureAndWarnsNamingTheSolution()
+    {
+        var client = ClientWithTable();
+        var warnings = new RecordingRibbonWarningReporter();
+        client.ExportSolution = (_, _) => throw new HttpRequestException("export failed");
+        client.DeleteSolutionFailure = new HttpRequestException("delete failed");
+
+        var thrown = await Assert.ThrowsAsync<HttpRequestException>(() => GatewayOver(client, warnings).ReadTableRibbonsAsync(EnvironmentUrl, "token", [Table], CancellationToken.None));
+
+        Expect.Equal("export failed", thrown.Message, "REQ-18: the clean-up failure must not replace the export's error.");
+        ExpectAWarningNaming(warnings, TemporarySolutionOf(client), "REQ-18: the temporary solution left behind should be named so it can be deleted by hand.");
+    }
+
+    // The read worked, so a failed delete is a warning, not a failed command.
+    [Fact]
+    [Trait("Requirement", "REQ-18")]
+    public async Task ReadTableRibbonsAsync_WhenOnlyTheDeleteFails_ReturnsTheDiffAndWarnsNamingTheSolution()
+    {
+        var client = ClientWithTable();
+        var warnings = new RecordingRibbonWarningReporter();
+        client.DeleteSolutionFailure = new HttpRequestException("delete failed");
+
+        var result = await GatewayOver(client, warnings).ReadTableRibbonsAsync(EnvironmentUrl, "token", [Table], CancellationToken.None);
+
+        Expect.True(Equivalent(result[Table].RibbonDiffXml, LiveDiffBasic()), "REQ-18: the diff is still returned.");
+        ExpectAWarningNaming(warnings, TemporarySolutionOf(client), "REQ-18: the temporary solution left behind should be named in a warning.");
+    }
+
+    // A failed import keeps Dataverse's reason when the clean-up fails too: the delete, or the lookup before it.
+    [Theory]
+    [InlineData("delete")]
+    [InlineData("lookup")]
+    [Trait("Requirement", "REQ-18")]
+    public async Task WriteTableRibbonAsync_WhenTheImportFailsAndTheCleanUpFails_ThrowsTheImportFailureAndWarnsNamingTheSolution(string failingStep)
+    {
+        var (client, live) = await ReadLive();
+        var warnings = new RecordingRibbonWarningReporter();
+        client.ImportJobData = _ => Text("jobdata_failure_entry.xml");
+        if (failingStep == "delete")
+        {
+            client.DeleteSolutionFailure = new HttpRequestException("delete failed");
+        }
+        else
+        {
+            client.SolutionIdLookupFailure = new TimeoutException("lookup timed out");
+        }
+
+        var thrown = await Assert.ThrowsAsync<RibbonImportFailedException>(() => GatewayOver(client, warnings).WriteTableRibbonAsync(EnvironmentUrl, "token", live, LiveDiffFull(), CancellationToken.None));
+
+        Expect.Contains("tn.nonexistent.Command", thrown.Message, $"REQ-18: Dataverse's reason must survive a failed clean-up ({failingStep}).");
+        ExpectAWarningNaming(warnings, TemporarySolutionOf(client), $"REQ-18: the temporary solution left behind ({failingStep} failed) should be named in a warning.");
+    }
+
+    // The write succeeded, so a failed delete is a warning, not a failed command.
+    [Fact]
+    [Trait("Requirement", "REQ-18")]
+    public async Task WriteTableRibbonAsync_WhenOnlyTheDeleteFails_SucceedsAndWarnsNamingTheSolution()
+    {
+        var (client, live) = await ReadLive();
+        var warnings = new RecordingRibbonWarningReporter();
+        client.DeleteSolutionFailure = new HttpRequestException("delete failed");
+
+        await GatewayOver(client, warnings).WriteTableRibbonAsync(EnvironmentUrl, "token", live, LiveDiffFull(), CancellationToken.None);
+
+        ExpectAWarningNaming(warnings, TemporarySolutionOf(client), "REQ-18: the temporary solution left behind should be named in a warning.");
     }
 
     // ---- Membership (REQ-19, decision 1) ----
