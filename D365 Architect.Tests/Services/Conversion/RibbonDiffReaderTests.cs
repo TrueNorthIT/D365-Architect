@@ -142,18 +142,69 @@ public sealed class RibbonDiffReaderTests
         Expect.True(ribbon.Hide?.Contains(Delete) != true, "REQ-11: the hide that belongs to a move must not also be listed under hide.");
     }
 
-    // REQ-12: a group, a flyout and a split button of the live diff come back as groups and buttons with items.
+    // REQ-12: a group, a flyout and a split button in the shape this tool writes (each control its own CustomAction in the group's Controls, the flyout with its
+    // generated no-op command) come back as a groups entry and buttons with items. The diff is built by the merge from YAML, so it is exactly what import writes.
     [Fact]
     [Trait("Requirement", "REQ-12")]
     public void Read_AGroupAFlyoutAndASplitButton_AreStructuredEntries()
     {
-        var ribbon = RibbonOf(Read(LiveDiffFull()), RibbonLocations.Form);
+        const string sampleGroup = "tn.tn_example.Form.SampleGroup";
+        const string sampleFlyout = "tn.tn_example.Form.SampleFlyout";
+        const string sampleSplit = "tn.tn_example.Form.SampleSplit";
+        var group = new RibbonGroup { Id = sampleGroup, Tab = MainTab, After = "Mscrm.Form.tn_example.MainTab.Management", Title = Label("Sample Group") };
+        var flyout = new RibbonButton
+        {
+            Id = sampleFlyout,
+            Type = "flyout",
+            Label = Label("Sample Flyout"),
+            Group = sampleGroup,
+            Items =
+            [
+                new RibbonMenuItem { Id = sampleFlyout + ".One", Label = Label("Flyout One"), Command = Reference("Mscrm.SavePrimary") },
+                new RibbonMenuItem { Id = sampleFlyout + ".Two", Label = Label("Flyout Two"), Command = Reference("Mscrm.SavePrimary") },
+            ],
+        };
+        var split = new RibbonButton
+        {
+            Id = sampleSplit,
+            Type = "split",
+            Label = Label("Sample Split"),
+            After = sampleFlyout,
+            Command = Reference("Mscrm.SavePrimary"),
+            Items = [new RibbonMenuItem { Id = sampleSplit + ".Alpha", Label = Label("Split Alpha"), Command = Reference("Mscrm.SavePrimary") }],
+        };
+        var built = MergeOk(Definition(Form(buttons: [flyout, split], groups: [group])));
 
-        Expect.True(ribbon.Groups?.Any(g => g.Id == "tn.tn_example.Form.SampleGroup") == true, $"REQ-12: the group should be a groups entry. Groups: <{string.Join(", ", ribbon.Groups?.Select(g => g.Id) ?? [])}>.");
-        var flyout = ButtonOf(ribbon, "tn.tn_example.Form.SampleFlyout");
-        Expect.Equal("flyout", flyout.Type ?? "<null>", "REQ-12: a FlyoutAnchor exports as type flyout.");
-        Expect.Sequence(["tn.tn_example.Form.SampleFlyout.One", "tn.tn_example.Form.SampleFlyout.Two"], flyout.Items!.Select(i => i.Id).ToList(), "REQ-12: the menu items, in order.");
-        Expect.Equal("split", ButtonOf(ribbon, "tn.tn_example.Form.SampleSplit").Type ?? "<null>", "REQ-12: a SplitButton exports as type split.");
+        var definition = Read(built);
+
+        var ribbon = RibbonOf(definition, RibbonLocations.Form);
+        Expect.True(ribbon.Groups?.Any(readGroup => readGroup.Id == sampleGroup) == true, $"REQ-12: the group should be a groups entry. Groups: <{string.Join(", ", ribbon.Groups?.Select(readGroup => readGroup.Id) ?? [])}>.");
+        var readFlyout = ButtonOf(ribbon, sampleFlyout);
+        Expect.Equal("flyout", readFlyout.Type ?? "<null>", "REQ-12: a FlyoutAnchor exports as type flyout.");
+        Expect.Sequence([sampleFlyout + ".One", sampleFlyout + ".Two"], readFlyout.Items!.Select(item => item.Id).ToList(), "REQ-12: the menu items, in order.");
+        Expect.Equal("split", ButtonOf(ribbon, sampleSplit).Type ?? "<null>", "REQ-12: a SplitButton exports as type split.");
+        Expect.True(definition.Raw?.CustomActions is null or { Count: 0 }, $"REQ-2: what the tool itself writes should all map to YAML, nothing to raw. Raw: <{string.Join(" | ", definition.Raw?.CustomActions ?? [])}>.");
+    }
+
+    // REQ-2: a group written by another tool, with its controls nested inside the group's own CustomAction and a flyout that has no Command (the SampleGroup of
+    // live_diff_full.xml), is kept verbatim in raw.customActions and is not a groups entry. This tool writes each control as its own CustomAction and always gives a
+    // flyout a command, so a nested group or a commandless flyout can't be rebuilt to the same XML; under "structured only if Build(Read(fragment)) is
+    // XML-equivalent" it has to stay raw.
+    [Fact]
+    [Trait("Requirement", "REQ-2")]
+    public void Read_AGroupBuiltByAnotherTool_IsKeptInRaw()
+    {
+        const string sampleGroupAction = "tn.tn_example.Form.SampleGroup.CustomAction";
+        var live = LiveDiffFull();
+        var original = CustomAction(live, sampleGroupAction);
+
+        var definition = Read(live);
+
+        var kept = definition.Raw?.CustomActions?.Select(XElement.Parse).Where(action => Attr(action, "Id") == sampleGroupAction).ToList() ?? [];
+        Expect.True(kept.Count == 1 && Equivalent(kept[0], original), $"REQ-2: the nested group's CustomAction should be in raw.customActions exactly as it is. Raw: <{string.Join(" | ", definition.Raw?.CustomActions ?? [])}>.");
+        var ribbon = RibbonOf(definition, RibbonLocations.Form);
+        Expect.True(ribbon.Groups?.Any(group => group.Id == "tn.tn_example.Form.SampleGroup") != true, "REQ-2: and not also as a groups entry.");
+        Expect.True(ribbon.Buttons?.Any(button => button.Id.StartsWith("tn.tn_example.Form.SampleFlyout", StringComparison.Ordinal) || button.Id == "tn.tn_example.Form.SampleSplit") != true, "REQ-2: nor its nested controls as buttons entries.");
     }
 
     // REQ-12 (amended): a new tab never renders, so a live diff's tab (stored by an earlier attempt) can't be a `tabs:` entry that import would then refuse. It is kept verbatim.

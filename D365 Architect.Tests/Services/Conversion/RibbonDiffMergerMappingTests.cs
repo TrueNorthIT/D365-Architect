@@ -59,7 +59,9 @@ public sealed class RibbonDiffMergerMappingTests
 
     private static XElement MergeButton(Action<RibbonButtonBuilder>? configure = null) => MergeOk(Definition(Form(buttons: [ExtendButton(configure)])));
 
-    private static XElement MergeModify(RibbonElementChange change, XElement? live = null, bool liveDiffApplied = false) => MergeOk(Definition(Form(modify: [change])), live, liveDiffApplied);
+    /// <summary>Merges one form <c>modify:</c> entry; <paramref name="commands"/> is the file's top-level <c>commands:</c> list (none by default).</summary>
+    private static XElement MergeModify(RibbonElementChange change, XElement? live = null, bool liveDiffApplied = false, IReadOnlyList<RibbonCommand>? commands = null) =>
+        MergeOk(new RibbonDefinition { Table = Table, Ribbons = [Form(modify: [change])], Commands = commands }, live, liveDiffApplied);
 
     private static XElement ButtonOf(XElement diff, string customActionId = Extend + ".CustomAction") => Payload(CustomAction(diff, customActionId));
 
@@ -506,20 +508,26 @@ public sealed class RibbonDiffMergerMappingTests
         Expect.True(result.MergedDiff.Element("CommandDefinitions")!.Elements().Any(c => Attr(c, "Id") == "Mscrm.AddConnectionForm"), "REQ-9: the override is still written.");
     }
 
-    // REQ-9 for one button: `modify: [{id, command}]` points that control at another command, in place (an override at the control's own Location).
+    // REQ-9 for one button: `modify: [{id, command}]` points that control at another command, in place (an override at the control's own Location). The
+    // replacement command is defined in the same file under the top-level `commands:`, as docs/examples/tn_example.ribbon.yml does; a reference to a command
+    // defined nowhere is refused (Merge_ACommandReferenceThatDoesNotExist_IsRefused).
     [Fact]
     [Trait("Requirement", "REQ-9")]
     public void Merge_ModifyingAButtonsCommand_OverridesThatButtonOnly()
     {
-        var diff = MergeModify(new RibbonElementChange { Id = Delete, Command = Reference("tn.tn_example.Shared.GuardedDelete") }, liveDiffApplied: false);
+        const string guardedDelete = "tn.tn_example.Shared.GuardedDelete";
+        var guardedDeleteCommand = new RibbonCommand { Id = guardedDelete, Function = "TnExample.guardedDelete", Library = Library, Parameters = [Crm("PrimaryControl")] };
+
+        var diff = MergeModify(new RibbonElementChange { Id = Delete, Command = Reference(guardedDelete) }, liveDiffApplied: false, commands: [guardedDeleteCommand]);
 
         var action = CustomAction(diff, "Mscrm.Form.tn_example.Delete.Override.CustomAction");
         Expect.Equal(Delete, Attr(action, "Location") ?? "<null>", "REQ-9: an override's Location is the control's own id.");
         var button = Payload(action);
         Expect.Equal(Delete, Attr(button, "Id") ?? "<null>", "REQ-9: the copy keeps the control's id.");
-        Expect.Equal("tn.tn_example.Shared.GuardedDelete", Attr(button, "Command") ?? "<null>", "REQ-9: the copy points at the new command.");
+        Expect.Equal(guardedDelete, Attr(button, "Command") ?? "<null>", "REQ-9: the copy points at the new command.");
         Expect.Equal("70", Attr(button, "Sequence") ?? "<null>", "REQ-9: the control stays where it was (Delete is 70 in the Save group).");
         Expect.True(HideOf(diff, Delete) is null, "REQ-9: changing only the command is not a move, so nothing is hidden.");
+        Command(diff, guardedDelete); // fails, listing the ids that are there, when the replacement command is missing
     }
 
     // ---- REQ-10: relabel / re-icon, staying where it was ----
