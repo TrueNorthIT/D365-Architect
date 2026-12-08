@@ -126,28 +126,6 @@ public sealed class DataverseClientRibbonTests
 
     [Fact]
     [Trait("Requirement", "REQ-18")]
-    public async Task TryGetPublisherAsync_FiltersByUniqueNameAndReadsTheIdPrefixAndName()
-    {
-        var (client, handler) = Create(_ => Json($$"""{"value":[{"publisherid":"{{SomeId}}","uniquename":"tnexample","customizationprefix":"tn"}]}"""));
-
-        var publisher = await client.TryGetPublisherAsync(EnvironmentUrl, "token", "tnexample", CancellationToken.None);
-
-        Expect.Equal(new PublisherIdentity(SomeId, "tnexample", "tn"), publisher, "the publisher should be read from the first row.");
-        Expect.Contains("publishers?", handler.Single.PathAndQuery, "publishers are read from the publishers table.");
-        Expect.Contains("uniquename eq 'tnexample'", handler.Single.PathAndQuery, "filtered by unique name.");
-    }
-
-    [Fact]
-    [Trait("Requirement", "REQ-18")]
-    public async Task TryGetPublisherAsync_NoRow_IsNull()
-    {
-        var (client, _) = Create(_ => Json("""{"value":[]}"""));
-
-        Expect.True(await client.TryGetPublisherAsync(EnvironmentUrl, "token", "nothing", CancellationToken.None) is null, "an unknown publisher is null.");
-    }
-
-    [Fact]
-    [Trait("Requirement", "REQ-18")]
     public async Task TryGetSolutionPublisherAsync_ReadsThePublisherOfTheSolution()
     {
         var (client, handler) = Create(_ => Json($$$"""{"value":[{"solutionid":"{{{Guid.NewGuid()}}}","uniquename":"qadsolution","publisherid":{"publisherid":"{{{SomeId}}}","uniquename":"tnexample","customizationprefix":"tn"}}]}"""));

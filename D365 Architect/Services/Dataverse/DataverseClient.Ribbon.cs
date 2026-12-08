@@ -54,19 +54,6 @@ public sealed partial class DataverseClient
             root.GetProperty("MetadataId").GetGuid());
     }
 
-    public async Task<PublisherIdentity?> TryGetPublisherAsync(Uri environmentUrl, string accessToken, string publisherUniqueName, CancellationToken cancellationToken)
-    {
-        var relativePath = $"publishers?$select=publisherid,uniquename,customizationprefix&$filter=uniquename eq '{EscapeODataString(publisherUniqueName)}'";
-
-        using var request = CreateRequest(environmentUrl, relativePath, accessToken);
-        using var response = await SendAsync(request, RequestTimeout, cancellationToken);
-        await EnsureSuccessAsync(response, cancellationToken);
-
-        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
-        var rows = document.RootElement.GetProperty("value").EnumerateArray().ToList();
-        return rows.Count == 0 ? null : ReadPublisher(rows[0]);
-    }
-
     public async Task<PublisherIdentity?> TryGetSolutionPublisherAsync(Uri environmentUrl, string accessToken, string solutionUniqueName, CancellationToken cancellationToken)
     {
         var relativePath = "solutions?$select=solutionid,uniquename" +

@@ -521,9 +521,6 @@ public sealed class FakeDataverseClient : IDataverseClient
     /// <summary>Tables <see cref="TryGetEntitySolutionIdentityAsync"/> knows, by logical name. One that isn't listed doesn't exist.</summary>
     public Dictionary<string, EntitySolutionIdentity> RibbonTableIdentities { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Publishers <see cref="TryGetPublisherAsync"/> knows, by unique name.</summary>
-    public Dictionary<string, PublisherIdentity> PublishersByUniqueName { get; } = new(StringComparer.OrdinalIgnoreCase);
-
     /// <summary>Each solution's publisher (<see cref="TryGetSolutionPublisherAsync"/>), by solution unique name. A solution that isn't listed doesn't exist.</summary>
     public Dictionary<string, PublisherIdentity> SolutionPublishers { get; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -564,9 +561,6 @@ public sealed class FakeDataverseClient : IDataverseClient
 
     public Task<EntitySolutionIdentity?> TryGetEntitySolutionIdentityAsync(Uri environmentUrl, string accessToken, string entityLogicalName, CancellationToken cancellationToken) =>
         Task.FromResult(RibbonTableIdentities.GetValueOrDefault(entityLogicalName));
-
-    public Task<PublisherIdentity?> TryGetPublisherAsync(Uri environmentUrl, string accessToken, string publisherUniqueName, CancellationToken cancellationToken) =>
-        Task.FromResult(PublishersByUniqueName.GetValueOrDefault(publisherUniqueName));
 
     public Task<PublisherIdentity?> TryGetSolutionPublisherAsync(Uri environmentUrl, string accessToken, string solutionUniqueName, CancellationToken cancellationToken) =>
         Task.FromResult(SolutionPublishers.GetValueOrDefault(solutionUniqueName));

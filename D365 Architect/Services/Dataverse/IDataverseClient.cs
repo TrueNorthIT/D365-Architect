@@ -652,9 +652,6 @@ public interface IDataverseClient
     /// <summary>The table's SchemaName and MetadataId (<c>EntityDefinitions(LogicalName='...')?$select=LogicalName,SchemaName,MetadataId</c>), or null on 404.</summary>
     Task<EntitySolutionIdentity?> TryGetEntitySolutionIdentityAsync(Uri environmentUrl, string accessToken, string entityLogicalName, CancellationToken cancellationToken);
 
-    /// <summary>The publisher with this unique name (<c>publishers?$filter=uniquename eq '...'&amp;$select=publisherid,uniquename,customizationprefix</c>), or null.</summary>
-    Task<PublisherIdentity?> TryGetPublisherAsync(Uri environmentUrl, string accessToken, string publisherUniqueName, CancellationToken cancellationToken);
-
     /// <summary>The publisher of the solution with this unique name (<c>solutions?$filter=uniquename eq '...'&amp;$expand=publisherid(...)</c>), or null when there is no such solution.</summary>
     Task<PublisherIdentity?> TryGetSolutionPublisherAsync(Uri environmentUrl, string accessToken, string solutionUniqueName, CancellationToken cancellationToken);
 
