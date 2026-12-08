@@ -151,6 +151,29 @@ public sealed class SolutionRibbonCommandTests : IDisposable
         Expect.True(gateway.Written.Count == 0, "REQ-19/REQ-16: nothing is written when the table already has the file's ribbon.");
     }
 
+    // REQ-14 through solution import: its --allow-removals is passed to the ribbon stage, so a live button the file doesn't claim is removed with it and kept without it.
+    // Code path: ImportSolutionCommand.PreviewStepAsync (ImportRibbon stage) -> ImportRibbonCommand.Settings.AllowRemovals -> RibbonMergeEngine.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    [Trait("Requirement", "REQ-14")]
+    public async Task SolutionImport_AllowRemovals_DecidesWhetherAnUnclaimedLiveButtonIsRemoved(bool allowRemovals)
+    {
+        using var console = new ConsoleHarness();
+        var gateway = new FakeRibbonSolutionGateway { LiveDiff = LiveDiffBasic(), EffectiveIncludesLiveDiff = true };
+        string[] arguments = ["solution", "import", "--input", WriteRibbonFolder(ExtendButtonFile()), "--solution", SolutionName, "--yes", .. allowRemovals ? new[] { "--allow-removals" } : []];
+
+        var exitCode = await new RibbonCliHost { Gateway = gateway }.RunAsync(console, arguments);
+
+        Expect.Equal(0, exitCode, $"REQ-14: the import should succeed (--allow-removals {allowRemovals}). Output: <{console.Output}>");
+        var written = Assert.Single(gateway.Written).Diff;
+        var sampleKept = CustomActions(written).Any(action => Attr(action, "Id") == "tn.tn_example.Form.Sample.CustomAction");
+        Expect.True(sampleKept != allowRemovals, allowRemovals
+            ? "REQ-14: with --allow-removals the live Sample button, which the file doesn't claim, is removed."
+            : "REQ-14: without --allow-removals the live Sample button is kept.");
+        Expect.True(CustomActions(written).Any(action => Attr(action, "Id") == "tn.tn_example.Form.Extend.CustomAction"), "REQ-19: the file's own button is written either way.");
+    }
+
     // ---- the command bar reminder ----
 
     // Live finding: the form's command bar can take up to about 20 minutes to show a published ribbon change, so a run that published a ribbon ends with one reminder.

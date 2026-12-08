@@ -204,6 +204,21 @@ public sealed class RibbonSolutionPackageTests
         Expect.Contains("tn.nonexistent.Command", error, "REQ-18: the error should carry the errortext naming the missing command.");
     }
 
+    // The verdict rule is "succeeded other than success, or any result="failure" element": a failure entry under succeeded="success" is still a failure.
+    // The live fixture's root is succeeded="warning"; here it is changed to "success" so only the failure entry decides.
+    [Fact]
+    [Trait("Requirement", "REQ-18")]
+    public void ReadImportJobResult_SucceededSuccessWithAFailureEntry_Fails()
+    {
+        var jobData = XElement.Parse(Text("jobdata_failure_entry.xml"));
+        jobData.SetAttributeValue("succeeded", "success");
+
+        var (succeeded, error) = RibbonSolutionPackage.ReadImportJobResult(jobData.ToString(SaveOptions.DisableFormatting));
+
+        Expect.True(!succeeded, "REQ-18: any result=\"failure\" entry fails the import, whatever the root's succeeded says.");
+        Expect.Contains("tn.nonexistent.Command", error, "REQ-18: the error carries the failure entry's errortext.");
+    }
+
     // "carry each errortext in RibbonImportFailedException".
     [Fact]
     [Trait("Requirement", "REQ-18")]
