@@ -811,8 +811,9 @@ All three commands need `auth login` first.
 
 There is no Web API read or write for a table's ribbon diff, so `export` and
 `import` go through a temporary unmanaged solution named `tn_ribbon_<8 hex>`,
-which is always deleted afterwards. Its publisher should be the publisher of
-the layer you are changing. Both commands see the **published** diff only.
+which is always deleted afterwards. It is created under the Default
+solution's publisher; the publisher makes no difference to the ribbon that is
+read or written. Both commands see the **published** diff only.
 
 #### `ribbon list`
 
@@ -841,15 +842,13 @@ verbatim under `raw`, so exporting and importing again changes nothing. A
 table with no ribbon customisations writes no file and says so.
 
 ```
-d365architect ribbon export --table account --publisher examplepublisher
+d365architect ribbon export --table account
 ```
 
 | Option            | Description                                                                | Required |
 |-------------------|------------------------------------------------------------------------------|----------|
 | `-t, --table`     | Logical name of the table                                                    | Yes      |
 | `-o, --output`    | Directory to write into. Defaults to the current directory                  | No       |
-| `-s, --solution`  | Use this solution's publisher for the temporary solution (doesn't limit what is exported) | No |
-| `-p, --publisher` | Use this publisher when `--solution` isn't given. Defaults to the Default solution's publisher | No |
 
 #### `ribbon import`
 
@@ -861,7 +860,7 @@ with `--allow-removals`.
 
 ```
 d365architect ribbon import --input account.ribbon.yml --solution examplesolution
-d365architect ribbon import --input account.ribbon.yml --publisher examplepublisher --whatif
+d365architect ribbon import --input account.ribbon.yml --whatif
 ```
 
 Before anything is written it prints the plan (`+` add, `*` change,
@@ -881,8 +880,7 @@ published; the table's unpublished layer is reset to the diff it had before.
 | Option             | Description                                                                | Required |
 |--------------------|------------------------------------------------------------------------------|----------|
 | `-i, --input`      | Path to the `*.ribbon.yml` file                                              | Yes      |
-| `-s, --solution`   | Solution the ribbon becomes part of. Its publisher is used, and the table is added to it without its subcomponents when it isn't in it yet. A table in it as a shell is refused | One of these two |
-| `-p, --publisher`  | Publisher for the temporary solution, required without `--solution`         | One of these two |
+| `-s, --solution`   | Solution the ribbon becomes part of: the table is added to it without its subcomponents when it isn't in it yet. A table in it as a shell is refused | No |
 | `-y, --yes`        | Skip the confirmation prompt                                                 | No       |
 | `--whatif`         | Only show the plan and diff; never prompt or write                           | No       |
 | `--no-publish`     | Write but don't publish                                                      | No       |
@@ -1034,11 +1032,10 @@ disagree about one privilege (see [shared privileges](#security-import)) runs
 across every security and role file of the run before you are asked.
 
 Ribbon files go through the same preview as `ribbon import`, with the
-solution's name as its `--solution`: the solution's publisher is used for the
-temporary solution, and a table not yet in the solution is added to it without
-its subcomponents. `solution export` writes a table's `<table>.ribbon.yml` only
-when the table has ribbon customisations, reading every table's ribbon through
-one temporary solution under the exported solution's publisher.
+solution's name as its `--solution`: a table not yet in the solution is added
+to it without its subcomponents. `solution export` writes a table's
+`<table>.ribbon.yml` only when the table has ribbon customisations, reading
+every table's ribbon through one temporary solution.
 
 ### `security`
 

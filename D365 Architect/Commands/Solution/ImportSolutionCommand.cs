@@ -88,7 +88,7 @@ public sealed class ImportSolutionCommand(
         public required string Input { get; init; }
 
         [CommandOption("-s|--solution <UNIQUE_NAME>")]
-        [Description("Unique name of the solution these files came from. Forwarded to every table/choice/view/form/ribbon import so any brand-new column/lookup relationship/global choice this run creates, and any view, form or table ribbon it creates or changes, actually joins the solution, rather than silently landing outside it. Its publisher is also the one ribbon imports write under.")]
+        [Description("Unique name of the solution these files came from. Forwarded to every table/choice/view/form/ribbon import so any brand-new column/lookup relationship/global choice this run creates, and any view, form or table ribbon it creates or changes, actually joins the solution, rather than silently landing outside it.")]
         public required string Solution { get; init; }
 
         [CommandOption("-t|--table <LOGICAL_NAME>")]

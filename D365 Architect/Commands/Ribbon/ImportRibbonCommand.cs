@@ -8,7 +8,7 @@ using Spectre.Console.Cli;
 namespace D365Architect.Commands.Ribbon;
 
 /// <summary>
-/// `d365architect ribbon import --input account.ribbon.yml [--solution NAME | --publisher NAME] [--yes] [--whatif] [--no-publish] [--allow-removals]`
+/// `d365architect ribbon import --input account.ribbon.yml [--solution NAME] [--yes] [--whatif] [--no-publish] [--allow-removals]`
 /// Merges a <c>*.ribbon.yml</c> into the table's live unmanaged ribbon diff (read through a
 /// temporary solution) and writes the merged diff back by importing a solution package: the
 /// imported diff replaces the table's whole diff, so the file is never written on its own (REQ-15).
@@ -20,8 +20,8 @@ namespace D365Architect.Commands.Ribbon;
 /// validation error blocks the import and lists every reason with its YAML path (REQ-17).
 /// <c>--whatif</c> stops after the diff and <c>--yes</c> skips the prompt (REQ-13).
 ///
-/// The temporary solution's publisher comes from <c>--solution</c>, else <c>--publisher</c>, which is
-/// then required. With <c>--solution</c> the table is added to that solution (without its
+/// The temporary solution is created under the Default solution's publisher, which has no effect on
+/// the ribbon that is written. With <c>--solution</c> the table is added to that solution (without its
 /// subcomponents) when it isn't already in it, so the ribbon travels with the solution; a table in
 /// it as a shell is refused. After a successful import the table is published and its diff read
 /// back, which catches an import Dataverse reported as a success but ignored. A failed import is
@@ -35,12 +35,8 @@ public sealed class ImportRibbonCommand(IRibbonImportService ribbonImportService
     public sealed class Settings : PublishableImportSettings
     {
         [CommandOption("-s|--solution <UNIQUE_NAME>")]
-        [Description("Unique name of the solution the ribbon becomes part of. Its publisher is used for the temporary solution, and the table is added to it (without subcomponents) when it isn't in it yet.")]
+        [Description("Unique name of the solution the ribbon becomes part of: the table is added to it (without subcomponents) when it isn't in it yet.")]
         public string? Solution { get; init; }
-
-        [CommandOption("-p|--publisher <UNIQUE_NAME>")]
-        [Description("Unique name of the publisher for the temporary solution the ribbon is written through. Required when --solution isn't given; use the publisher of the layer you are changing.")]
-        public string? Publisher { get; init; }
 
         [CommandOption("--allow-removals")]
         [Description("Remove live ribbon customisations of the table that the file doesn't mention. Off by default: they're kept and listed as 'would remove', so leaving something out of the file never deletes it by accident.")]
@@ -57,7 +53,7 @@ public sealed class ImportRibbonCommand(IRibbonImportService ribbonImportService
     public Task<PreparedImport> PreviewAsync(Settings settings, bool printUnchanged, CancellationToken cancellationToken) =>
         importRunner.PreviewAsync(settings, new OptionsAwareImport(ribbonImportService, OptionsOf(settings)), BuildSpec(settings), printUnchanged, cancellationToken);
 
-    private static RibbonImportOptions OptionsOf(Settings settings) => new(settings.Solution, settings.Publisher, settings.AllowRemovals);
+    private static RibbonImportOptions OptionsOf(Settings settings) => new(settings.Solution, settings.AllowRemovals);
 
     private ImportFlowSpec<Settings, RibbonDefinition, RibbonImportPreview> BuildSpec(Settings settings) => new()
     {

@@ -5,7 +5,7 @@ using D365Architect.Services.Dataverse;
 namespace D365Architect.Services.Conversion;
 
 /// <summary>
-/// <see cref="IRibbonImportService"/>: preview resolves the temporary solution's publisher, reads the
+/// <see cref="IRibbonImportService"/>: preview reads the
 /// table's live diff and the effective ribbons the file names, merges (<see cref="IRibbonDiffMerger"/>)
 /// and, with <c>--solution</c>, checks the table's membership; apply writes the merged diff and makes
 /// the table part of the solution when it is absent; publish publishes the table and reads its diff
@@ -14,15 +14,13 @@ namespace D365Architect.Services.Conversion;
 /// </summary>
 public sealed class RibbonImportService(IRibbonSolutionGateway gateway, IRibbonDiffMerger merger, IDataverseClient dataverseClient) : IRibbonImportService
 {
-    /// <summary>As the options-taking overload with no options, which a write refuses (validation error 25): <c>ribbon import</c> always passes its options.</summary>
+    /// <summary>As the options-taking overload with no solution and no removals: <c>ribbon import</c> always passes its options.</summary>
     public Task<RibbonImportPreview> PreviewAsync(Uri environmentUrl, string accessToken, RibbonDefinition input, CancellationToken cancellationToken) =>
-        PreviewAsync(environmentUrl, accessToken, input, new RibbonImportOptions(null, null, AllowRemovals: false), cancellationToken);
+        PreviewAsync(environmentUrl, accessToken, input, new RibbonImportOptions(null, AllowRemovals: false), cancellationToken);
 
     public async Task<RibbonImportPreview> PreviewAsync(Uri environmentUrl, string accessToken, RibbonDefinition ribbon, RibbonImportOptions options, CancellationToken cancellationToken)
     {
-        // Resolved first, so missing options (error 25) are refused before anything is read or created.
-        var publisher = await gateway.ResolvePublisherAsync(environmentUrl, accessToken, options.SolutionUniqueName, options.PublisherUniqueName, forWrite: true, cancellationToken);
-        var live = (await gateway.ReadTableRibbonsAsync(environmentUrl, accessToken, [ribbon.Table], publisher, cancellationToken))[ribbon.Table];
+        var live = (await gateway.ReadTableRibbonsAsync(environmentUrl, accessToken, [ribbon.Table], cancellationToken))[ribbon.Table];
 
         // Only the ribbons the file names: RetrieveEntityRibbon is slow, and the merger reports an unknown name itself (error 1).
         var effectiveRibbons = new Dictionary<string, EffectiveRibbon>(StringComparer.Ordinal);
@@ -50,17 +48,8 @@ public sealed class RibbonImportService(IRibbonSolutionGateway gateway, IRibbonD
             }
         }
 
-        var preview = new RibbonImportPreview(live, merge, options);
-        _resolvedPublishers.AddOrUpdate(preview, publisher);
-        return preview;
+        return new RibbonImportPreview(live, merge, options);
     }
-
-    /// <summary>
-    /// The publisher each preview resolved, so the read-back after publish reuses it rather than resolving it again: one
-    /// resolution per import run. Keyed by the preview instance (weakly, so a finished preview is not kept alive); the
-    /// <see cref="RibbonImportPreview"/> record itself is a frozen contract and has no place for it.
-    /// </summary>
-    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<RibbonImportPreview, PublisherIdentity> _resolvedPublishers = new();
 
     public async Task ApplyAsync(Uri environmentUrl, string accessToken, RibbonImportPreview preview, CancellationToken cancellationToken)
     {
@@ -95,11 +84,7 @@ public sealed class RibbonImportService(IRibbonSolutionGateway gateway, IRibbonD
         await dataverseClient.PublishEntityAsync(environmentUrl, accessToken, table, cancellationToken);
 
         // The read-back: the only check that catches an import Dataverse reported as a success but ignored (live, open question 4).
-        // The preview's publisher; resolved here only for a preview this service didn't build.
-        var publisher = _resolvedPublishers.TryGetValue(preview, out var previewPublisher)
-            ? previewPublisher
-            : await gateway.ResolvePublisherAsync(environmentUrl, accessToken, preview.Options.SolutionUniqueName, preview.Options.PublisherUniqueName, forWrite: true, cancellationToken);
-        var readBack = (await gateway.ReadTableRibbonsAsync(environmentUrl, accessToken, [table], publisher, cancellationToken))[table];
+        var readBack = (await gateway.ReadTableRibbonsAsync(environmentUrl, accessToken, [table], cancellationToken))[table];
         var missing = RibbonDiffComparison.MissingFragments(preview.Merge.MergedDiff, readBack.RibbonDiffXml);
         if (missing.Count > 0 || !RibbonDiffComparison.Equivalent(preview.Merge.MergedDiff, readBack.RibbonDiffXml))
         {

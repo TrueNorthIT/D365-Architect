@@ -436,7 +436,7 @@ listed and its YAML path.
 22. A reference to a fragment being removed.
 23. A `tabs:` entry on any ribbon (new tabs do not render, open question 11; was: on the subGrid ribbon only).
 24. A `modify` moving a control to another ribbon.
-25. `ribbon import` with neither `--solution` nor `--publisher`.
+25. Removed (no longer an error; the number is kept so the others don't change).
 26. Table not found.
 27. A generated fragment fails `RibbonEntityDiffXmlType` (the schema message is shown).
 28. `--solution` given and the table is in it as a shell (behaviour 2), which is untested (open question 1).
@@ -486,8 +486,7 @@ There is no Web API read for a table's `RibbonDiffXml`. Only a solution export c
 `IRibbonSolutionGateway.ReadTableRibbonsAsync`:
 
 1. Resolve the table's SchemaName and MetadataId (`EntityDefinitions`).
-2. Resolve the publisher (decision 2). For a read with neither option, use the Default
-   solution's publisher (open question 15).
+2. Look up the Default solution's publisher (decision 2, open question 15).
 3. `CreateSolutionAsync`: a temporary unmanaged solution, `tn_ribbon_<random>`, under that
    publisher.
 4. [`AddSolutionComponent`](https://learn.microsoft.com/power-apps/developer/data-platform/webapi/reference/addsolutioncomponent):
@@ -561,9 +560,12 @@ The model-driven app picked up a published change after anything from a few seco
 several minutes. The first change took several minutes and a cleared client cache. That is
 client caching and doesn't affect the contract.
 
-The temporary solution's publisher should be the Active layer's publisher, per Learn
-([ribbon-issues-button-hidden](https://learn.microsoft.com/troubleshoot/power-platform/power-apps/create-and-use-apps/ribbon-issues-button-hidden)).
-That is why `--solution` supplies it and otherwise `--publisher` is required (decision 2).
+The temporary solution's publisher has no effect on the ribbon. Learn's
+[remove-an-unmanaged-layer-for-ribbon](https://learn.microsoft.com/troubleshoot/power-platform/power-apps/create-and-use-apps/remove-an-unmanaged-layer-for-ribbon)
+says to use your preferred publisher or the default one. Live, reads and imports under
+different publishers gave identical exports and identical results, and Dataverse records no
+publisher for the ribbon layer (open question 15). The tool always uses the Default
+solution's publisher (decision 2).
 
 ### `--solution` membership (decision 1)
 
@@ -603,8 +605,8 @@ The commands mirror `view`/`form`. Import uses `ImportRunner` with an `ImportFlo
 
 ```
 ribbon list   --table <name> [--ribbon form|homeGrid|subGrid]
-ribbon export --table <name> [--output <dir>] [--solution <name>] [--publisher <uniquename>]
-ribbon import --input <file>.ribbon.yml [--solution <name>] [--publisher <uniquename>]
+ribbon export --table <name> [--output <dir>]
+ribbon import --input <file>.ribbon.yml [--solution <name>]
               [--whatif] [--yes] [--no-publish] [--allow-removals]
 ```
 
@@ -613,9 +615,9 @@ ribbon import --input <file>.ribbon.yml [--solution <name>] [--publisher <unique
   `$Resources:...` or `$LocLabels:...`, as given), sequence and command id.
 - **`export`** writes `<dir>/<table>.ribbon.yml`, defaulting to the current directory. An
   empty diff prints "tn_example has no ribbon customisations" and writes nothing.
-  `--solution`/`--publisher` only choose the temporary solution's publisher.
 - **`import`**:
-  - settings extend `PublishableImportSettings` (`--input`, `--yes`, `--whatif`, `--no-publish`) and add `--solution`, `--publisher`, `--allow-removals`;
+  - settings extend `PublishableImportSettings` (`--input`, `--yes`, `--whatif`, `--no-publish`) and add `--solution`, `--allow-removals`;
+  - `--solution` only names the solution the table is added to (decision 1); it does not choose the temporary solution's publisher;
   - the `ImportFlowSpec` prints the plan (`+ add`, `* change`, `- remove`, `~ would remove`), then the warnings, then a unified diff of `ComparableLiveDiff` vs `MergedDiff`;
   - errors block the import;
   - `--whatif` stops after the diff and `--yes` skips the prompt (REQ-13);
@@ -627,15 +629,15 @@ ribbon import --input <file>.ribbon.yml [--solution <name>] [--publisher <unique
 The REQ-19 integration:
 
 - **`solution export`** calls `IRibbonExportService.ExportManyAsync` for the solution's
-  tables through one temporary solution, using the exported solution's own publisher. It
+  tables through one temporary solution, under the Default solution's publisher. It
   writes `<table>/<table>.ribbon.yml` when the diff is non-empty.
 - **`solution import`**:
   - the `SolutionImportStage.ImportRibbon` stage runs after `ImportForm` and before `ImportSecurity`, for each table folder's `*.ribbon.yml`;
   - the order is table, then view, then form, then **ribbon**, then security, then `roles/`;
   - a ribbon can reference forms and web resources, but nothing later depends on it;
   - the stage passes the solution's name as `--solution` (membership is settled, open question 1).
-- The publisher is resolved once per ribbon import, in the preview. The apply and the
-  read-back after publish reuse it.
+- Each temporary solution (the preview's read and the read-back after publish) looks up the
+  Default solution's publisher when it is created.
 
 ## JSON schema
 
@@ -659,9 +661,9 @@ The csproj `RegenerateSchemas` target runs `schema export --for ribbon` on every
 1. **`--solution`** writes via a throwaway temporary solution, then makes the ribbon part of
    the named solution by adding the table with `DoNotIncludeSubcomponents` true when it is
    absent (open question 1, settled live).
-2. **Temporary solution publisher**: the `--solution`'s publisher. Without `--solution`,
-   `--publisher <uniquename>` is required for import. Export falls back to the Default
-   solution's publisher.
+2. **Temporary solution publisher**: always the Default solution's publisher, for reads and
+   writes. The publisher has no effect on the ribbon (open question 15), so there is no
+   `--publisher` option.
 3. **Overriding a shared command** (or rule) prints a warning listing the other controls
    that use it. It is not a block.
 4. **Merge, don't replace.** Unclaimed live fragments are kept unless `--allow-removals`.
@@ -798,11 +800,14 @@ import job).
 15. Is reading the Default solution's publisher allowed for export, or should export also
     require `--publisher`?
 
-    **Partly answered (live, 2026-12-07):** reading it works
+    **Answered (live):** the publisher makes no difference. Reading it works
     (`solutions?$filter=uniquename eq 'Default'&$expand=publisherid(...)` returned
-    `DefaultPublisher<org>`, prefix `new`). Creating the temporary solution under it was not
-    tried; every spike read used a custom publisher. Keep the fallback; still open whether
-    to require `--publisher`.
+    `DefaultPublisher<org>`, prefix `new`). Ribbon reads and imports through temporary
+    solutions under different publishers gave identical exports and identical results, and
+    Dataverse records no publisher for the ribbon layer. Learn's
+    [remove-an-unmanaged-layer-for-ribbon](https://learn.microsoft.com/troubleshoot/power-platform/power-apps/create-and-use-apps/remove-an-unmanaged-layer-for-ribbon)
+    says to use your preferred publisher or the default one. The tool uses the Default
+    solution's publisher for reads and writes, and has no `--publisher` option (decision 2).
 16. Should the temporary solution's unique name carry a recognisable prefix so orphans
     (after a crash) can be found and cleaned up?
 

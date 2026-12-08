@@ -7,8 +7,7 @@ namespace D365Architect.Tests.TestSupport;
 /// <summary>
 /// A hand-written <see cref="IRibbonSolutionGateway"/> for the command and import-service tests: one table (<c>tn_example</c>, fixtures
 /// from <see cref="RibbonFixtures"/>) whose live diff is <see cref="LiveDiff"/>, and a record of every call. It follows the interface's
-/// documented contract (<see cref="ResolvePublisherAsync"/> refuses a write with neither solution nor publisher; an unknown table is an
-/// <see cref="InvalidDataException"/> naming it), so a command test sees what the real gateway would give it. A successful write is
+/// documented contract (an unknown table is an <see cref="InvalidDataException"/> naming it), so a command test sees what the real gateway would give it. A successful write is
 /// visible to the next read at once (as if published); set <see cref="WritesAreIgnored"/> to model an import Dataverse reports as a
 /// success but does not apply. How the real gateway talks to Dataverse is covered by <c>RibbonSolutionGatewayTests</c> against
 /// <see cref="FakeDataverseClient"/>.
@@ -34,25 +33,13 @@ internal sealed class FakeRibbonSolutionGateway : IRibbonSolutionGateway
     /// <summary>When true a write is accepted but not applied: later reads still return the old diff.</summary>
     public bool WritesAreIgnored { get; set; }
 
-    public List<(string? Solution, string? Publisher, bool ForWrite)> ResolveCalls { get; } = [];
     public List<IReadOnlyList<string>> ReadCalls { get; } = [];
     public List<(string Table, string Location)> EffectiveCalls { get; } = [];
     public List<(string Table, XElement Diff)> Written { get; } = [];
     public List<(string Table, string Solution)> MembershipCalls { get; } = [];
     public List<(string Table, string Solution)> EnsureCalls { get; } = [];
 
-    public Task<PublisherIdentity> ResolvePublisherAsync(Uri environmentUrl, string accessToken, string? solutionUniqueName, string? publisherUniqueName, bool forWrite, CancellationToken cancellationToken)
-    {
-        ResolveCalls.Add((solutionUniqueName, publisherUniqueName, forWrite));
-        if (solutionUniqueName is null && publisherUniqueName is null && forWrite)
-        {
-            throw new InvalidOperationException("--publisher is required when --solution isn't given");
-        }
-
-        return Task.FromResult(RibbonFixtures.Publisher with { UniqueName = publisherUniqueName ?? solutionUniqueName ?? "default" });
-    }
-
-    public Task<IReadOnlyDictionary<string, LiveTableRibbon>> ReadTableRibbonsAsync(Uri environmentUrl, string accessToken, IReadOnlyList<string> tableLogicalNames, PublisherIdentity publisher, CancellationToken cancellationToken)
+    public Task<IReadOnlyDictionary<string, LiveTableRibbon>> ReadTableRibbonsAsync(Uri environmentUrl, string accessToken, IReadOnlyList<string> tableLogicalNames, CancellationToken cancellationToken)
     {
         ReadCalls.Add(tableLogicalNames);
         if (!TableExists)

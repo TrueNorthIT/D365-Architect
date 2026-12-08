@@ -102,7 +102,7 @@ public sealed class SolutionRibbonCommandTests : IDisposable
         PublishAssertions.NothingPublished(host.Client, "REQ-19: --whatif publishes nothing.");
     }
 
-    // REQ-19: "the stage passes the solution's name as `--solution`": the temporary solution takes the solution's publisher, and the table is added to it.
+    // REQ-19: "the stage passes the solution's name as `--solution`": the table is added to it. The table is read through a temporary solution twice (preview, then the read-back after publish).
     [Fact]
     [Trait("Requirement", "REQ-19")]
     public async Task SolutionImport_Yes_ImportsTheRibbonFileWithTheSolutionNamePassedAsSolution()
@@ -115,7 +115,7 @@ public sealed class SolutionRibbonCommandTests : IDisposable
 
         Expect.Equal(0, exitCode, $"REQ-19: --yes should import without asking. Output: <{console.Output}>");
         Expect.Equal(1, gateway.Written.Count, "REQ-19: the ribbon is written once.");
-        Expect.Equal(SolutionName, gateway.ResolveCalls.Single().Solution ?? "<null>", "REQ-19: --solution is the solution's name, so its publisher is used for the temporary solution.");
+        Expect.Equal(2, gateway.ReadCalls.Count, "REQ-18: the table is read twice, once to preview and once to check the write after publishing.");
         Expect.Sequence([("tn_example", SolutionName)], gateway.EnsureCalls, "REQ-19: and the table is added to the solution.");
         Expect.Sequence(["tn_example"], host.Client.PublishEntityCalls, "REQ-18: solution import publishes the table as other stages do.");
     }

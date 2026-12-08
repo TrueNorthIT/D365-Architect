@@ -17,38 +17,14 @@ public sealed class RibbonSolutionGateway(IDataverseClient dataverseClient) : IR
     /// <summary>The unique-name prefix of every temporary solution (docs/ribbon-design.md, open question 16).</summary>
     public const string TemporarySolutionPrefix = "tn_ribbon_";
 
-    /// <summary>The unique name of the solution every environment has; its publisher is the read-only fallback (open question 15).</summary>
+    /// <summary>The unique name of the solution every environment has; its publisher is the one every temporary solution is created under (open question 15).</summary>
     private const string DefaultSolutionUniqueName = "Default";
 
     // componenttype 1 = Entity, per the solutioncomponent componenttype option set:
     // https://learn.microsoft.com/power-apps/developer/data-platform/reference/entities/solutioncomponent
     private const int EntityComponentType = 1;
 
-    public async Task<PublisherIdentity> ResolvePublisherAsync(Uri environmentUrl, string accessToken, string? solutionUniqueName, string? publisherUniqueName, bool forWrite, CancellationToken cancellationToken)
-    {
-        if (!string.IsNullOrWhiteSpace(solutionUniqueName))
-        {
-            return await dataverseClient.TryGetSolutionPublisherAsync(environmentUrl, accessToken, solutionUniqueName, cancellationToken)
-                ?? throw new SolutionNotFoundException(solutionUniqueName);
-        }
-
-        if (!string.IsNullOrWhiteSpace(publisherUniqueName))
-        {
-            return await dataverseClient.TryGetPublisherAsync(environmentUrl, accessToken, publisherUniqueName, cancellationToken)
-                ?? throw new InvalidDataException($"No publisher named '{publisherUniqueName}' was found in this environment.");
-        }
-
-        if (forWrite)
-        {
-            throw new InvalidOperationException(
-                "--publisher is required when --solution isn't given: the ribbon is written through a temporary solution, which needs the publisher of the layer it changes.");
-        }
-
-        return await dataverseClient.TryGetSolutionPublisherAsync(environmentUrl, accessToken, DefaultSolutionUniqueName, cancellationToken)
-            ?? throw new SolutionNotFoundException(DefaultSolutionUniqueName);
-    }
-
-    public async Task<IReadOnlyDictionary<string, LiveTableRibbon>> ReadTableRibbonsAsync(Uri environmentUrl, string accessToken, IReadOnlyList<string> tableLogicalNames, PublisherIdentity publisher, CancellationToken cancellationToken)
+    public async Task<IReadOnlyDictionary<string, LiveTableRibbon>> ReadTableRibbonsAsync(Uri environmentUrl, string accessToken, IReadOnlyList<string> tableLogicalNames, CancellationToken cancellationToken)
     {
         // Every table is resolved first, so a missing one is reported before anything is created.
         var identities = new List<EntitySolutionIdentity>();
@@ -57,6 +33,11 @@ public sealed class RibbonSolutionGateway(IDataverseClient dataverseClient) : IR
             identities.Add(await dataverseClient.TryGetEntitySolutionIdentityAsync(environmentUrl, accessToken, tableLogicalName, cancellationToken)
                 ?? throw new InvalidDataException($"Table '{tableLogicalName}' was not found in this environment."));
         }
+
+        // The publisher makes no difference to what is read or written (live, open question 15), so every temporary
+        // solution, and the package a write builds from its export, uses the Default solution's publisher.
+        var publisher = await dataverseClient.TryGetSolutionPublisherAsync(environmentUrl, accessToken, DefaultSolutionUniqueName, cancellationToken)
+            ?? throw new SolutionNotFoundException(DefaultSolutionUniqueName);
 
         var temporaryName = NewTemporarySolutionName();
         var temporaryId = await dataverseClient.CreateSolutionAsync(environmentUrl, accessToken, temporaryName, $"d365architect ribbon ({temporaryName})", publisher.PublisherId, cancellationToken);

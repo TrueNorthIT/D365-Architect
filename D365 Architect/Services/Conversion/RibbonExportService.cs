@@ -11,14 +11,13 @@ namespace D365Architect.Services.Conversion;
 /// </summary>
 public sealed class RibbonExportService(IRibbonSolutionGateway gateway, IRibbonDiffReader reader) : IRibbonExportService
 {
-    public async Task<RibbonDefinition?> ExportAsync(Uri environmentUrl, string accessToken, string tableLogicalName, string? solutionUniqueName, string? publisherUniqueName, CancellationToken cancellationToken)
+    public async Task<RibbonDefinition?> ExportAsync(Uri environmentUrl, string accessToken, string tableLogicalName, CancellationToken cancellationToken)
     {
-        var publisher = await gateway.ResolvePublisherAsync(environmentUrl, accessToken, solutionUniqueName, publisherUniqueName, forWrite: false, cancellationToken);
-        var tables = await gateway.ReadTableRibbonsAsync(environmentUrl, accessToken, [tableLogicalName], publisher, cancellationToken);
+        var tables = await gateway.ReadTableRibbonsAsync(environmentUrl, accessToken, [tableLogicalName], cancellationToken);
         return ToDefinition(tableLogicalName, tables[tableLogicalName].RibbonDiffXml);
     }
 
-    public async Task<IReadOnlyDictionary<string, RibbonDefinition?>> ExportManyAsync(Uri environmentUrl, string accessToken, IReadOnlyList<string> tableLogicalNames, string solutionUniqueName, CancellationToken cancellationToken)
+    public async Task<IReadOnlyDictionary<string, RibbonDefinition?>> ExportManyAsync(Uri environmentUrl, string accessToken, IReadOnlyList<string> tableLogicalNames, CancellationToken cancellationToken)
     {
         var result = new Dictionary<string, RibbonDefinition?>(StringComparer.OrdinalIgnoreCase);
         if (tableLogicalNames.Count == 0)
@@ -26,8 +25,7 @@ public sealed class RibbonExportService(IRibbonSolutionGateway gateway, IRibbonD
             return result;
         }
 
-        var publisher = await gateway.ResolvePublisherAsync(environmentUrl, accessToken, solutionUniqueName, null, forWrite: false, cancellationToken);
-        var tables = await gateway.ReadTableRibbonsAsync(environmentUrl, accessToken, tableLogicalNames, publisher, cancellationToken);
+        var tables = await gateway.ReadTableRibbonsAsync(environmentUrl, accessToken, tableLogicalNames, cancellationToken);
         foreach (var tableLogicalName in tableLogicalNames)
         {
             result[tableLogicalName] = ToDefinition(tableLogicalName, tables[tableLogicalName].RibbonDiffXml);

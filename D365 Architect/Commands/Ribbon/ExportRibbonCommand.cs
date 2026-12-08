@@ -8,11 +8,10 @@ using Spectre.Console.Cli;
 namespace D365Architect.Commands.Ribbon;
 
 /// <summary>
-/// `d365architect ribbon export --table account [--output DIR] [--solution NAME] [--publisher NAME]` (REQ-2)
+/// `d365architect ribbon export --table account [--output DIR]` (REQ-2)
 /// Writes <c>&lt;DIR&gt;/&lt;table&gt;.ribbon.yml</c> holding only the table's own unmanaged ribbon
-/// diff, read through a temporary solution (there is no Web API read for it). A table with no
-/// ribbon customisations writes no file and says so. <c>--solution</c>/<c>--publisher</c> only choose
-/// the temporary solution's publisher; with neither, the Default solution's publisher is used. The
+/// diff, read through a temporary solution (there is no Web API read for it) under the Default
+/// solution's publisher. A table with no ribbon customisations writes no file and says so. The
 /// read sees the published diff only.
 /// </summary>
 public sealed class ExportRibbonCommand(IAuthenticationService authenticationService, IRibbonExportService ribbonExportService)
@@ -27,14 +26,6 @@ public sealed class ExportRibbonCommand(IAuthenticationService authenticationSer
         [CommandOption("-o|--output <DIRECTORY>")]
         [Description("Directory to write <table>.ribbon.yml into. Defaults to the current directory.")]
         public string? Output { get; init; }
-
-        [CommandOption("-s|--solution <UNIQUE_NAME>")]
-        [Description("Use this solution's publisher for the temporary solution the diff is read through. Doesn't limit what is exported.")]
-        public string? Solution { get; init; }
-
-        [CommandOption("-p|--publisher <UNIQUE_NAME>")]
-        [Description("Use this publisher for the temporary solution when --solution isn't given. Defaults to the Default solution's publisher.")]
-        public string? Publisher { get; init; }
     }
 
     protected override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
@@ -44,7 +35,7 @@ public sealed class ExportRibbonCommand(IAuthenticationService authenticationSer
             var auth = await authenticationService.GetCurrentContextAsync(cancellationToken);
 
             var definition = await AnsiConsole.Status().StartAsync($"Exporting the ribbon customisations of '{settings.Table}' through a temporary solution...",
-                async _ => await ribbonExportService.ExportAsync(auth.EnvironmentUrl, auth.AccessToken, settings.Table, settings.Solution, settings.Publisher, cancellationToken));
+                async _ => await ribbonExportService.ExportAsync(auth.EnvironmentUrl, auth.AccessToken, settings.Table, cancellationToken));
 
             if (definition is null)
             {

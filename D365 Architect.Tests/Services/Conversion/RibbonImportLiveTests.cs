@@ -109,7 +109,7 @@ public sealed class RibbonImportLiveTests : IAsyncLifetime
                 },
             ],
         };
-        var options = new RibbonImportOptions(solution, null, AllowRemovals: false);
+        var options = new RibbonImportOptions(solution, AllowRemovals: false);
 
         var preview = await importService.PreviewAsync(_live.EnvironmentUrl, _live.AccessToken, yaml, options, ct);
         Expect.True(preview.Merge.Errors.Count == 0, $"REQ-17: the file should merge cleanly against the real effective ribbon. Errors: <{string.Join(" | ", preview.Merge.Errors.Select(e => $"{e.Path}: {e.Message}"))}>.");
@@ -117,7 +117,7 @@ public sealed class RibbonImportLiveTests : IAsyncLifetime
         await importService.ApplyAsync(_live.EnvironmentUrl, _live.AccessToken, preview, ct);
         await importService.PublishAsync(_live.EnvironmentUrl, _live.AccessToken, preview, ct);
 
-        var exported = await exportService.ExportAsync(_live.EnvironmentUrl, _live.AccessToken, _table, solution, null, ct);
+        var exported = await exportService.ExportAsync(_live.EnvironmentUrl, _live.AccessToken, _table, ct);
         Expect.True(exported?.Ribbons?.SingleOrDefault(r => r.Ribbon == RibbonLocations.Form)?.Buttons?.Any(b => b.Id == buttonId) == true, "REQ-2: the imported button should be exported from the table's own diff.");
 
         var second = await importService.PreviewAsync(_live.EnvironmentUrl, _live.AccessToken, yaml, options, ct);

@@ -9,7 +9,7 @@ using static D365Architect.Tests.TestSupport.RibbonFixtures;
 namespace D365Architect.Tests.Commands.Ribbon;
 
 /// <summary>
-/// <c>ribbon import --input &lt;file&gt;.ribbon.yml [--solution] [--publisher] [--whatif] [--yes] [--no-publish] [--allow-removals]</c> (<c>docs/ribbon-design.md</c>, "CLI surface"):
+/// <c>ribbon import --input &lt;file&gt;.ribbon.yml [--solution] [--whatif] [--yes] [--no-publish] [--allow-removals]</c> (<c>docs/ribbon-design.md</c>, "CLI surface"):
 /// REQ-13 <c>--whatif</c> stops after the diff and <c>--yes</c> skips the prompt, REQ-14 removals only with <c>--allow-removals</c>, REQ-15 merge into the live diff, REQ-16 a second import
 /// of the same file says "No changes", REQ-17 every validation error is listed and nothing is written, REQ-18 import then publish unless <c>--no-publish</c> (with a warning that
 /// later reads see the published diff only), a failed import is reported with Dataverse's reason and is never published, REQ-19 <c>--solution</c>. Through the real command tree
@@ -63,7 +63,7 @@ public sealed class ImportRibbonCommandTests : IDisposable
         using var console = new ConsoleHarness();
         var (host, gateway) = Create();
 
-        var exitCode = await Run(host, console, ExtendOnly(), "--publisher", "tnexample", "--whatif");
+        var exitCode = await Run(host, console, ExtendOnly(), "--whatif");
 
         Expect.Equal(0, exitCode, $"REQ-13: --whatif should succeed. Output: <{console.Output}>");
         Expect.Contains(Extend, console.Output, "REQ-13: the plan and diff should show the new button.");
@@ -80,7 +80,7 @@ public sealed class ImportRibbonCommandTests : IDisposable
         using var console = new ConsoleHarness();
         var (host, gateway) = Create();
 
-        var exitCode = await Run(host, console, ExtendOnly(), "--publisher", "tnexample", "--yes");
+        var exitCode = await Run(host, console, ExtendOnly(), "--yes");
 
         Expect.Equal(0, exitCode, $"REQ-13: --yes should import. Output: <{console.Output}>");
         Expect.Equal(1, gateway.Written.Count, "REQ-13: the merged diff is written once.");
@@ -95,7 +95,7 @@ public sealed class ImportRibbonCommandTests : IDisposable
         using var console = new ConsoleHarness("y");
         var (host, gateway) = Create();
 
-        var exitCode = await Run(host, console, ExtendOnly(), "--publisher", "tnexample");
+        var exitCode = await Run(host, console, ExtendOnly());
 
         Expect.Equal(0, exitCode, $"REQ-13: confirming should import. Output: <{console.Output}>");
         Expect.Equal(1, gateway.Written.Count, "REQ-13: the diff is written after confirmation.");
@@ -108,7 +108,7 @@ public sealed class ImportRibbonCommandTests : IDisposable
         using var console = new ConsoleHarness("n");
         var (host, gateway) = Create();
 
-        var exitCode = await Run(host, console, ExtendOnly(), "--publisher", "tnexample");
+        var exitCode = await Run(host, console, ExtendOnly());
 
         Expect.Equal(0, exitCode, $"REQ-13: declining is not a failure. Output: <{console.Output}>");
         Expect.True(gateway.Written.Count == 0, "REQ-13: nothing is written when the user says no.");
@@ -125,7 +125,7 @@ public sealed class ImportRibbonCommandTests : IDisposable
         using var console = new ConsoleHarness();
         var (host, _) = Create();
 
-        var exitCode = await Run(host, console, ExtendOnly(), "--publisher", "tnexample", "--yes");
+        var exitCode = await Run(host, console, ExtendOnly(), "--yes");
 
         Expect.Equal(0, exitCode, $"REQ-18: the import should succeed. Output: <{console.Output}>");
         Expect.Sequence([Table], host.Client.PublishEntityCalls, "REQ-18: the table is published once.");
@@ -140,7 +140,7 @@ public sealed class ImportRibbonCommandTests : IDisposable
         using var console = new ConsoleHarness();
         var (host, gateway) = Create();
 
-        var exitCode = await Run(host, console, ExtendOnly(), "--publisher", "tnexample", "--yes", "--no-publish");
+        var exitCode = await Run(host, console, ExtendOnly(), "--yes", "--no-publish");
 
         Expect.Equal(0, exitCode, $"REQ-18: --no-publish should still import. Output: <{console.Output}>");
         Expect.Equal(1, gateway.Written.Count, "REQ-18: the diff is written.");
@@ -163,12 +163,12 @@ public sealed class ImportRibbonCommandTests : IDisposable
             hide: [Deactivate]));
         using (var first = new ConsoleHarness())
         {
-            var firstExit = await Run(host, first, yaml, "--publisher", "tnexample", "--yes");
+            var firstExit = await Run(host, first, yaml, "--yes");
             Expect.Equal(0, firstExit, $"REQ-16: the first import should succeed. Output: <{first.Output}>");
         }
 
         using var second = new ConsoleHarness();
-        var secondExit = await Run(host, second, yaml, "--publisher", "tnexample", "--yes");
+        var secondExit = await Run(host, second, yaml, "--yes");
 
         Expect.Equal(0, secondExit, $"REQ-16: the second import is not an error. Output: <{second.Output}>");
         Expect.Contains("No changes", second.Output, "REQ-16: the second import should say 'No changes'.");
@@ -186,7 +186,7 @@ public sealed class ImportRibbonCommandTests : IDisposable
         using var console = new ConsoleHarness();
         var (host, gateway) = Create(g => { g.LiveDiff = LiveDiffBasic(); g.EffectiveIncludesLiveDiff = true; });
 
-        var exitCode = await Run(host, console, ExtendOnly(), "--publisher", "tnexample", "--yes");
+        var exitCode = await Run(host, console, ExtendOnly(), "--yes");
 
         Expect.Equal(0, exitCode, $"REQ-14: the import should succeed. Output: <{console.Output}>");
         var listed = console.Output.Split('\n').Where(line => line.Contains("would remove", StringComparison.Ordinal)).ToList();
@@ -202,7 +202,7 @@ public sealed class ImportRibbonCommandTests : IDisposable
         using var console = new ConsoleHarness();
         var (host, gateway) = Create(g => { g.LiveDiff = LiveDiffBasic(); g.EffectiveIncludesLiveDiff = true; });
 
-        var exitCode = await Run(host, console, ExtendOnly(), "--publisher", "tnexample", "--yes", "--allow-removals");
+        var exitCode = await Run(host, console, ExtendOnly(), "--yes", "--allow-removals");
 
         Expect.Equal(0, exitCode, $"REQ-14: the import should succeed. Output: <{console.Output}>");
         var written = gateway.Written.Single().Diff;
@@ -223,28 +223,13 @@ public sealed class ImportRibbonCommandTests : IDisposable
             buttons: [new RibbonButton { Id = Extend, Label = Label("Extend"), After = "Mscrm.Nonexistent", Command = Js("TnExample.extend", "tn_/scripts/tn_example.js", Crm("PrimaryControl")) }],
             hide: ["Mscrm.Form.tn_example.Nonexistent"]));
 
-        var exitCode = await Run(host, console, yaml, "--publisher", "tnexample", "--yes");
+        var exitCode = await Run(host, console, yaml, "--yes");
 
         Expect.Equal(1, exitCode, $"REQ-17: a file with errors is refused. Output: <{console.Output}>");
         Expect.Contains("Mscrm.Nonexistent", console.Output, "REQ-17: the unknown after target is listed.");
         Expect.Contains("Mscrm.Form.tn_example.Nonexistent", console.Output, "REQ-17: the unknown hide target is listed too.");
         Expect.True(gateway.Written.Count == 0, "REQ-17: nothing is written.");
         PublishAssertions.NothingPublished(host.Client, "REQ-17: nothing is published.");
-    }
-
-    // REQ-17 error 25: neither --solution nor --publisher.
-    [Fact]
-    [Trait("Requirement", "REQ-17")]
-    public async Task RibbonImport_WithNeitherSolutionNorPublisher_FailsSayingPublisherIsRequired()
-    {
-        using var console = new ConsoleHarness();
-        var (host, gateway) = Create();
-
-        var exitCode = await Run(host, console, ExtendOnly(), "--yes");
-
-        Expect.Equal(1, exitCode, $"REQ-17: the import should be refused. Output: <{console.Output}>");
-        Expect.Contains("--publisher", console.Output, "REQ-17: the message tells the user to give --publisher (or --solution).");
-        Expect.True(gateway.Written.Count == 0, "REQ-17: nothing is written.");
     }
 
     // REQ-17 error 26.
@@ -255,7 +240,7 @@ public sealed class ImportRibbonCommandTests : IDisposable
         using var console = new ConsoleHarness();
         var (host, gateway) = Create(g => g.TableExists = false);
 
-        var exitCode = await Run(host, console, ExtendOnly(), "--publisher", "tnexample", "--yes");
+        var exitCode = await Run(host, console, ExtendOnly(), "--yes");
 
         Expect.Equal(1, exitCode, $"REQ-17: a missing table should fail. Output: <{console.Output}>");
         Expect.Contains("tn_example", console.Output, "REQ-17: the output should name the table.");
@@ -269,7 +254,7 @@ public sealed class ImportRibbonCommandTests : IDisposable
         using var console = new ConsoleHarness();
         var (host, _) = Create();
 
-        var exitCode = await host.RunAsync(console, "ribbon", "import", "--input", _directory.File("nothing.ribbon.yml"), "--publisher", "tnexample", "--yes");
+        var exitCode = await host.RunAsync(console, "ribbon", "import", "--input", _directory.File("nothing.ribbon.yml"), "--yes");
 
         Expect.Equal(1, exitCode, $"REQ-17: a missing file should fail. Output: <{console.Output}>");
         Expect.Contains("nothing.ribbon.yml", console.Output, "REQ-17: the output should name the file.");
@@ -291,7 +276,7 @@ public sealed class ImportRibbonCommandTests : IDisposable
             Commands = [new RibbonCommand { Id = "Mscrm.AddConnectionForm", Function = "TnExample.addConnection", Library = "tn_/scripts/tn_example.js", Parameters = [Crm("PrimaryControl")] }],
         };
 
-        var exitCode = await Run(host, console, yaml, "--publisher", "tnexample", "--yes");
+        var exitCode = await Run(host, console, yaml, "--yes");
 
         Expect.Equal(0, exitCode, $"REQ-9: a shared command is a warning, not a block. Output: <{console.Output}>");
         Expect.Contains("Mscrm.Form.tn_example.AddConnection", console.Output, "REQ-9: the warning lists the split button.");
@@ -309,7 +294,7 @@ public sealed class ImportRibbonCommandTests : IDisposable
         using var console = new ConsoleHarness();
         var (host, _) = Create(g => g.WriteFailure = new RibbonImportFailedException("The ribbon item 'tn.tn_example.Form.Extend' is dependent on <CommandDefinition Id=\"tn.nonexistent.Command\" />."));
 
-        var exitCode = await Run(host, console, ExtendOnly(), "--publisher", "tnexample", "--yes");
+        var exitCode = await Run(host, console, ExtendOnly(), "--yes");
 
         Expect.Equal(1, exitCode, $"REQ-18: a failed import fails the command. Output: <{console.Output}>");
         Expect.Contains("tn.nonexistent.Command", console.Output, "REQ-18: Dataverse's reason should be shown.");
@@ -324,7 +309,7 @@ public sealed class ImportRibbonCommandTests : IDisposable
         using var console = new ConsoleHarness();
         var (host, _) = Create(g => g.WritesAreIgnored = true);
 
-        var exitCode = await Run(host, console, ExtendOnly(), "--publisher", "tnexample", "--yes");
+        var exitCode = await Run(host, console, ExtendOnly(), "--yes");
 
         Expect.Equal(1, exitCode, $"REQ-18: an import that changed nothing live must not report success. Output: <{console.Output}>");
     }
@@ -340,7 +325,7 @@ public sealed class ImportRibbonCommandTests : IDisposable
 
         var exitCode = await Run(host, console, ExtendOnly(), "--solution", "qadsolution", "--yes");
 
-        Expect.Equal(0, exitCode, $"REQ-19: --solution replaces --publisher. Output: <{console.Output}>");
+        Expect.Equal(0, exitCode, $"REQ-19: --solution should import. Output: <{console.Output}>");
         Expect.Sequence([(Table, "qadsolution")], gateway.EnsureCalls, "REQ-19: the table is added to the named solution.");
         Expect.Sequence([Table], host.Client.PublishEntityCalls, "REQ-19: and published.");
     }

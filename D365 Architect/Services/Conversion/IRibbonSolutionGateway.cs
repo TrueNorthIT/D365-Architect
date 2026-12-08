@@ -14,29 +14,19 @@ public sealed record LiveTableRibbon(EntitySolutionIdentity Table, XElement Ribb
 /// The Dataverse side of the ribbon flow, over <see cref="IDataverseClient"/>: reading a
 /// table's own diff (there is no Web API read for it; only a solution export carries it),
 /// reading the effective ribbon, writing a merged diff by solution import, and the
-/// solution and publisher lookups around them. The sequences and their sources are in
+/// solution lookups around them. The sequences and their sources are in
 /// <c>docs/ribbon-design.md</c> ("Dataverse read/write").
 /// </summary>
 public interface IRibbonSolutionGateway
 {
     /// <summary>
-    /// The publisher for the temporary solution: <paramref name="solutionUniqueName"/>'s own
-    /// publisher when given, else the publisher named <paramref name="publisherUniqueName"/>.
-    /// For a read only (<paramref name="forWrite"/> false), with neither given, the publisher
-    /// of the Default solution. For a write with neither, throws <see cref="InvalidOperationException"/>
-    /// ("--publisher is required when --solution isn't given"). An unknown solution or publisher throws
-    /// <see cref="SolutionNotFoundException"/>/<see cref="InvalidDataException"/>.
-    /// </summary>
-    Task<PublisherIdentity> ResolvePublisherAsync(Uri environmentUrl, string accessToken, string? solutionUniqueName, string? publisherUniqueName, bool forWrite, CancellationToken cancellationToken);
-
-    /// <summary>
-    /// Reads each table's own unmanaged diff in one temporary solution: create it under
-    /// <paramref name="publisher"/>, add each table (component type 1, subcomponents not included: the export still carries
+    /// Reads each table's own unmanaged diff in one temporary solution: create it under the
+    /// Default solution's publisher (the publisher has no effect on the ribbon, live), add each table (component type 1, subcomponents not included: the export still carries
     /// <c>RibbonDiffXml</c>, live),
     /// export it unmanaged, read every <c>&lt;Entity&gt;</c>, delete the solution (always, also on failure).
     /// Keyed by logical name. A table that doesn't exist throws <see cref="InvalidDataException"/> naming it.
     /// </summary>
-    Task<IReadOnlyDictionary<string, LiveTableRibbon>> ReadTableRibbonsAsync(Uri environmentUrl, string accessToken, IReadOnlyList<string> tableLogicalNames, PublisherIdentity publisher, CancellationToken cancellationToken);
+    Task<IReadOnlyDictionary<string, LiveTableRibbon>> ReadTableRibbonsAsync(Uri environmentUrl, string accessToken, IReadOnlyList<string> tableLogicalNames, CancellationToken cancellationToken);
 
     /// <summary>One ribbon of a table as rendered (<c>RetrieveEntityRibbon</c> with that location's filter), parsed.</summary>
     Task<EffectiveRibbon> GetEffectiveRibbonAsync(Uri environmentUrl, string accessToken, string tableLogicalName, string location, CancellationToken cancellationToken);

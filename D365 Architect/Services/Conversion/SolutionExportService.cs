@@ -26,10 +26,10 @@ public sealed class SolutionExportService(
         var security = await securityExportService.ExportSecurityAsync(environmentUrl, accessToken, solutionUniqueName, tables is { Count: > 0 } ? entityLogicalNames : null, roles: null, cancellationToken);
         var securityByTable = security.Tables.ToDictionary(t => t.TableLogicalName, t => t.Yaml, StringComparer.OrdinalIgnoreCase);
 
-        // Every table's ribbon through one temporary solution under the exported solution's own publisher (REQ-19); null for an empty diff, so no file is written.
+        // Every table's ribbon through one temporary solution (REQ-19); null for an empty diff, so no file is written.
         IReadOnlyDictionary<string, RibbonDefinition?> ribbonsByTable = ribbonExportService is null || entityLogicalNames.Count == 0
             ? new Dictionary<string, RibbonDefinition?>()
-            : await ribbonExportService.ExportManyAsync(environmentUrl, accessToken, entityLogicalNames, solutionUniqueName, cancellationToken);
+            : await ribbonExportService.ExportManyAsync(environmentUrl, accessToken, entityLogicalNames, cancellationToken);
 
         var entities = new List<SolutionExportEntity>();
         foreach (var entityLogicalName in entityLogicalNames)

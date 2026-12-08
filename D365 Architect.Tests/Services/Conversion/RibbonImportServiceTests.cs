@@ -19,7 +19,7 @@ public sealed class RibbonImportServiceTests
 {
     private const string Extend = "tn.tn_example.Form.Extend";
 
-    private static readonly RibbonImportOptions Publisher = new(null, "tnexample", false);
+    private static readonly RibbonImportOptions NoSolution = new(null, false);
 
     private static (RibbonImportService Service, FakeRibbonSolutionGateway Gateway, FakeDataverseClient Client) Create(Action<FakeRibbonSolutionGateway>? configure = null)
     {
@@ -32,7 +32,7 @@ public sealed class RibbonImportServiceTests
     private static RibbonDefinition ExtendOnly(string label = "Extend") => Definition(Form(buttons: [new RibbonButton { Id = Extend, Label = Label(label), After = SaveAndClose, Command = Js("TnExample.extend", "tn_/scripts/tn_example.js", Crm("PrimaryControl")) }]));
 
     private static Task<RibbonImportPreview> Preview(RibbonImportService service, RibbonDefinition yaml, RibbonImportOptions? options = null) =>
-        service.PreviewAsync(EnvironmentUrl, "token", yaml, options ?? Publisher, CancellationToken.None);
+        service.PreviewAsync(EnvironmentUrl, "token", yaml, options ?? NoSolution, CancellationToken.None);
 
     // ---- Preview ----
 
@@ -90,29 +90,16 @@ public sealed class RibbonImportServiceTests
         Expect.True(gateway.Written.Count == 0 && client.PublishEntityCalls.Count == 0, "a preview never writes or publishes.");
     }
 
-    // The options travel with the preview, and the publisher is resolved for a write (error 25 comes from the gateway's rule).
+    // The options travel with the preview, for apply's --solution step.
     [Fact]
     [Trait("Requirement", "REQ-18")]
-    public async Task PreviewAsync_ResolvesThePublisherForAWriteFromTheOptions()
+    public async Task PreviewAsync_KeepsTheOptionsOnThePreview()
     {
-        var (service, gateway, _) = Create();
+        var (service, _, _) = Create();
 
-        var preview = await Preview(service, ExtendOnly(), new RibbonImportOptions("qadsolution", null, AllowRemovals: false));
+        var preview = await Preview(service, ExtendOnly(), new RibbonImportOptions("qadsolution", AllowRemovals: false));
 
-        Expect.Sequence([("qadsolution", (string?)null, true)], gateway.ResolveCalls, "REQ-18: the solution is passed, and the publisher is resolved for a write.");
         Expect.Equal("qadsolution", preview.Options.SolutionUniqueName ?? "<null>", "REQ-18: the options are kept on the preview.");
-    }
-
-    [Fact]
-    [Trait("Requirement", "REQ-18")]
-    public async Task PreviewAsync_WithNeitherSolutionNorPublisher_IsRefusedBeforeAnythingIsRead()
-    {
-        var (service, gateway, _) = Create();
-
-        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => Preview(service, ExtendOnly(), new RibbonImportOptions(null, null, false)));
-
-        Expect.Contains("--publisher", thrown.Message, "REQ-17 (error 25): the message says --publisher is required.");
-        Expect.True(gateway.ReadCalls.Count == 0, "REQ-17: nothing is read, created or exported when the options are incomplete.");
     }
 
     // REQ-14: --allow-removals reaches the merge.
@@ -122,7 +109,7 @@ public sealed class RibbonImportServiceTests
     {
         var (service, _, _) = Create(g => { g.LiveDiff = LiveDiffBasic(); g.EffectiveIncludesLiveDiff = true; });
 
-        var preview = await Preview(service, ExtendOnly(), new RibbonImportOptions(null, "tnexample", AllowRemovals: true));
+        var preview = await Preview(service, ExtendOnly(), new RibbonImportOptions(null, AllowRemovals: true));
 
         Expect.True(preview.Merge.Plan.Any(item => item.Action == RibbonPlanAction.Remove), "REQ-14: --allow-removals should turn the unclaimed live fragments into removals.");
     }
@@ -135,7 +122,7 @@ public sealed class RibbonImportServiceTests
     {
         var (service, gateway, _) = Create();
 
-        await Preview(service, ExtendOnly(), new RibbonImportOptions("qadsolution", null, false));
+        await Preview(service, ExtendOnly(), new RibbonImportOptions("qadsolution", false));
 
         Expect.Sequence([(Table, "qadsolution")], gateway.MembershipCalls, "REQ-19: membership is checked in preview, so a refusal happens before anything is written.");
     }
@@ -158,7 +145,7 @@ public sealed class RibbonImportServiceTests
     {
         var (service, _, _) = Create(g => g.Membership = new SolutionEntityMembership(true, 2));
 
-        var preview = await Preview(service, ExtendOnly(), new RibbonImportOptions("qadsolution", null, false));
+        var preview = await Preview(service, ExtendOnly(), new RibbonImportOptions("qadsolution", false));
 
         Expect.True(preview.Merge.Errors.Any(error => error.Message.Contains("shell", StringComparison.OrdinalIgnoreCase) || error.Message.Contains("behaviour 2", StringComparison.OrdinalIgnoreCase)), $"REQ-17 (error 28): a table in the solution as a shell should be an error. Errors: <{Describe(preview.Merge.Errors)}>.");
     }
@@ -199,7 +186,7 @@ public sealed class RibbonImportServiceTests
     public async Task ApplyAsync_ATableAbsentFromTheSolution_IsAddedToItAfterTheWrite()
     {
         var (service, gateway, _) = Create(g => g.Membership = new SolutionEntityMembership(false, null));
-        var preview = await Preview(service, ExtendOnly(), new RibbonImportOptions("qadsolution", null, false));
+        var preview = await Preview(service, ExtendOnly(), new RibbonImportOptions("qadsolution", false));
 
         await service.ApplyAsync(EnvironmentUrl, "token", preview, CancellationToken.None);
 
@@ -216,7 +203,7 @@ public sealed class RibbonImportServiceTests
     public async Task ApplyAsync_ATableAlreadyInTheSolution_IsNotAddedAgain(int? behaviour)
     {
         var (service, gateway, _) = Create(g => g.Membership = new SolutionEntityMembership(true, behaviour));
-        var preview = await Preview(service, ExtendOnly(), new RibbonImportOptions("qadsolution", null, false));
+        var preview = await Preview(service, ExtendOnly(), new RibbonImportOptions("qadsolution", false));
 
         await service.ApplyAsync(EnvironmentUrl, "token", preview, CancellationToken.None);
 
@@ -230,7 +217,7 @@ public sealed class RibbonImportServiceTests
     public async Task ApplyAsync_WhenTheWriteFails_DoesNotAddTheTableToTheSolution()
     {
         var (service, gateway, _) = Create(g => { g.Membership = new SolutionEntityMembership(false, null); g.WriteFailure = new RibbonImportFailedException("broken reference"); });
-        var preview = await Preview(service, ExtendOnly(), new RibbonImportOptions("qadsolution", null, false));
+        var preview = await Preview(service, ExtendOnly(), new RibbonImportOptions("qadsolution", false));
 
         await Assert.ThrowsAsync<RibbonImportFailedException>(() => service.ApplyAsync(EnvironmentUrl, "token", preview, CancellationToken.None));
 

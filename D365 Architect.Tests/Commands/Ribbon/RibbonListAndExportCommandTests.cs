@@ -121,7 +121,7 @@ public sealed class RibbonListAndExportCommandTests : IDisposable
         using var console = new ConsoleHarness();
         var gateway = new FakeRibbonSolutionGateway { LiveDiff = LiveDiffBasic() };
 
-        var exitCode = await Host(gateway).RunAsync(console, "ribbon", "export", "--table", Table, "--output", _output.Path, "--publisher", "tnexample");
+        var exitCode = await Host(gateway).RunAsync(console, "ribbon", "export", "--table", Table, "--output", _output.Path);
 
         Expect.Equal(0, exitCode, $"REQ-2: ribbon export should succeed. Output: <{console.Output}>");
         Expect.True(File.Exists(ExportedFile), $"REQ-2: the file should be {ExportedFile}. Files: <{string.Join(", ", Directory.GetFiles(_output.Path))}>.");
@@ -137,7 +137,7 @@ public sealed class RibbonListAndExportCommandTests : IDisposable
     {
         using var console = new ConsoleHarness();
         var gateway = new FakeRibbonSolutionGateway { LiveDiff = LiveDiffFull() };
-        await Host(gateway).RunAsync(console, "ribbon", "export", "--table", Table, "--output", _output.Path, "--publisher", "tnexample");
+        await Host(gateway).RunAsync(console, "ribbon", "export", "--table", Table, "--output", _output.Path);
 
         var result = Merge(RibbonYamlDeserializer.FromYaml(File.ReadAllText(ExportedFile)), LiveDiffFull(), liveDiffApplied: true);
 
@@ -151,40 +151,11 @@ public sealed class RibbonListAndExportCommandTests : IDisposable
     {
         using var console = new ConsoleHarness();
 
-        var exitCode = await Host().RunAsync(console, "ribbon", "export", "--table", Table, "--output", _output.Path, "--publisher", "tnexample");
+        var exitCode = await Host().RunAsync(console, "ribbon", "export", "--table", Table, "--output", _output.Path);
 
         Expect.Equal(0, exitCode, $"REQ-2: an empty ribbon is not an error. Output: <{console.Output}>");
         Expect.Contains("tn_example has no ribbon customisations", console.Output, "REQ-2: the command should say the table has no ribbon customisations.");
         Expect.True(!File.Exists(ExportedFile), "REQ-2: and write no file.");
-    }
-
-    // "--solution/--publisher only choose the temporary solution's publisher" (a read).
-    [Fact]
-    [Trait("Requirement", "REQ-18")]
-    public async Task RibbonExport_SolutionAndPublisher_OnlyChooseThePublisherOfTheTemporarySolution()
-    {
-        using var console = new ConsoleHarness();
-        var gateway = new FakeRibbonSolutionGateway { LiveDiff = LiveDiffBasic() };
-
-        await Host(gateway).RunAsync(console, "ribbon", "export", "--table", Table, "--output", _output.Path, "--solution", "qadsolution", "--publisher", "tnexample");
-
-        Expect.Sequence([("qadsolution", (string?)"tnexample", false)], gateway.ResolveCalls, "REQ-18: both are passed on, for a read.");
-        Expect.Equal(0, gateway.Written.Count, "REQ-18: an export never writes to Dataverse.");
-    }
-
-    // Open question 15: an export with neither is still possible (it reads with the Default solution's publisher).
-    [Fact]
-    [Trait("Requirement", "REQ-2")]
-    public async Task RibbonExport_WithNeitherSolutionNorPublisher_StillExports()
-    {
-        using var console = new ConsoleHarness();
-        var gateway = new FakeRibbonSolutionGateway { LiveDiff = LiveDiffBasic() };
-
-        var exitCode = await Host(gateway).RunAsync(console, "ribbon", "export", "--table", Table, "--output", _output.Path);
-
-        Expect.Equal(0, exitCode, $"REQ-2: a read needs no publisher option. Output: <{console.Output}>");
-        Expect.Sequence([((string?)null, (string?)null, false)], gateway.ResolveCalls, "REQ-2: the read resolves the Default solution's publisher.");
-        Expect.True(File.Exists(ExportedFile), "REQ-2: the file is written.");
     }
 
     // REQ-17 error 26: a table that doesn't exist is named.
@@ -195,7 +166,7 @@ public sealed class RibbonListAndExportCommandTests : IDisposable
         using var console = new ConsoleHarness();
         var gateway = new FakeRibbonSolutionGateway { TableExists = false };
 
-        var exitCode = await Host(gateway).RunAsync(console, "ribbon", "export", "--table", "tn_nothing", "--output", _output.Path, "--publisher", "tnexample");
+        var exitCode = await Host(gateway).RunAsync(console, "ribbon", "export", "--table", "tn_nothing", "--output", _output.Path);
 
         Expect.True(exitCode != 0, $"REQ-17: a missing table should fail. Output: <{console.Output}>");
         Expect.Contains("tn_nothing", console.Output, "REQ-17: the output should name the table.");

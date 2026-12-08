@@ -364,8 +364,6 @@ internal static class RibbonFixtures
     public static EntitySolutionIdentity Identity(string logicalName = Table, string schemaName = SchemaName) =>
         new(logicalName, schemaName, new Guid("11111111-1111-1111-1111-111111111111"));
 
-    public static readonly PublisherIdentity Publisher = new(new Guid("22222222-2222-2222-2222-222222222222"), "tnexample", "tn");
-
     /// <summary>A table's live diff as <see cref="IRibbonSolutionGateway.ReadTableRibbonsAsync"/> returns it.</summary>
     public static LiveTableRibbon LiveTable(XElement? diff = null, string logicalName = Table, string schemaName = SchemaName, string temporarySolution = "tn_ribbon_0000abcd")
     {

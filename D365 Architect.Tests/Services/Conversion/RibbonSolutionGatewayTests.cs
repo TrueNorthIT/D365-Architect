@@ -10,7 +10,7 @@ namespace D365Architect.Tests.Services.Conversion;
 
 /// <summary>
 /// <see cref="RibbonSolutionGateway"/> over <see cref="FakeDataverseClient"/> (<c>docs/ribbon-design.md</c>, "Table diff (read)", "Table diff (write)", "--solution membership"):
-/// REQ-18 the temporary-solution read (publisher from <c>--solution</c> else <c>--publisher</c>, a <c>tn_ribbon_</c> solution, the table added as component type 1 without
+/// REQ-18 the temporary-solution read (the Default solution's publisher, a <c>tn_ribbon_</c> solution, the table added as component type 1 without
 /// subcomponents, an unmanaged export, the solution always deleted), the import with the verdict rule (non-2xx, <c>succeeded</c> other than <c>success</c>, any
 /// <c>result="failure"</c>), never a publish, the effective ribbon through <c>RetrieveEntityRibbon</c>, and the <c>--solution</c> membership calls (REQ-19). The wire
 /// format of each call is in <c>DataverseClientRibbonTests</c>; the zip handling in <c>RibbonSolutionPackageTests</c>.
@@ -21,7 +21,6 @@ public sealed class RibbonSolutionGatewayTests
     private const string TempPrefix = "tn_ribbon_";
 
     private static readonly PublisherIdentity SolutionPublisher = new(new Guid("44444444-4444-4444-4444-444444444444"), "tnsolution", "ts");
-    private static readonly PublisherIdentity NamedPublisher = new(new Guid("55555555-5555-5555-5555-555555555555"), "tnnamed", "tp");
     private static readonly PublisherIdentity DefaultPublisher = new(new Guid("66666666-6666-6666-6666-666666666666"), "DefaultPublisherorg", "org");
 
     private static FakeDataverseClient ClientWithTable(XElement? diff = null)
@@ -30,7 +29,6 @@ public sealed class RibbonSolutionGatewayTests
         client.RibbonTableIdentities[Table] = Identity();
         client.SolutionPublishers["qadsolution"] = SolutionPublisher;
         client.SolutionPublishers["Default"] = DefaultPublisher;
-        client.PublishersByUniqueName["tnnamed"] = NamedPublisher;
         client.ExportSolution = (solution, _) => ExportedSolutionZip(solution, (SchemaName, diff ?? LiveDiffBasic()));
         client.ImportJobData = _ => Text("jobdata_success.xml");
         client.RetrieveEntityRibbon = RetrieveFromFixtures();
@@ -39,88 +37,20 @@ public sealed class RibbonSolutionGatewayTests
 
     private static RibbonSolutionGateway GatewayOver(FakeDataverseClient client) => new(client);
 
-    // ---- ResolvePublisherAsync ----
-
-    // REQ-18: "publisher from `--solution` else `--publisher`": the solution's own publisher is used when --solution is given.
-    [Fact]
-    [Trait("Requirement", "REQ-18")]
-    public async Task ResolvePublisherAsync_WithASolution_IsThatSolutionsPublisher()
-    {
-        var publisher = await GatewayOver(ClientWithTable()).ResolvePublisherAsync(EnvironmentUrl, "token", "qadsolution", null, forWrite: true, CancellationToken.None);
-
-        Expect.Equal(SolutionPublisher, publisher, "REQ-18: --solution supplies the publisher, which should be the Active layer's.");
-    }
-
-    [Fact]
-    [Trait("Requirement", "REQ-18")]
-    public async Task ResolvePublisherAsync_WithASolutionAndAPublisher_UsesTheSolutionsPublisher()
-    {
-        var publisher = await GatewayOver(ClientWithTable()).ResolvePublisherAsync(EnvironmentUrl, "token", "qadsolution", "tnnamed", forWrite: true, CancellationToken.None);
-
-        Expect.Equal(SolutionPublisher, publisher, "REQ-18: when --solution is given its publisher is used and --publisher is ignored.");
-    }
-
-    [Fact]
-    [Trait("Requirement", "REQ-18")]
-    public async Task ResolvePublisherAsync_WithOnlyAPublisher_IsThatPublisher()
-    {
-        var publisher = await GatewayOver(ClientWithTable()).ResolvePublisherAsync(EnvironmentUrl, "token", null, "tnnamed", forWrite: true, CancellationToken.None);
-
-        Expect.Equal(NamedPublisher, publisher, "REQ-18: without --solution, --publisher names the publisher.");
-    }
-
-    // REQ-17 error 25: "`ribbon import` with neither `--solution` nor `--publisher`".
-    [Fact]
-    [Trait("Requirement", "REQ-17")]
-    public async Task ResolvePublisherAsync_ForAWriteWithNeither_IsRefusedSayingPublisherIsRequired()
-    {
-        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => GatewayOver(ClientWithTable()).ResolvePublisherAsync(EnvironmentUrl, "token", null, null, forWrite: true, CancellationToken.None));
-
-        Expect.Contains("--publisher", thrown.Message, "REQ-17: the message should tell the user to pass --publisher (or --solution).");
-    }
-
-    // Open question 15: a read with neither uses the Default solution's publisher.
-    [Fact]
-    [Trait("Requirement", "REQ-18")]
-    public async Task ResolvePublisherAsync_ForAReadWithNeither_IsTheDefaultSolutionsPublisher()
-    {
-        var publisher = await GatewayOver(ClientWithTable()).ResolvePublisherAsync(EnvironmentUrl, "token", null, null, forWrite: false, CancellationToken.None);
-
-        Expect.Equal(DefaultPublisher, publisher, "REQ-18: a read with neither option uses the Default solution's publisher.");
-    }
-
-    [Fact]
-    [Trait("Requirement", "REQ-18")]
-    public async Task ResolvePublisherAsync_AnUnknownSolution_ThrowsSolutionNotFoundNamingIt()
-    {
-        var thrown = await Assert.ThrowsAsync<SolutionNotFoundException>(() => GatewayOver(ClientWithTable()).ResolvePublisherAsync(EnvironmentUrl, "token", "nothing", null, forWrite: true, CancellationToken.None));
-
-        Expect.Contains("nothing", thrown.Message, "REQ-18: the message should name the solution that wasn't found.");
-    }
-
-    [Fact]
-    [Trait("Requirement", "REQ-18")]
-    public async Task ResolvePublisherAsync_AnUnknownPublisher_ThrowsNamingIt()
-    {
-        var thrown = await Assert.ThrowsAsync<InvalidDataException>(() => GatewayOver(ClientWithTable()).ResolvePublisherAsync(EnvironmentUrl, "token", null, "nothing", forWrite: true, CancellationToken.None));
-
-        Expect.Contains("nothing", thrown.Message, "REQ-18: the message should name the publisher that wasn't found.");
-    }
-
     // ---- ReadTableRibbonsAsync ----
 
-    // REQ-18, "Table diff (read)": create the temporary solution under the publisher, add the table (type 1, subcomponents not included), export it unmanaged, read it, delete it.
+    // REQ-18, "Table diff (read)": create the temporary solution under the Default solution's publisher (never another solution's: open question 15), add the table (type 1, subcomponents not included), export it unmanaged, read it, delete it.
     [Fact]
     [Trait("Requirement", "REQ-18")]
     public async Task ReadTableRibbonsAsync_UsesATemporarySolutionAndDeletesItAfterwards()
     {
         var client = ClientWithTable();
 
-        var result = await GatewayOver(client).ReadTableRibbonsAsync(EnvironmentUrl, "token", [Table], SolutionPublisher, CancellationToken.None);
+        var result = await GatewayOver(client).ReadTableRibbonsAsync(EnvironmentUrl, "token", [Table], CancellationToken.None);
 
         var created = client.CreateSolutionCalls.Single();
         Expect.True(created.UniqueName.StartsWith(TempPrefix, StringComparison.Ordinal), $"REQ-18: the temporary solution's name should start with '{TempPrefix}'. Actual: <{created.UniqueName}>.");
-        Expect.Equal(SolutionPublisher.PublisherId, created.PublisherId, "REQ-18: it is created under the resolved publisher.");
+        Expect.Equal(DefaultPublisher.PublisherId, created.PublisherId, "REQ-18: it is created under the Default solution's publisher, which the write's package then carries.");
         var added = client.AddSolutionComponentCalls.Single();
         Expect.Equal((Identity().MetadataId, 1, created.UniqueName, false, true), added, "REQ-18: the table's MetadataId is added as component type 1, with required components not added and subcomponents not included.");
         Expect.Sequence([(created.UniqueName, false)], client.ExportSolutionCalls, "REQ-18: the temporary solution is exported unmanaged.");
@@ -135,7 +65,7 @@ public sealed class RibbonSolutionGatewayTests
     {
         var client = ClientWithTable(LiveDiffFull());
 
-        var result = await GatewayOver(client).ReadTableRibbonsAsync(EnvironmentUrl, "token", [Table], SolutionPublisher, CancellationToken.None);
+        var result = await GatewayOver(client).ReadTableRibbonsAsync(EnvironmentUrl, "token", [Table], CancellationToken.None);
 
         var live = result[Table];
         Expect.Equal(Identity(), live.Table, "REQ-18: the table's identity is carried with its diff.");
@@ -152,7 +82,7 @@ public sealed class RibbonSolutionGatewayTests
         var client = ClientWithTable();
         client.ExportSolution = (solution, _) => ExportedSolutionZip(solution, (SchemaName, null));
 
-        var result = await GatewayOver(client).ReadTableRibbonsAsync(EnvironmentUrl, "token", [Table], SolutionPublisher, CancellationToken.None);
+        var result = await GatewayOver(client).ReadTableRibbonsAsync(EnvironmentUrl, "token", [Table], CancellationToken.None);
 
         Expect.True(Equivalent(result[Table].RibbonDiffXml, EmptyDiff()), "REQ-2: a table with no customisations has the empty default diff.");
     }
@@ -167,7 +97,7 @@ public sealed class RibbonSolutionGatewayTests
         client.RibbonTableIdentities["tn_other"] = new EntitySolutionIdentity("tn_other", "tn_Other", otherId);
         client.ExportSolution = (solution, _) => ExportedSolutionZip(solution, (SchemaName, LiveDiffBasic()), ("tn_Other", LiveDiffFull()));
 
-        var result = await GatewayOver(client).ReadTableRibbonsAsync(EnvironmentUrl, "token", [Table, "tn_other"], SolutionPublisher, CancellationToken.None);
+        var result = await GatewayOver(client).ReadTableRibbonsAsync(EnvironmentUrl, "token", [Table, "tn_other"], CancellationToken.None);
 
         Expect.Equal(1, client.CreateSolutionCalls.Count, "REQ-19: one temporary solution for all the tables.");
         Expect.Equal(1, client.ExportSolutionCalls.Count, "REQ-19: one export.");
@@ -182,7 +112,7 @@ public sealed class RibbonSolutionGatewayTests
     {
         var client = ClientWithTable();
 
-        var thrown = await Assert.ThrowsAsync<InvalidDataException>(() => GatewayOver(client).ReadTableRibbonsAsync(EnvironmentUrl, "token", ["tn_nothing"], SolutionPublisher, CancellationToken.None));
+        var thrown = await Assert.ThrowsAsync<InvalidDataException>(() => GatewayOver(client).ReadTableRibbonsAsync(EnvironmentUrl, "token", ["tn_nothing"], CancellationToken.None));
 
         Expect.Contains("tn_nothing", thrown.Message, "REQ-17: the message should name the table.");
         Expect.True(client.CreateSolutionCalls.Count == 0, "REQ-17: nothing should be created for a table that isn't there.");
@@ -196,7 +126,7 @@ public sealed class RibbonSolutionGatewayTests
         var client = ClientWithTable();
         client.ExportSolution = (_, _) => throw new HttpRequestException("export failed");
 
-        await Assert.ThrowsAsync<HttpRequestException>(() => GatewayOver(client).ReadTableRibbonsAsync(EnvironmentUrl, "token", [Table], SolutionPublisher, CancellationToken.None));
+        await Assert.ThrowsAsync<HttpRequestException>(() => GatewayOver(client).ReadTableRibbonsAsync(EnvironmentUrl, "token", [Table], CancellationToken.None));
 
         Expect.True(client.CreatedSolutions.Count == 0 && client.DeleteSolutionCalls.Count == 1, $"REQ-18: the temporary solution should be deleted even when the export throws. Calls: <{string.Join(", ", client.SolutionCallLog)}>.");
     }
@@ -208,8 +138,8 @@ public sealed class RibbonSolutionGatewayTests
         var client = ClientWithTable();
         var gateway = GatewayOver(client);
 
-        await gateway.ReadTableRibbonsAsync(EnvironmentUrl, "token", [Table], SolutionPublisher, CancellationToken.None);
-        await gateway.ReadTableRibbonsAsync(EnvironmentUrl, "token", [Table], SolutionPublisher, CancellationToken.None);
+        await gateway.ReadTableRibbonsAsync(EnvironmentUrl, "token", [Table], CancellationToken.None);
+        await gateway.ReadTableRibbonsAsync(EnvironmentUrl, "token", [Table], CancellationToken.None);
 
         Expect.Equal(2, client.CreateSolutionCalls.Select(call => call.UniqueName).Distinct().Count(), "REQ-18: each read uses a fresh solution name, so two runs never collide.");
     }
@@ -238,7 +168,7 @@ public sealed class RibbonSolutionGatewayTests
     private static async Task<(FakeDataverseClient Client, LiveTableRibbon Live)> ReadLive(XElement? diff = null)
     {
         var client = ClientWithTable(diff);
-        var live = (await GatewayOver(client).ReadTableRibbonsAsync(EnvironmentUrl, "token", [Table], SolutionPublisher, CancellationToken.None))[Table];
+        var live = (await GatewayOver(client).ReadTableRibbonsAsync(EnvironmentUrl, "token", [Table], CancellationToken.None))[Table];
         client.SolutionCallLog.Clear();
         client.CreateSolutionCalls.Clear();
         client.DeleteSolutionCalls.Clear();

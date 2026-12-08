@@ -22,7 +22,7 @@ internal static class RibbonCommands
 
             branch.AddCommand<ExportRibbonCommand>("export")
                 .WithDescription("Saves a table's own ribbon customisations (its unmanaged RibbonDiffXml) as <table>.ribbon.yml. Writes nothing when the table has none.")
-                .WithExample("ribbon", "export", "--table", "account", "--publisher", "examplepublisher");
+                .WithExample("ribbon", "export", "--table", "account");
 
             branch.AddCommand<ImportRibbonCommand>("import")
                 .WithDescription("Merges a *.ribbon.yml file into the table's live ribbon diff and writes it back through a temporary solution, after showing a diff and asking for confirmation.")

@@ -3,10 +3,9 @@ using D365Architect.Services.Conversion.Models;
 namespace D365Architect.Services.Conversion;
 
 /// <summary>What <c>ribbon import</c> passes beyond the file itself.</summary>
-/// <param name="SolutionUniqueName">The <c>--solution</c>: the temporary solution's publisher comes from it, and the ribbon is made part of it.</param>
-/// <param name="PublisherUniqueName">The <c>--publisher</c>, required without <c>--solution</c>.</param>
+/// <param name="SolutionUniqueName">The <c>--solution</c>: the solution the ribbon is made part of.</param>
 /// <param name="AllowRemovals">Remove live fragments no YAML entry claims (REQ-14).</param>
-public sealed record RibbonImportOptions(string? SolutionUniqueName, string? PublisherUniqueName, bool AllowRemovals);
+public sealed record RibbonImportOptions(string? SolutionUniqueName, bool AllowRemovals);
 
 /// <summary>
 /// The previewed import of one <c>*.ribbon.yml</c>: what <see cref="IImportService{TInput,TPreview}.ApplyAsync"/>
@@ -38,9 +37,9 @@ public interface IRibbonImportService : IImportService<RibbonDefinition, RibbonI
 /// </summary>
 public interface IRibbonExportService
 {
-    /// <summary>One table. <paramref name="solutionUniqueName"/>/<paramref name="publisherUniqueName"/> only choose the temporary solution's publisher (see <see cref="IRibbonSolutionGateway.ResolvePublisherAsync"/>).</summary>
-    Task<RibbonDefinition?> ExportAsync(Uri environmentUrl, string accessToken, string tableLogicalName, string? solutionUniqueName, string? publisherUniqueName, CancellationToken cancellationToken);
+    /// <summary>One table.</summary>
+    Task<RibbonDefinition?> ExportAsync(Uri environmentUrl, string accessToken, string tableLogicalName, CancellationToken cancellationToken);
 
     /// <summary>Several tables through one temporary solution (what <c>solution export</c> uses), keyed by logical name; null values for empty diffs.</summary>
-    Task<IReadOnlyDictionary<string, RibbonDefinition?>> ExportManyAsync(Uri environmentUrl, string accessToken, IReadOnlyList<string> tableLogicalNames, string solutionUniqueName, CancellationToken cancellationToken);
+    Task<IReadOnlyDictionary<string, RibbonDefinition?>> ExportManyAsync(Uri environmentUrl, string accessToken, IReadOnlyList<string> tableLogicalNames, CancellationToken cancellationToken);
 }

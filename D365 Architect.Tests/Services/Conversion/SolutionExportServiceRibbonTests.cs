@@ -46,14 +46,14 @@ public sealed class SolutionExportServiceRibbonTests
     private sealed class FakeRibbonExportService : IRibbonExportService
     {
         public Dictionary<string, RibbonDefinition?> Definitions { get; } = new(StringComparer.OrdinalIgnoreCase);
-        public List<(IReadOnlyList<string> Tables, string Solution)> ManyCalls { get; } = [];
+        public List<IReadOnlyList<string>> ManyCalls { get; } = [];
 
-        public Task<RibbonDefinition?> ExportAsync(Uri environmentUrl, string accessToken, string tableLogicalName, string? solutionUniqueName, string? publisherUniqueName, CancellationToken cancellationToken) =>
+        public Task<RibbonDefinition?> ExportAsync(Uri environmentUrl, string accessToken, string tableLogicalName, CancellationToken cancellationToken) =>
             throw new NotImplementedException("solution export reads every table through ExportManyAsync.");
 
-        public Task<IReadOnlyDictionary<string, RibbonDefinition?>> ExportManyAsync(Uri environmentUrl, string accessToken, IReadOnlyList<string> tableLogicalNames, string solutionUniqueName, CancellationToken cancellationToken)
+        public Task<IReadOnlyDictionary<string, RibbonDefinition?>> ExportManyAsync(Uri environmentUrl, string accessToken, IReadOnlyList<string> tableLogicalNames, CancellationToken cancellationToken)
         {
-            ManyCalls.Add((tableLogicalNames, solutionUniqueName));
+            ManyCalls.Add(tableLogicalNames);
             IReadOnlyDictionary<string, RibbonDefinition?> result = tableLogicalNames.ToDictionary(name => name, name => Definitions.GetValueOrDefault(name), StringComparer.OrdinalIgnoreCase);
             return Task.FromResult(result);
         }
@@ -88,7 +88,7 @@ public sealed class SolutionExportServiceRibbonTests
         Expect.True(result.Entities.Single(entity => entity.EntityLogicalName == "tn_plain").RibbonYaml is null, "REQ-19/REQ-2: a table with an empty diff has no ribbon file, never an empty one.");
     }
 
-    // REQ-19: "through one temporary solution": one call for all the tables, naming the solution being exported.
+    // REQ-19: "through one temporary solution": one call for all the tables.
     [Fact]
     [Trait("Requirement", "REQ-19")]
     public async Task ExportSolutionAsync_ReadsEveryTablesRibbonThroughOneExportManyCall()
@@ -97,9 +97,8 @@ public sealed class SolutionExportServiceRibbonTests
 
         await service.ExportSolutionAsync(EnvironmentUrl, "token", "qad", CancellationToken.None);
 
-        var call = Assert.Single(ribbons.ManyCalls);
-        Expect.Sequence(["tn_example", "tn_plain"], call.Tables.OrderBy(name => name, StringComparer.Ordinal).ToList(), "REQ-19: all the solution's tables are read in one call.");
-        Expect.Equal("qad", call.Solution, "REQ-19: the solution being exported supplies the temporary solution's publisher.");
+        var tables = Assert.Single(ribbons.ManyCalls);
+        Expect.Sequence(["tn_example", "tn_plain"], tables.OrderBy(name => name, StringComparer.Ordinal).ToList(), "REQ-19: all the solution's tables are read in one call.");
     }
 
     // `solution export --table x` exports only x's folder, so only x's ribbon is read.
@@ -112,8 +111,8 @@ public sealed class SolutionExportServiceRibbonTests
 
         var result = await service.ExportSolutionAsync(EnvironmentUrl, "token", "qad", CancellationToken.None, ["TN_EXAMPLE"]);
 
-        var call = Assert.Single(ribbons.ManyCalls);
-        Expect.Sequence(["tn_example"], call.Tables.Select(name => name.ToLowerInvariant()).ToList(), "REQ-19: only the named table's ribbon is read.");
+        var tables = Assert.Single(ribbons.ManyCalls);
+        Expect.Sequence(["tn_example"], tables.Select(name => name.ToLowerInvariant()).ToList(), "REQ-19: only the named table's ribbon is read.");
         Expect.True(Assert.Single(result.Entities).RibbonYaml is not null, "REQ-19: and carried on its entry.");
     }
 }

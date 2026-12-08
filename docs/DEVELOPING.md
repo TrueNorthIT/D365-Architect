@@ -175,7 +175,7 @@ reads the diff back and fails if it isn't the merged diff, because a
 schema-invalid diff imports with `success` and changes nothing. After a failed
 write it re-imports the pre-import diff to reset the unpublished layer.
 `ImportRibbonCommand` wraps the service in an adapter so `ImportRunner` can
-pass `--solution`/`--publisher`/`--allow-removals` to the preview, and
+pass `--solution`/`--allow-removals` to the preview, and
 `solution import` runs it as stage `ImportRibbon` (after forms, before
 security) with the solution's name as `--solution`.
 
