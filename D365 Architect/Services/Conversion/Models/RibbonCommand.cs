@@ -67,7 +67,7 @@ public sealed class RibbonCommand
 /// string. A decimal, or anything ambiguous, uses the mapping form with exactly one key:
 /// {crm: ...}, {string: ...}, {int: ...}, {bool: ...} or {decimal: "1.50"}.
 /// </summary>
-[SchemaPlainStringShorthand]
+[SchemaPlainStringShorthand(AlsoIntegerOrBoolean = true)]
 public sealed class RibbonParameter
 {
     /// <summary>A page value (<c>CrmParameter</c>), e.g. PrimaryControl.</summary>

@@ -16,7 +16,7 @@ namespace D365Architect.Services.Conversion.Models;
 /// Exactly one of <see cref="Text"/> or <see cref="Translations"/> is set; the YAML
 /// converter reads and writes the two shapes, never these property names.
 /// </summary>
-[SchemaPlainStringShorthand]
+[SchemaStringOrStringMap]
 public sealed class RibbonLabel
 {
     /// <summary>Literal text, from a plain string.</summary>

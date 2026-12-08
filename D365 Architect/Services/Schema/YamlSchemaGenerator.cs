@@ -54,6 +54,18 @@ public static class YamlSchemaGenerator
 
     private static JsonObject BuildObjectSchema(Type type, XDocument? xmlDocs, HashSet<Type> ancestors)
     {
+        // A string or a map of arbitrary keys to strings: the class's own properties are
+        // how the converter holds the two shapes, not YAML keys, so they aren't offered.
+        if (type.GetCustomAttribute<SchemaStringOrStringMapAttribute>() is not null)
+        {
+            return new JsonObject
+            {
+                ["anyOf"] = new JsonArray(
+                    new JsonObject { ["type"] = "string" },
+                    new JsonObject { ["type"] = "object", ["additionalProperties"] = new JsonObject { ["type"] = "string" } }),
+            };
+        }
+
         if (!ancestors.Add(type))
         {
             throw new NotSupportedException($"Circular reference through '{type.Name}' — this generator doesn't support recursive shapes.");
@@ -93,9 +105,19 @@ public static class YamlSchemaGenerator
             schema["required"] = required;
         }
 
-        return type.GetCustomAttribute<SchemaPlainStringShorthandAttribute>() is null
-            ? schema
-            : new JsonObject { ["anyOf"] = new JsonArray(new JsonObject { ["type"] = "string" }, schema) };
+        return type.GetCustomAttribute<SchemaPlainStringShorthandAttribute>() switch
+        {
+            null => schema,
+            { AlsoIntegerOrBoolean: true } => new JsonObject
+            {
+                ["anyOf"] = new JsonArray(
+                    new JsonObject { ["type"] = "string" },
+                    new JsonObject { ["type"] = "integer" },
+                    new JsonObject { ["type"] = "boolean" },
+                    schema),
+            },
+            _ => new JsonObject { ["anyOf"] = new JsonArray(new JsonObject { ["type"] = "string" }, schema) },
+        };
     }
 
     private static JsonObject BuildPropertySchema(PropertyInfo property, string? description, XDocument? xmlDocs, HashSet<Type> ancestors)

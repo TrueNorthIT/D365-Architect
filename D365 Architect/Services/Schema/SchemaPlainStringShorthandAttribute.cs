@@ -9,4 +9,12 @@ namespace D365Architect.Services.Schema;
 /// so an editor doesn't flag the shorthand as invalid.
 /// </summary>
 [AttributeUsage(AttributeTargets.Class)]
-public sealed class SchemaPlainStringShorthandAttribute : Attribute;
+public sealed class SchemaPlainStringShorthandAttribute : Attribute
+{
+    /// <summary>
+    /// The shorthand may also be an unquoted whole number or true/false (e.g.
+    /// <see cref="Conversion.Models.RibbonParameter"/>), giving
+    /// <c>anyOf: [string, integer, boolean, the object]</c>.
+    /// </summary>
+    public bool AlsoIntegerOrBoolean { get; init; }
+}
