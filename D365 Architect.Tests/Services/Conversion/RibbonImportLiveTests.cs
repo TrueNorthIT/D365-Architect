@@ -9,8 +9,9 @@ namespace D365Architect.Tests.Services.Conversion;
 /// <summary>
 /// The ribbon import end to end against a real environment (what the fakes can't prove): the temporary-solution read and write, the import verdict, the publish, the read-back,
 /// the export of what was imported, and that a second import of the same file reports no changes. Live test: skipped unless <see cref="LiveDataverse.Settings"/> is set
-/// (see docs/DEVELOPING.md). It makes its own table and solution (named <c>&lt;prefix&gt;_lt...</c>), imports a ribbon into the table with <c>--solution</c> semantics,
-/// and deletes both in <see cref="DisposeAsync"/>, pass or fail. Takes several minutes: a table create is 14 to 40 s, a solution import 20 to 40 s each way.
+/// (see docs/DEVELOPING.md). It makes its own table, solution and the script web resource the button's command uses (named <c>&lt;prefix&gt;_lt...</c>; Dataverse
+/// rejects a ribbon whose command library doesn't exist), imports a ribbon into the table with <c>--solution</c> semantics, and deletes all three in
+/// <see cref="DisposeAsync"/>, pass or fail. Takes several minutes: a table create is 14 to 40 s, a solution import 20 to 40 s each way.
 /// </summary>
 [Trait("Category", "Live")]
 [Trait("Feature", "ribbons")]
@@ -21,6 +22,7 @@ public sealed class RibbonImportLiveTests : IAsyncLifetime
 
     private string? _table;
     private Guid? _solutionId;
+    private Guid? _webResourceId;
     private LiveDataverse? _live;
 
     public Task InitializeAsync() => Task.CompletedTask;
@@ -42,6 +44,19 @@ public sealed class RibbonImportLiveTests : IAsyncLifetime
             catch (Exception ex)
             {
                 failures.Add(ex);
+            }
+        }
+
+        // After the table: while the table's ribbon uses the web resource, the web resource can't be deleted.
+        if (_webResourceId is { } webResourceId)
+        {
+            try
+            {
+                await _live.DeleteWebResourceAsync(webResourceId, CancellationToken.None);
+            }
+            catch (Exception webResourceDeleteFailure)
+            {
+                failures.Add(webResourceDeleteFailure);
             }
         }
 
@@ -83,6 +98,10 @@ public sealed class RibbonImportLiveTests : IAsyncLifetime
             solution,
             ct);
 
+        // The button's command library must exist, or Dataverse rejects the import ("is dependent on Web resource").
+        var library = $"{_live.NewName()}/scripts/live_test.js";
+        _webResourceId = await _live.CreateScriptWebResourceAsync(library, "var LiveTest = { extend: function (primaryControl) { } };", ct);
+
         var gateway = new RibbonSolutionGateway(_live.Client, new RecordingRibbonWarningReporter());
         var importService = new RibbonImportService(gateway, new RibbonDiffMerger(), _live.Client, new RecordingRibbonWarningReporter());
         var exportService = new RibbonExportService(gateway, new RibbonDiffReader());
@@ -103,7 +122,7 @@ public sealed class RibbonImportLiveTests : IAsyncLifetime
                             Label = new RibbonLabel { Text = "Extend" },
                             Group = $"Mscrm.Form.{_table}.MainTab.Save",
                             Sequence = 55,
-                            Command = new RibbonCommand { Function = "LiveTest.extend", Library = $"{_live.Prefix}_/scripts/live_test.js", Parameters = [new RibbonParameter { Crm = "PrimaryControl" }] },
+                            Command = new RibbonCommand { Function = "LiveTest.extend", Library = library, Parameters = [new RibbonParameter { Crm = "PrimaryControl" }] },
                         },
                     ],
                 },

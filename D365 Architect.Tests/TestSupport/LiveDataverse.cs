@@ -162,6 +162,30 @@ public sealed class LiveDataverse : IDisposable
         return roleId;
     }
 
+    /// <summary>
+    /// Creates a JavaScript web resource (<c>webresourcetype</c> 3, Script (JScript), per
+    /// https://learn.microsoft.com/power-apps/developer/data-platform/reference/entities/webresource ); returns its id.
+    /// </summary>
+    public async Task<Guid> CreateScriptWebResourceAsync(string name, string script, CancellationToken cancellationToken)
+    {
+        using var request = Request(HttpMethod.Post, "webresourceset");
+        request.Content = JsonContent.Create(new JsonObject
+        {
+            ["name"] = name,
+            ["displayname"] = $"Live test {name}",
+            ["webresourcetype"] = 3,
+            ["content"] = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(script)),
+        });
+        using var response = await _raw.SendAsync(request, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+        var entityId = response.Headers.GetValues("OData-EntityId").Single();
+        return Guid.Parse(entityId[(entityId.LastIndexOf('(') + 1)..^1]);
+    }
+
+    /// <summary>Deletes the web resource; one that doesn't exist is fine.</summary>
+    public Task DeleteWebResourceAsync(Guid webResourceId, CancellationToken cancellationToken) =>
+        DeleteAsync($"webresourceset({webResourceId})", cancellationToken);
+
     /// <summary>Deletes the role; one that doesn't exist is fine.</summary>
     public Task DeleteRoleAsync(Guid roleId, CancellationToken cancellationToken) =>
         DeleteAsync($"roles({roleId})", cancellationToken);
