@@ -44,15 +44,3 @@ public interface IRibbonExportService
     /// <summary>Several tables through one temporary solution (what <c>solution export</c> uses), keyed by logical name; null values for empty diffs.</summary>
     Task<IReadOnlyDictionary<string, RibbonDefinition?>> ExportManyAsync(Uri environmentUrl, string accessToken, IReadOnlyList<string> tableLogicalNames, string solutionUniqueName, CancellationToken cancellationToken);
 }
-
-/// <summary>The YAML text of a <see cref="RibbonDefinition"/>, with the label, parameter and command shorthands (see each model's doc comment).</summary>
-internal static class RibbonYamlSerializer
-{
-    public static string ToYaml(RibbonDefinition definition) => throw new NotImplementedException();
-}
-
-/// <summary>Reads a <c>*.ribbon.yml</c>; the inverse of <see cref="RibbonYamlSerializer"/>.</summary>
-internal static class RibbonYamlDeserializer
-{
-    public static RibbonDefinition FromYaml(string yaml) => throw new NotImplementedException();
-}
