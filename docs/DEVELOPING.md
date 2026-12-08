@@ -75,6 +75,7 @@ injection, and defines a nested `Settings : CommandSettings` with
 | `form` | `export`, `build-xml`, `import` | `Commands/Form/ExportFormCommand.cs`, `BuildFormXmlCommand.cs`, `ImportFormCommand.cs` |
 | `choice` | `export`, `import` | `Commands/Choice/ExportChoiceCommand.cs`, `ImportChoiceCommand.cs` |
 | `security` | `export`, `import` | `Commands/Security/ExportSecurityCommand.cs`, `ImportSecurityCommand.cs` (shared preview: `SecurityFilePreviewer.cs`) |
+| `ribbon` | `list`, `export`, `import` | `Commands/Ribbon/ListRibbonCommand.cs`, `ExportRibbonCommand.cs`, `ImportRibbonCommand.cs` |
 | `solution` | `export`, `import` | `Commands/Solution/ExportSolutionCommand.cs`, `ImportSolutionCommand.cs` |
 | `schema` | `export`, `configure-vscode` | `Commands/Schema/ExportSchemaCommand.cs`, `ConfigureVsCodeCommand.cs` |
 
@@ -97,7 +98,7 @@ BlockReason) without prompting or writing, returning a `PreparedImport`
 unless `--no-publish`, or `Failed`); `RunAsync` is preview + prompt + apply.
 
 `SolutionImportOrchestrator` owns the stage ordering (creates first, then
-choices, then each table's columns, views, forms and security file, then the
+choices, then each table's columns, views, forms, ribbon file and security file, then the
 role files in `roles/`) and hands each step to an
 `ISolutionImportStepRunner`. The production runner
 (`ImportSolutionCommand.StepRunner`) previews each step through the matching
@@ -150,6 +151,33 @@ tells table privileges from the rest with each table's
 `EntityDefinitions` `Privileges` metadata, and writes with
 `AddPrivilegesRole`/`RemovePrivilegeRole` only - never `ReplacePrivilegesRole`,
 which would drop every privilege not listed.
+
+### Ribbons: pure XML logic, one gateway for Dataverse
+
+The contract is [`docs/ribbon-design.md`](ribbon-design.md). The XML work
+(effective ribbon parser, sequence calculator, `RibbonDiffMerger`/reader/
+validator, `RibbonSolutionPackage`) is pure and never calls Dataverse. Every
+Dataverse call goes through `IRibbonSolutionGateway` (`RibbonSolutionGateway`
+over `IDataverseClient`, whose ribbon calls are in `DataverseClient.Ribbon.cs`;
+`ExportSolution` and `ImportSolution` use `TransactionTimeout`). Tests fake the
+gateway (`FakeRibbonSolutionGateway`) for services and commands, and
+`FakeDataverseClient` for the gateway itself.
+
+There is no Web API read or write of a table's `RibbonDiffXml`, so the gateway
+reads through a temporary solution (`tn_ribbon_<8 hex>`, the table added as
+component type 1 without subcomponents, exported unmanaged, deleted in a
+`finally`) and writes by importing a package built from that export
+(`OverwriteUnmanagedCustomizations`, a client-chosen `ImportJobId`). The import
+verdict fails on a non-2xx response, a job `succeeded` other than `success`, or
+any `result="failure"` entry, and the solution the import re-creates is deleted
+again. `RibbonImportService` publishes only after a successful write, then
+reads the diff back and fails if it isn't the merged diff, because a
+schema-invalid diff imports with `success` and changes nothing. After a failed
+write it re-imports the pre-import diff to reset the unpublished layer.
+`ImportRibbonCommand` wraps the service in an adapter so `ImportRunner` can
+pass `--solution`/`--publisher`/`--allow-removals` to the preview, and
+`solution import` runs it as stage `ImportRibbon` (after forms, before
+security) with the solution's name as `--solution`.
 
 ### The diff-before-confirm pattern
 
@@ -435,7 +463,7 @@ Schema, rather than hand-maintaining a second copy that could drift:
 
 **`schema/*.schema.json` regenerates itself automatically** — the `.csproj`'s
 own `RegenerateSchemas` target runs `schema export --for` each of `table`,
-`view`, `form`, `choice`, `security` and `role`
+`view`, `form`, `choice`, `security`, `role` and `ribbon`
 after every ordinary `dotnet build`/`dotnet publish`, so these
 committed files can no longer silently drift from a model's actual shape the
 way they previously could when regenerating them meant a developer had to
