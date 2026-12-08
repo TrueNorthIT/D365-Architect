@@ -123,6 +123,65 @@ public sealed class RibbonDiffMergerMergeTests
         Expect.True(result.Errors.Count == 0, $"REQ-15: a command that exists in the live diff is a valid reference. Errors: <{Describe(result.Errors)}>.");
     }
 
+    // ---- REQ-14: two live fragments with one key ----
+
+    private const string AssignOverrideId = "Mscrm.Form.tn_example.Assign.Override.CustomAction";
+    private const string AssignMoveId = "Mscrm.Form.tn_example.Assign.Move.CustomAction";
+
+    /// <summary>
+    /// The basic live diff plus a moved copy of Assign (in the Save group). The in-place override (Location = Assign) and the copy (payload Id = Assign)
+    /// both key to <c>CustomAction:Mscrm.Form.tn_example.Assign</c>.
+    /// </summary>
+    private static XElement LiveDiffWithAssignOverriddenAndMoved()
+    {
+        var live = LiveDiffBasic();
+        live.Element("CustomActions")!.Add(XElement.Parse($"""<CustomAction Id="{AssignMoveId}" Location="Mscrm.Form.tn_example.MainTab.Save.Controls._children" Sequence="45"><CommandUIDefinition><Button Id="{Assign}" Command="Mscrm.AssignPrimaryRecord" Sequence="45" LabelText="Moved Assign" TemplateAlias="o1" /></CommandUIDefinition></CustomAction>"""));
+        return live;
+    }
+
+    /// <summary>The YAML claims the shared key through a raw copy of the live in-place override (and the LocLabel it uses).</summary>
+    private static RibbonDefinition ClaimingTheAssignOverride(XElement live) => new()
+    {
+        Table = Table,
+        Raw = new RibbonRawCustomizations
+        {
+            CustomActions = [CustomAction(live, AssignOverrideId).ToString(SaveOptions.DisableFormatting)],
+            LocLabels = [LocLabel(live, "Mscrm.Form.tn_example.Assign.LabelText").ToString(SaveOptions.DisableFormatting)],
+        },
+    };
+
+    // REQ-14: a live fragment is never dropped without --allow-removals. When the YAML claims a key two live fragments share, the one it doesn't replace is unclaimed,
+    // so it is kept and planned as KeptNotInYaml like any other unclaimed fragment.
+    [Fact]
+    [Trait("Requirement", "REQ-14")]
+    public void Merge_AKeyTwoLiveFragmentsShare_KeepsTheOneTheYamlDoesNotReplaceWithoutAllowRemovals()
+    {
+        var live = LiveDiffWithAssignOverriddenAndMoved();
+
+        var result = Merge(ClaimingTheAssignOverride(live), live, liveDiffApplied: true);
+
+        Expect.True(result.Errors.Count == 0, $"REQ-14: no errors expected. Errors: <{Describe(result.Errors)}>.");
+        Expect.True(HasAction(result.MergedDiff, AssignMoveId), $"REQ-14: the moved copy, which no YAML entry replaces, must not disappear without --allow-removals. Merged: <{DescribeCustomActions(result.MergedDiff)}>.");
+        Expect.True(Equivalent(CustomAction(result.MergedDiff, AssignMoveId), CustomAction(live, AssignMoveId)), "REQ-14: the kept copy is unchanged.");
+        Expect.True(HasAction(result.MergedDiff, AssignOverrideId), "REQ-15: the override the YAML claims is still there.");
+        Expect.True(result.Plan.Any(item => item.Action == RibbonPlanAction.KeptNotInYaml && item.FragmentKey == $"CustomAction:{Assign}"), $"REQ-14: the moved copy should be planned as KeptNotInYaml. Plan: <{DescribePlan(result)}>.");
+    }
+
+    // REQ-14: with --allow-removals the fragment the YAML doesn't replace is removed, and the plan says so.
+    [Fact]
+    [Trait("Requirement", "REQ-14")]
+    public void Merge_AKeyTwoLiveFragmentsShare_RemovesTheOneTheYamlDoesNotReplaceOnlyWithAllowRemovalsAndPlansIt()
+    {
+        var live = LiveDiffWithAssignOverriddenAndMoved();
+
+        var result = Merge(ClaimingTheAssignOverride(live), live, allowRemovals: true, liveDiffApplied: true);
+
+        Expect.True(result.Errors.Count == 0, $"REQ-14: no errors expected. Errors: <{Describe(result.Errors)}>.");
+        Expect.True(!HasAction(result.MergedDiff, AssignMoveId), $"REQ-14: with --allow-removals the unclaimed copy is removed. Merged: <{DescribeCustomActions(result.MergedDiff)}>.");
+        Expect.True(HasAction(result.MergedDiff, AssignOverrideId), "REQ-15: the override the YAML claims is kept.");
+        Expect.True(result.Plan.Any(item => item.Action == RibbonPlanAction.Remove && item.FragmentKey == $"CustomAction:{Assign}"), $"REQ-14: the removal must be in the plan. Plan: <{DescribePlan(result)}>.");
+    }
+
     // ---- REQ-16: idempotence ----
 
     private static RibbonDefinition DefinitionFor(string kind) => kind switch

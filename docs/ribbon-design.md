@@ -347,9 +347,13 @@ So import must merge the YAML into the live diff, and never write the YAML alone
    one is not XML-equivalent (whitespace-normalised `XNode.DeepEquals`). Dataverse stores each
    section sorted by id (live: `CustomActions` by `Id`/`HideActionId` interleaved, and
    `CommandDefinitions` and `LocLabels` by `Id`), so the merged diff is written in that order
-   too, and order never counts as a change.
+   too, and order never counts as a change. Two live fragments can share a key (an in-place
+   override of a control and a moved copy of it both key to the control's id). A YAML fragment
+   then replaces one of them: an equivalent one, else one of the same element and `Location`,
+   else the first.
 4. **Unclaimed** live fragments are kept and reported as `KeptNotInYaml` ("~ would remove"),
-   or removed with `--allow-removals` (see [Removal semantics](#removal-semantics)).
+   or removed with `--allow-removals` (see [Removal semantics](#removal-semantics)). A live
+   fragment that shares its key with the one a YAML fragment replaced is unclaimed too.
 5. **Validate**:
    - references after the merge (every `Command`, rule ref, `$LocLabels:` and Location target resolves in the merged diff or the effective ribbon);
    - generated fragments against `RibbonEntityDiffXmlType` using `FormXmlValidator`'s schema set (`RibbonDiffValidator`).

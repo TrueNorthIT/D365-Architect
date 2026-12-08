@@ -34,20 +34,20 @@ internal static class RibbonMergeEngine
         }
 
         var liveFragments = RibbonDiffFragments.Read(input.LiveDiff);
-        var liveByKey = new Dictionary<string, RibbonFragment>(StringComparer.Ordinal);
-        foreach (var fragment in liveFragments)
-        {
-            liveByKey.TryAdd(fragment.Key, fragment);
-        }
+        var liveByKey = liveFragments.ToLookup(fragment => fragment.Key, StringComparer.Ordinal);
 
         var plan = new List<RibbonPlanItem>();
         var merged = new List<RibbonFragment>();
-        var claimed = new HashSet<string>(StringComparer.Ordinal);
+
+        // By reference, not by key: two live fragments can share a key (an in-place override of E and a moved copy of E
+        // both key to CustomAction:E). The YAML fragment replaces one of them; any other is unclaimed, so it is kept or,
+        // with --allow-removals, removed, and planned either way like any other unclaimed fragment (REQ-14).
+        var claimed = new HashSet<RibbonFragment>(ReferenceEqualityComparer.Instance);
         foreach (var fragment in build.Fragments)
         {
-            claimed.Add(fragment.Key);
-            if (liveByKey.TryGetValue(fragment.Key, out var liveFragment))
+            if (MatchingLiveFragment(fragment, liveByKey[fragment.Key], claimed) is { } liveFragment)
             {
+                claimed.Add(liveFragment);
                 if (RibbonDiffFragments.AreEquivalent(fragment.Element, liveFragment.Element))
                 {
                     merged.Add(liveFragment with { Owner = fragment.Owner, Path = fragment.Path });
@@ -65,7 +65,7 @@ internal static class RibbonMergeEngine
         }
 
         var removed = new List<RibbonFragment>();
-        foreach (var fragment in liveFragments.Where(fragment => !claimed.Contains(fragment.Key)))
+        foreach (var fragment in liveFragments.Where(fragment => !claimed.Contains(fragment)))
         {
             if (input.AllowRemovals)
             {
@@ -88,6 +88,20 @@ internal static class RibbonMergeEngine
         var comparableLiveDiff = RibbonDiffFragments.Assemble(liveFragments.Select(fragment => (fragment.Section, fragment.Element)), liveTemplates);
         var hasChanges = !XNode.DeepEquals(RibbonDiffFragments.Canonical(mergedDiff), RibbonDiffFragments.Canonical(comparableLiveDiff));
         return new RibbonMergeResult(mergedDiff, comparableLiveDiff, hasChanges, plan, build.Warnings, errors);
+    }
+
+    /// <summary>
+    /// The live fragment a YAML fragment replaces, among the live fragments with its key that no other YAML fragment
+    /// has taken: an equivalent one first, then one of the same element in the same <c>Location</c> (an override for an
+    /// override, a copy for a copy), else the first. Null when none is left.
+    /// </summary>
+    private static RibbonFragment? MatchingLiveFragment(RibbonFragment yamlFragment, IEnumerable<RibbonFragment> sameKey, IReadOnlySet<RibbonFragment> claimed)
+    {
+        var candidates = sameKey.Where(candidate => !claimed.Contains(candidate)).ToList();
+        return candidates.FirstOrDefault(candidate => RibbonDiffFragments.AreEquivalent(yamlFragment.Element, candidate.Element))
+            ?? candidates.FirstOrDefault(candidate => candidate.Element.Name == yamlFragment.Element.Name
+                && (string?)candidate.Element.Attribute("Location") == (string?)yamlFragment.Element.Attribute("Location"))
+            ?? candidates.FirstOrDefault();
     }
 
     /// <summary>The Templates section: the YAML's <c>raw.templates</c> when given, else the live one (kept unless removals are allowed).</summary>
