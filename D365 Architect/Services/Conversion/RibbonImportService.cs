@@ -50,8 +50,17 @@ public sealed class RibbonImportService(IRibbonSolutionGateway gateway, IRibbonD
             }
         }
 
-        return new RibbonImportPreview(live, merge, options);
+        var preview = new RibbonImportPreview(live, merge, options);
+        _resolvedPublishers.AddOrUpdate(preview, publisher);
+        return preview;
     }
+
+    /// <summary>
+    /// The publisher each preview resolved, so the read-back after publish reuses it rather than resolving it again: one
+    /// resolution per import run. Keyed by the preview instance (weakly, so a finished preview is not kept alive); the
+    /// <see cref="RibbonImportPreview"/> record itself is a frozen contract and has no place for it.
+    /// </summary>
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<RibbonImportPreview, PublisherIdentity> _resolvedPublishers = new();
 
     public async Task ApplyAsync(Uri environmentUrl, string accessToken, RibbonImportPreview preview, CancellationToken cancellationToken)
     {
@@ -86,7 +95,10 @@ public sealed class RibbonImportService(IRibbonSolutionGateway gateway, IRibbonD
         await dataverseClient.PublishEntityAsync(environmentUrl, accessToken, table, cancellationToken);
 
         // The read-back: the only check that catches an import Dataverse reported as a success but ignored (live, open question 4).
-        var publisher = await gateway.ResolvePublisherAsync(environmentUrl, accessToken, preview.Options.SolutionUniqueName, preview.Options.PublisherUniqueName, forWrite: true, cancellationToken);
+        // The preview's publisher; resolved here only for a preview this service didn't build.
+        var publisher = _resolvedPublishers.TryGetValue(preview, out var previewPublisher)
+            ? previewPublisher
+            : await gateway.ResolvePublisherAsync(environmentUrl, accessToken, preview.Options.SolutionUniqueName, preview.Options.PublisherUniqueName, forWrite: true, cancellationToken);
         var readBack = (await gateway.ReadTableRibbonsAsync(environmentUrl, accessToken, [table], publisher, cancellationToken))[table];
         var missing = RibbonDiffComparison.MissingFragments(preview.Merge.MergedDiff, readBack.RibbonDiffXml);
         if (missing.Count > 0 || !RibbonDiffComparison.Equivalent(preview.Merge.MergedDiff, readBack.RibbonDiffXml))

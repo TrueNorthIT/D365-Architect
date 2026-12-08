@@ -1,13 +1,10 @@
 # Ribbon asset: design contract
 
-Status: **frozen contract, not implemented.** The model classes, interfaces and stubs named
-here compile. Every behaviour below is what the implementation must do. Anything Microsoft
-Learn does not confirm is marked *unverified* and listed under [Open questions](#open-questions),
-and must be settled with a live test before the code that depends on it is written. A live
-spike on 2026-12-07 answered them (see each question) and changed the contract in these
-places: `tabs:` rejected, moves as hide + same-id copy, a generated no-op command for a
-flyout/split without one, no `EntityInfo` in the import package, the import result rule and
-the read-back, and `--solution` membership.
+Status: **implemented.** Every behaviour below is what the implementation does. Anything
+Microsoft Learn does not confirm was settled by a live spike on 2026-12-07 (see each entry
+under [Open questions](#open-questions)): `tabs:` rejected, moves as hide + same-id copy, a
+generated no-op command for a flyout/split without one, no `EntityInfo` in the import package,
+the import result rule and the read-back, and `--solution` membership.
 
 Scope: the classic ribbon only, meaning a table's own `<RibbonDiffXml>` for its form, home grid
 and subgrid ribbons. Modern commanding (command designer, `appaction` records) is out of scope.
@@ -34,23 +31,22 @@ Requirement ids (REQ-1 to REQ-20) are the agreed requirements. Each is cited whe
 
 ## Files and types
 
-| Piece | File | Kind |
-|---|---|---|
-| YAML model | `D365 Architect/Services/Conversion/Models/RibbonDefinition.cs`, `RibbonButton.cs`, `RibbonGroup.cs`, `RibbonElementChange.cs`, `RibbonCommand.cs`, `RibbonLabel.cs`, `RibbonRule.cs`, `RibbonRawCustomizations.cs`, `RibbonVocabulary.cs` | Final |
-| YAML text | `RibbonYamlSerializer` / `RibbonYamlDeserializer` in `Services/Conversion/IRibbonImportService.cs` | Stub |
-| Effective ribbon parser (pure) | `Services/Conversion/EffectiveRibbon.cs` (`EffectiveRibbonParser`, `EffectiveRibbon*` records) | Stub |
-| Sequence calculator (pure) | `Services/Conversion/RibbonSequenceCalculator.cs` | Stub |
-| Builder/merger, reader, validator (pure) | `Services/Conversion/RibbonDiffMerger.cs` (`IRibbonDiffMerger`, `IRibbonDiffReader`, `RibbonDiffValidator`) | Stub |
-| Solution package handling (pure) | `Services/Conversion/RibbonSolutionPackage.cs` | Stub |
-| Dataverse orchestration | `Services/Conversion/IRibbonSolutionGateway.cs` | Interface |
-| Import/export services | `Services/Conversion/IRibbonImportService.cs` (`IRibbonImportService`, `IRibbonExportService`) | Interface |
-| HTTP calls | `IDataverseClient` "Ribbons" section; `Services/Dataverse/DataverseClient.Ribbon.cs`; `FakeDataverseClient` | Stubs |
+| Piece | File |
+|---|---|
+| YAML model | `D365 Architect/Services/Conversion/Models/RibbonDefinition.cs`, `RibbonButton.cs`, `RibbonGroup.cs`, `RibbonElementChange.cs`, `RibbonCommand.cs`, `RibbonLabel.cs`, `RibbonRule.cs`, `RibbonRawCustomizations.cs`, `RibbonVocabulary.cs` |
+| YAML text | `Services/Conversion/RibbonYaml.cs` (`RibbonYamlSerializer`, `RibbonYamlDeserializer`) |
+| Effective ribbon parser (pure) | `Services/Conversion/EffectiveRibbon.cs` (`EffectiveRibbonParser`, `EffectiveRibbon*` records) |
+| Sequence calculator (pure) | `Services/Conversion/RibbonSequenceCalculator.cs` |
+| Builder/merger, reader, validator (pure) | `Services/Conversion/RibbonDiffMerger.cs` (`IRibbonDiffMerger`, `IRibbonDiffReader`, `RibbonDiffValidator`) |
+| Solution package handling (pure) | `Services/Conversion/RibbonSolutionPackage.cs` |
+| Dataverse orchestration | `Services/Conversion/IRibbonSolutionGateway.cs`, `RibbonSolutionGateway.cs` |
+| Import/export services | `Services/Conversion/IRibbonImportService.cs`, `RibbonImportService.cs`, `RibbonExportService.cs` |
+| HTTP calls | `IDataverseClient` "Ribbons" section; `Services/Dataverse/DataverseClient.Ribbon.cs`; `FakeDataverseClient` in the tests |
+| Commands | `Commands/Ribbon/ListRibbonCommand.cs`, `ExportRibbonCommand.cs`, `ImportRibbonCommand.cs`, `RibbonCommands.cs` |
 
 The pure pieces take and return `XElement`/records and never call Dataverse. Everything
 that talks to Dataverse goes through `IRibbonSolutionGateway` over `IDataverseClient`, and
 every request goes through `DataverseClient`'s private `SendAsync(request, timeout, ct)`.
-`TryGetSolutionIdAsync` already existed as a private helper and is now public, because the
-interface needs it.
 
 ## YAML shape
 
@@ -628,41 +624,35 @@ ribbon import --input <file>.ribbon.yml [--solution <name>] [--publisher <unique
 
 ## Solution export and import
 
-The REQ-19 integration (not yet wired):
+The REQ-19 integration:
 
 - **`solution export`** calls `IRibbonExportService.ExportManyAsync` for the solution's
   tables through one temporary solution, using the exported solution's own publisher. It
   writes `<table>/<table>.ribbon.yml` when the diff is non-empty.
 - **`solution import`**:
-  - add a `SolutionImportStage.ImportRibbon` member after `ImportForm` and before `ImportSecurity`, for each table folder's `*.ribbon.yml`;
+  - the `SolutionImportStage.ImportRibbon` stage runs after `ImportForm` and before `ImportSecurity`, for each table folder's `*.ribbon.yml`;
   - the order is table, then view, then form, then **ribbon**, then security, then `roles/`;
   - a ribbon can reference forms and web resources, but nothing later depends on it;
   - the stage passes the solution's name as `--solution` (membership is settled, open question 1).
-
-The enum member is **not** added in this commit. It is documented here so the orchestrator
-change is a single, reviewed step.
+- The publisher is resolved once per ribbon import, in the preview. The apply and the
+  read-back after publish reuse it.
 
 ## JSON schema
 
-REQ-20 is planned as `schema export --for ribbon`, giving `schema/ribbon.schema.json` from
+REQ-20 is `schema export --for ribbon`, giving `schema/ribbon.schema.json` from
 `RibbonDefinition`:
 
 - `ribbon:` is an enum via `[SchemaEnum(typeof(RibbonLocations), nameof(RibbonLocations.Names))]`, so `ribbon: forms` is flagged;
-- `additionalProperties: false` throughout (the generator's default).
-
-The generator needs two additions before this works:
-
-1. **`RibbonLabel`** has to be `anyOf [string, {type: object, additionalProperties: string}]`.
-   `SchemaPlainStringShorthand` today gives `anyOf [string, <the class's properties>]`, which
-   would wrongly offer `text`/`translations` keys.
-2. **`RibbonParameter`** has to be `anyOf [string, integer, boolean, {one of crm/string/int/bool/decimal}]`.
+- `additionalProperties: false` throughout (the generator's default);
+- **`RibbonLabel`** is `anyOf [string, {type: object, additionalProperties: string}]`: plain
+  text or a map of LCID to text, with no `text`/`translations` keys;
+- **`RibbonParameter`** is `anyOf [string, integer, boolean, {one of crm/string/int/bool/decimal}]`.
 
 The models avoid recursion (menu items have no `items`, and `RibbonRule.or` holds
 `RibbonRuleCondition`, not `RibbonRule`), so the generator's recursion guard is not hit.
 
-`ribbon` is **not** added to the csproj `RegenerateSchemas` target in this commit. There is
-no `schema export --for ribbon` yet, and adding it would fail every build. It is added when
-the command and the two generator additions are in.
+The csproj `RegenerateSchemas` target runs `schema export --for ribbon` on every build, and
+`schema configure-vscode` maps `*.ribbon.yml` to the schema.
 
 ## Decisions
 

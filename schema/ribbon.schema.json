@@ -41,20 +41,9 @@
                     },
                     {
                       "type": "object",
-                      "properties": {
-                        "text": {
-                          "description": "Literal text, from a plain string.",
-                          "type": "string"
-                        },
-                        "translations": {
-                          "description": "Text by language code (LCID, e.g. 1033), from a map; written in ascending language code order.",
-                          "type": "object",
-                          "additionalProperties": {
-                            "type": "string"
-                          }
-                        }
-                      },
-                      "additionalProperties": false
+                      "additionalProperties": {
+                        "type": "string"
+                      }
                     }
                   ]
                 },
@@ -66,20 +55,9 @@
                     },
                     {
                       "type": "object",
-                      "properties": {
-                        "text": {
-                          "description": "Literal text, from a plain string.",
-                          "type": "string"
-                        },
-                        "translations": {
-                          "description": "Text by language code (LCID, e.g. 1033), from a map; written in ascending language code order.",
-                          "type": "object",
-                          "additionalProperties": {
-                            "type": "string"
-                          }
-                        }
-                      },
-                      "additionalProperties": false
+                      "additionalProperties": {
+                        "type": "string"
+                      }
                     }
                   ]
                 },
@@ -132,20 +110,9 @@
                     },
                     {
                       "type": "object",
-                      "properties": {
-                        "text": {
-                          "description": "Literal text, from a plain string.",
-                          "type": "string"
-                        },
-                        "translations": {
-                          "description": "Text by language code (LCID, e.g. 1033), from a map; written in ascending language code order.",
-                          "type": "object",
-                          "additionalProperties": {
-                            "type": "string"
-                          }
-                        }
-                      },
-                      "additionalProperties": false
+                      "additionalProperties": {
+                        "type": "string"
+                      }
                     }
                   ]
                 },
@@ -157,20 +124,9 @@
                     },
                     {
                       "type": "object",
-                      "properties": {
-                        "text": {
-                          "description": "Literal text, from a plain string.",
-                          "type": "string"
-                        },
-                        "translations": {
-                          "description": "Text by language code (LCID, e.g. 1033), from a map; written in ascending language code order.",
-                          "type": "object",
-                          "additionalProperties": {
-                            "type": "string"
-                          }
-                        }
-                      },
-                      "additionalProperties": false
+                      "additionalProperties": {
+                        "type": "string"
+                      }
                     }
                   ]
                 },
@@ -233,20 +189,9 @@
                     },
                     {
                       "type": "object",
-                      "properties": {
-                        "text": {
-                          "description": "Literal text, from a plain string.",
-                          "type": "string"
-                        },
-                        "translations": {
-                          "description": "Text by language code (LCID, e.g. 1033), from a map; written in ascending language code order.",
-                          "type": "object",
-                          "additionalProperties": {
-                            "type": "string"
-                          }
-                        }
-                      },
-                      "additionalProperties": false
+                      "additionalProperties": {
+                        "type": "string"
+                      }
                     }
                   ]
                 },
@@ -258,20 +203,9 @@
                     },
                     {
                       "type": "object",
-                      "properties": {
-                        "text": {
-                          "description": "Literal text, from a plain string.",
-                          "type": "string"
-                        },
-                        "translations": {
-                          "description": "Text by language code (LCID, e.g. 1033), from a map; written in ascending language code order.",
-                          "type": "object",
-                          "additionalProperties": {
-                            "type": "string"
-                          }
-                        }
-                      },
-                      "additionalProperties": false
+                      "additionalProperties": {
+                        "type": "string"
+                      }
                     }
                   ]
                 },
@@ -283,20 +217,9 @@
                     },
                     {
                       "type": "object",
-                      "properties": {
-                        "text": {
-                          "description": "Literal text, from a plain string.",
-                          "type": "string"
-                        },
-                        "translations": {
-                          "description": "Text by language code (LCID, e.g. 1033), from a map; written in ascending language code order.",
-                          "type": "object",
-                          "additionalProperties": {
-                            "type": "string"
-                          }
-                        }
-                      },
-                      "additionalProperties": false
+                      "additionalProperties": {
+                        "type": "string"
+                      }
                     }
                   ]
                 },
@@ -308,20 +231,9 @@
                     },
                     {
                       "type": "object",
-                      "properties": {
-                        "text": {
-                          "description": "Literal text, from a plain string.",
-                          "type": "string"
-                        },
-                        "translations": {
-                          "description": "Text by language code (LCID, e.g. 1033), from a map; written in ascending language code order.",
-                          "type": "object",
-                          "additionalProperties": {
-                            "type": "string"
-                          }
-                        }
-                      },
-                      "additionalProperties": false
+                      "additionalProperties": {
+                        "type": "string"
+                      }
                     }
                   ]
                 },
@@ -385,6 +297,12 @@
                             "anyOf": [
                               {
                                 "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "boolean"
                               },
                               {
                                 "type": "object",
@@ -687,6 +605,12 @@
                                             "anyOf": [
                                               {
                                                 "type": "string"
+                                              },
+                                              {
+                                                "type": "integer"
+                                              },
+                                              {
+                                                "type": "boolean"
                                               },
                                               {
                                                 "type": "object",
@@ -992,6 +916,12 @@
                                       "anyOf": [
                                         {
                                           "type": "string"
+                                        },
+                                        {
+                                          "type": "integer"
+                                        },
+                                        {
+                                          "type": "boolean"
                                         },
                                         {
                                           "type": "object",
@@ -1323,6 +1253,12 @@
                                                 "type": "string"
                                               },
                                               {
+                                                "type": "integer"
+                                              },
+                                              {
+                                                "type": "boolean"
+                                              },
+                                              {
                                                 "type": "object",
                                                 "properties": {
                                                   "crm": {
@@ -1628,6 +1564,12 @@
                                           "type": "string"
                                         },
                                         {
+                                          "type": "integer"
+                                        },
+                                        {
+                                          "type": "boolean"
+                                        },
+                                        {
                                           "type": "object",
                                           "properties": {
                                             "crm": {
@@ -1735,20 +1677,9 @@
                           },
                           {
                             "type": "object",
-                            "properties": {
-                              "text": {
-                                "description": "Literal text, from a plain string.",
-                                "type": "string"
-                              },
-                              "translations": {
-                                "description": "Text by language code (LCID, e.g. 1033), from a map; written in ascending language code order.",
-                                "type": "object",
-                                "additionalProperties": {
-                                  "type": "string"
-                                }
-                              }
-                            },
-                            "additionalProperties": false
+                            "additionalProperties": {
+                              "type": "string"
+                            }
                           }
                         ]
                       },
@@ -1760,20 +1691,9 @@
                           },
                           {
                             "type": "object",
-                            "properties": {
-                              "text": {
-                                "description": "Literal text, from a plain string.",
-                                "type": "string"
-                              },
-                              "translations": {
-                                "description": "Text by language code (LCID, e.g. 1033), from a map; written in ascending language code order.",
-                                "type": "object",
-                                "additionalProperties": {
-                                  "type": "string"
-                                }
-                              }
-                            },
-                            "additionalProperties": false
+                            "additionalProperties": {
+                              "type": "string"
+                            }
                           }
                         ]
                       },
@@ -1785,20 +1705,9 @@
                           },
                           {
                             "type": "object",
-                            "properties": {
-                              "text": {
-                                "description": "Literal text, from a plain string.",
-                                "type": "string"
-                              },
-                              "translations": {
-                                "description": "Text by language code (LCID, e.g. 1033), from a map; written in ascending language code order.",
-                                "type": "object",
-                                "additionalProperties": {
-                                  "type": "string"
-                                }
-                              }
-                            },
-                            "additionalProperties": false
+                            "additionalProperties": {
+                              "type": "string"
+                            }
                           }
                         ]
                       },
@@ -1810,20 +1719,9 @@
                           },
                           {
                             "type": "object",
-                            "properties": {
-                              "text": {
-                                "description": "Literal text, from a plain string.",
-                                "type": "string"
-                              },
-                              "translations": {
-                                "description": "Text by language code (LCID, e.g. 1033), from a map; written in ascending language code order.",
-                                "type": "object",
-                                "additionalProperties": {
-                                  "type": "string"
-                                }
-                              }
-                            },
-                            "additionalProperties": false
+                            "additionalProperties": {
+                              "type": "string"
+                            }
                           }
                         ]
                       },
@@ -1871,6 +1769,12 @@
                                   "anyOf": [
                                     {
                                       "type": "string"
+                                    },
+                                    {
+                                      "type": "integer"
+                                    },
+                                    {
+                                      "type": "boolean"
                                     },
                                     {
                                       "type": "object",
@@ -2173,6 +2077,12 @@
                                                   "anyOf": [
                                                     {
                                                       "type": "string"
+                                                    },
+                                                    {
+                                                      "type": "integer"
+                                                    },
+                                                    {
+                                                      "type": "boolean"
                                                     },
                                                     {
                                                       "type": "object",
@@ -2478,6 +2388,12 @@
                                             "anyOf": [
                                               {
                                                 "type": "string"
+                                              },
+                                              {
+                                                "type": "integer"
+                                              },
+                                              {
+                                                "type": "boolean"
                                               },
                                               {
                                                 "type": "object",
@@ -2809,6 +2725,12 @@
                                                       "type": "string"
                                                     },
                                                     {
+                                                      "type": "integer"
+                                                    },
+                                                    {
+                                                      "type": "boolean"
+                                                    },
+                                                    {
                                                       "type": "object",
                                                       "properties": {
                                                         "crm": {
@@ -3114,6 +3036,12 @@
                                                 "type": "string"
                                               },
                                               {
+                                                "type": "integer"
+                                              },
+                                              {
+                                                "type": "boolean"
+                                              },
+                                              {
                                                 "type": "object",
                                                 "properties": {
                                                   "crm": {
@@ -3246,20 +3174,9 @@
                     },
                     {
                       "type": "object",
-                      "properties": {
-                        "text": {
-                          "description": "Literal text, from a plain string.",
-                          "type": "string"
-                        },
-                        "translations": {
-                          "description": "Text by language code (LCID, e.g. 1033), from a map; written in ascending language code order.",
-                          "type": "object",
-                          "additionalProperties": {
-                            "type": "string"
-                          }
-                        }
-                      },
-                      "additionalProperties": false
+                      "additionalProperties": {
+                        "type": "string"
+                      }
                     }
                   ]
                 },
@@ -3271,20 +3188,9 @@
                     },
                     {
                       "type": "object",
-                      "properties": {
-                        "text": {
-                          "description": "Literal text, from a plain string.",
-                          "type": "string"
-                        },
-                        "translations": {
-                          "description": "Text by language code (LCID, e.g. 1033), from a map; written in ascending language code order.",
-                          "type": "object",
-                          "additionalProperties": {
-                            "type": "string"
-                          }
-                        }
-                      },
-                      "additionalProperties": false
+                      "additionalProperties": {
+                        "type": "string"
+                      }
                     }
                   ]
                 },
@@ -3296,20 +3202,9 @@
                     },
                     {
                       "type": "object",
-                      "properties": {
-                        "text": {
-                          "description": "Literal text, from a plain string.",
-                          "type": "string"
-                        },
-                        "translations": {
-                          "description": "Text by language code (LCID, e.g. 1033), from a map; written in ascending language code order.",
-                          "type": "object",
-                          "additionalProperties": {
-                            "type": "string"
-                          }
-                        }
-                      },
-                      "additionalProperties": false
+                      "additionalProperties": {
+                        "type": "string"
+                      }
                     }
                   ]
                 },
@@ -3321,20 +3216,9 @@
                     },
                     {
                       "type": "object",
-                      "properties": {
-                        "text": {
-                          "description": "Literal text, from a plain string.",
-                          "type": "string"
-                        },
-                        "translations": {
-                          "description": "Text by language code (LCID, e.g. 1033), from a map; written in ascending language code order.",
-                          "type": "object",
-                          "additionalProperties": {
-                            "type": "string"
-                          }
-                        }
-                      },
-                      "additionalProperties": false
+                      "additionalProperties": {
+                        "type": "string"
+                      }
                     }
                   ]
                 },
@@ -3394,6 +3278,12 @@
                             "anyOf": [
                               {
                                 "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "boolean"
                               },
                               {
                                 "type": "object",
@@ -3696,6 +3586,12 @@
                                             "anyOf": [
                                               {
                                                 "type": "string"
+                                              },
+                                              {
+                                                "type": "integer"
+                                              },
+                                              {
+                                                "type": "boolean"
                                               },
                                               {
                                                 "type": "object",
@@ -4001,6 +3897,12 @@
                                       "anyOf": [
                                         {
                                           "type": "string"
+                                        },
+                                        {
+                                          "type": "integer"
+                                        },
+                                        {
+                                          "type": "boolean"
                                         },
                                         {
                                           "type": "object",
@@ -4332,6 +4234,12 @@
                                                 "type": "string"
                                               },
                                               {
+                                                "type": "integer"
+                                              },
+                                              {
+                                                "type": "boolean"
+                                              },
+                                              {
                                                 "type": "object",
                                                 "properties": {
                                                   "crm": {
@@ -4637,6 +4545,12 @@
                                           "type": "string"
                                         },
                                         {
+                                          "type": "integer"
+                                        },
+                                        {
+                                          "type": "boolean"
+                                        },
+                                        {
                                           "type": "object",
                                           "properties": {
                                             "crm": {
@@ -4774,6 +4688,12 @@
                   "anyOf": [
                     {
                       "type": "string"
+                    },
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "boolean"
                     },
                     {
                       "type": "object",
@@ -5076,6 +4996,12 @@
                                   "anyOf": [
                                     {
                                       "type": "string"
+                                    },
+                                    {
+                                      "type": "integer"
+                                    },
+                                    {
+                                      "type": "boolean"
                                     },
                                     {
                                       "type": "object",
@@ -5381,6 +5307,12 @@
                             "anyOf": [
                               {
                                 "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "boolean"
                               },
                               {
                                 "type": "object",
@@ -5712,6 +5644,12 @@
                                       "type": "string"
                                     },
                                     {
+                                      "type": "integer"
+                                    },
+                                    {
+                                      "type": "boolean"
+                                    },
+                                    {
                                       "type": "object",
                                       "properties": {
                                         "crm": {
@@ -6015,6 +5953,12 @@
                             "anyOf": [
                               {
                                 "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "boolean"
                               },
                               {
                                 "type": "object",
@@ -6360,6 +6304,12 @@
                                 "type": "string"
                               },
                               {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
                                 "type": "object",
                                 "properties": {
                                   "crm": {
@@ -6663,6 +6613,12 @@
                       "anyOf": [
                         {
                           "type": "string"
+                        },
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "boolean"
                         },
                         {
                           "type": "object",
@@ -6994,6 +6950,12 @@
                                 "type": "string"
                               },
                               {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
                                 "type": "object",
                                 "properties": {
                                   "crm": {
@@ -7297,6 +7259,12 @@
                       "anyOf": [
                         {
                           "type": "string"
+                        },
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "boolean"
                         },
                         {
                           "type": "object",
