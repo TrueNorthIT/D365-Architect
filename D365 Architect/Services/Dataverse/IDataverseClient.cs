@@ -690,6 +690,9 @@ public interface IDataverseClient
     /// <summary>The <c>data</c> column of <c>importjobs(id)</c>, or null when there is no such job.</summary>
     Task<string?> TryGetImportJobDataAsync(Uri environmentUrl, string accessToken, Guid importJobId, CancellationToken cancellationToken);
 
+    /// <summary>The <c>completedon</c> column of <c>importjobs(id)</c>, or null when there is no such job.</summary>
+    Task<ImportJobStatus?> TryGetImportJobStatusAsync(Uri environmentUrl, string accessToken, Guid importJobId, CancellationToken cancellationToken);
+
     /// <summary>
     /// Whether the table is a component (type 1) of the solution, and its rootcomponentbehavior: the same
     /// <c>solutioncomponents</c> query as <see cref="IsSolutionEntityIncludingSubcomponentsAsync"/>, keeping the raw value.

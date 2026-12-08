@@ -12,7 +12,7 @@ namespace D365Architect.Services.Conversion;
 /// back, because Dataverse accepts a schema-invalid diff with a success and applies nothing
 /// (<c>docs/ribbon-design.md</c>, "Table diff (write)").
 /// </summary>
-public sealed class RibbonImportService(IRibbonSolutionGateway gateway, IRibbonDiffMerger merger, IDataverseClient dataverseClient) : IRibbonImportService
+public sealed class RibbonImportService(IRibbonSolutionGateway gateway, IRibbonDiffMerger merger, IDataverseClient dataverseClient, IRibbonWarningReporter warnings) : IRibbonImportService
 {
     /// <summary>As the options-taking overload with no solution and no removals: <c>ribbon import</c> always passes its options.</summary>
     public Task<RibbonImportPreview> PreviewAsync(Uri environmentUrl, string accessToken, RibbonDefinition input, CancellationToken cancellationToken) =>
@@ -58,13 +58,17 @@ public sealed class RibbonImportService(IRibbonSolutionGateway gateway, IRibbonD
             throw new InvalidOperationException($"The ribbon import for '{preview.Live.Table.LogicalName}' has {preview.Merge.Errors.Count} error(s) and can't be applied.");
         }
 
+        var importJobId = Guid.NewGuid();
         try
         {
-            await gateway.WriteTableRibbonAsync(environmentUrl, accessToken, preview.Live, preview.Merge.MergedDiff, cancellationToken);
+            await gateway.WriteTableRibbonAsync(environmentUrl, accessToken, preview.Live, preview.Merge.MergedDiff, importJobId, cancellationToken);
         }
-        catch (RibbonImportFailedException failure)
+        catch (Exception failure) when (failure is RibbonImportFailedException or TimeoutException or HttpRequestException or OperationCanceledException)
         {
-            throw new RibbonImportFailedException($"{failure.Message} {await ResetUnpublishedLayerAsync(environmentUrl, accessToken, preview)}");
+            // A rejected import has finished (its job was read). After a timeout, a failed status check or a cancellation
+            // the import may still be running on the server, so its job must be seen to finish before the reset.
+            await ResetUnpublishedLayerAsync(environmentUrl, accessToken, preview, failure is RibbonImportFailedException ? null : importJobId);
+            throw;
         }
 
         if (!string.IsNullOrWhiteSpace(preview.Options.SolutionUniqueName))
@@ -97,21 +101,43 @@ public sealed class RibbonImportService(IRibbonSolutionGateway gateway, IRibbonD
     /// <summary><c>rootcomponentbehavior</c> 2, "Include As Shell Only" (validation error 28).</summary>
     private const int ShellOnlyBehaviour = 2;
 
+    /// <summary>How long the reset waits for an unconfirmed import's job to finish before giving up on the reset.</summary>
+    internal static readonly TimeSpan ImportJobWaitLimit = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// The reset's own time limit, wait and re-import together. It doesn't use the caller's token, which may be the
+    /// cancellation that caused the reset, so this is what bounds it: the wait plus the re-import's 10-minute transaction timeout.
+    /// </summary>
+    internal static readonly TimeSpan ResetTimeLimit = ImportJobWaitLimit + TimeSpan.FromMinutes(10);
+
     /// <summary>
     /// After a failed import the unpublished layer may hold part of the change, which the next publish would apply.
-    /// Re-importing the diff as it was before resets it (docs/ribbon-design.md, "Table diff (write)" step 3). Best effort:
-    /// returns the sentence to add to the failure message.
+    /// Re-importing the diff as it was before resets it (docs/ribbon-design.md, "Table diff (write)"). When
+    /// <paramref name="unconfirmedImportJobId"/> is given the import may still be running, so the reset waits for that job to
+    /// finish and is skipped if it doesn't. Best effort: what happened is reported as a warning, and never replaces the
+    /// import's own error, which the caller rethrows.
     /// </summary>
-    private async Task<string> ResetUnpublishedLayerAsync(Uri environmentUrl, string accessToken, RibbonImportPreview preview)
+    private async Task ResetUnpublishedLayerAsync(Uri environmentUrl, string accessToken, RibbonImportPreview preview, Guid? unconfirmedImportJobId)
     {
+        var table = preview.Live.Table.LogicalName;
+        using var resetTimeLimit = new CancellationTokenSource(ResetTimeLimit);
         try
         {
-            await gateway.WriteTableRibbonAsync(environmentUrl, accessToken, preview.Live, preview.Live.RibbonDiffXml, CancellationToken.None);
-            return "Nothing was published, and the table's unpublished ribbon layer was reset to the diff it had before.";
+            if (unconfirmedImportJobId is { } importJobId
+                && !await gateway.WaitForImportJobToFinishAsync(environmentUrl, accessToken, importJobId, ImportJobWaitLimit, resetTimeLimit.Token))
+            {
+                warnings.Warn(
+                    $"Nothing was published, but the import into '{table}' could not be confirmed as finished, so it may still change the table's unpublished ribbon layer, and the layer was not reset. " +
+                    $"Before publishing anything, run 'ribbon import' again to overwrite that layer; 'ribbon export' shows the published ribbon to compare with.");
+                return;
+            }
+
+            await gateway.WriteTableRibbonAsync(environmentUrl, accessToken, preview.Live, preview.Live.RibbonDiffXml, Guid.NewGuid(), resetTimeLimit.Token);
+            warnings.Warn("Nothing was published, and the table's unpublished ribbon layer was reset to the diff it had before.");
         }
-        catch (Exception resetFailure) when (resetFailure is RibbonImportFailedException or HttpRequestException or TimeoutException)
+        catch (Exception resetFailure) when (resetFailure is RibbonImportFailedException or HttpRequestException or TimeoutException or OperationCanceledException)
         {
-            return $"Nothing was published. Resetting the table's unpublished ribbon layer also failed ({resetFailure.Message}); don't publish the table until the ribbon is imported again successfully.";
+            warnings.Warn($"Nothing was published. Resetting the table's unpublished ribbon layer also failed ({resetFailure.Message}); don't publish '{table}' until its ribbon is imported again successfully.");
         }
     }
 }

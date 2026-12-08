@@ -173,6 +173,23 @@ public sealed partial class DataverseClient
             : null;
     }
 
+    public async Task<ImportJobStatus?> TryGetImportJobStatusAsync(Uri environmentUrl, string accessToken, Guid importJobId, CancellationToken cancellationToken)
+    {
+        using var request = CreateRequest(environmentUrl, $"importjobs({importJobId})?$select=completedon", accessToken);
+        using var response = await SendAsync(request, RequestTimeout, cancellationToken);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        await EnsureSuccessAsync(response, cancellationToken);
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        return new ImportJobStatus(document.RootElement.TryGetProperty("completedon", out var completedOn) && completedOn.ValueKind == JsonValueKind.String
+            ? completedOn.GetDateTimeOffset()
+            : null);
+    }
+
     public async Task<SolutionEntityMembership> GetSolutionEntityMembershipAsync(Uri environmentUrl, string accessToken, string solutionUniqueName, string entityLogicalName, CancellationToken cancellationToken)
     {
         var solutionId = await TryGetSolutionIdAsync(environmentUrl, accessToken, solutionUniqueName, cancellationToken)

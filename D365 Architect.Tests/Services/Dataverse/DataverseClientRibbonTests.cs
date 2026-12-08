@@ -311,6 +311,42 @@ public sealed class DataverseClientRibbonTests
         Expect.True(await client.TryGetImportJobDataAsync(EnvironmentUrl, "token", Guid.NewGuid(), CancellationToken.None) is null, "a missing job is null.");
     }
 
+    // The job's completedon: set once the import has finished, null while it runs.
+    [Fact]
+    [Trait("Requirement", "REQ-18")]
+    public async Task TryGetImportJobStatusAsync_ReadsTheCompletedOnColumnOfTheJob()
+    {
+        var jobId = Guid.NewGuid();
+        var (client, handler) = Create(_ => Json(new JsonObject { ["completedon"] = "2026-12-08T10:15:30Z", ["importjobid"] = jobId.ToString() }.ToJsonString()));
+
+        var status = await client.TryGetImportJobStatusAsync(EnvironmentUrl, "token", jobId, CancellationToken.None);
+
+        Expect.Equal<DateTimeOffset?>(new DateTimeOffset(2026, 12, 8, 10, 15, 30, TimeSpan.Zero), status?.CompletedOn, "completedon is read.");
+        Expect.True(status?.IsFinished == true, "a job with completedon has finished.");
+        Expect.Contains($"importjobs({jobId})", handler.Single.PathAndQuery, "the job is read by id.");
+        Expect.Contains("completedon", handler.Single.PathAndQuery, "$select asks for completedon.");
+    }
+
+    [Fact]
+    [Trait("Requirement", "REQ-18")]
+    public async Task TryGetImportJobStatusAsync_AJobStillRunning_IsNotFinished()
+    {
+        var (client, _) = Create(_ => Json("""{"completedon":null}"""));
+
+        var status = await client.TryGetImportJobStatusAsync(EnvironmentUrl, "token", Guid.NewGuid(), CancellationToken.None);
+
+        Expect.True(status is { IsFinished: false }, "a job without completedon is still running.");
+    }
+
+    [Fact]
+    [Trait("Requirement", "REQ-18")]
+    public async Task TryGetImportJobStatusAsync_NoSuchJob_IsNull()
+    {
+        var (client, _) = Create(_ => Json("""{"error":{"message":"not found"}}""", HttpStatusCode.NotFound));
+
+        Expect.True(await client.TryGetImportJobStatusAsync(EnvironmentUrl, "token", Guid.NewGuid(), CancellationToken.None) is null, "a missing job is null.");
+    }
+
     // ---- Membership ----
 
     private static Func<HttpRequestMessage, HttpResponseMessage> MembershipAnswers(string componentsJson) => request =>

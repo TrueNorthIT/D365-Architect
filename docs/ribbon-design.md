@@ -554,8 +554,28 @@ export rather than writing table XML from scratch.
    `result="failure"` element, and carry each `errortext` in `RibbonImportFailedException`.
    After a failed import, do **not** publish: the unpublished layer may hold a partial
    change. Live, a later good import + publish after two failed, unpublished imports lost one
-   `CustomAction` once (not reproduced). On failure, re-import the pre-import diff to reset
-   the unpublished layer.
+   `CustomAction` once (not reproduced).
+
+   **Rollback.** `RibbonImportService.ApplyAsync` resets the unpublished layer by importing
+   the pre-import diff (`Live.RibbonDiffXml`) again, as a new import job, after any of:
+   - a failed import (`RibbonImportFailedException`: a non-2xx response, or a job that
+     reports failure);
+   - a timeout (`TimeoutException`) of the import or of the job read;
+   - a failed job read (`HttpRequestException` other than a 404, which is a failed import);
+   - a cancellation (`OperationCanceledException`, for example Ctrl+C).
+
+   After a timeout, a failed job read or a cancellation the import may still be running on
+   the server, so the reset first checks that import's job (the `ImportJobId` the tool gave
+   it) until its `completedon` is set, every 5 seconds for at most 5 minutes. If the job can't
+   be confirmed finished, nothing is re-imported, since a reset could race the running
+   import; instead a warning says the unpublished layer may have changed and to run
+   `ribbon import` again before publishing anything (`ribbon export` shows the published
+   ribbon to compare with). A failed import has finished already, so its reset doesn't wait.
+
+   The reset runs on its own cancellation token, limited to 15 minutes (the wait plus the
+   import's 10-minute timeout), so it completes after a Ctrl+C too. Nothing is published in
+   any of these cases. The original error (or the cancellation) is what the command reports;
+   the reset's outcome, including a failed reset, is an additional warning.
 4. Delete the temporary solution. The import re-creates it under the name in `solution.xml`
    even though the read deleted it (live). As for the read, a failed lookup or delete is a
    warning naming the solution: after a failed import the import's error is reported, and

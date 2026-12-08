@@ -26,7 +26,7 @@ public sealed class RibbonImportServiceTests
         var gateway = new FakeRibbonSolutionGateway();
         configure?.Invoke(gateway);
         var client = new FakeDataverseClient();
-        return (new RibbonImportService(gateway, new RibbonDiffMerger(), client), gateway, client);
+        return (new RibbonImportService(gateway, new RibbonDiffMerger(), client, new RecordingRibbonWarningReporter()), gateway, client);
     }
 
     private static RibbonDefinition ExtendOnly(string label = "Extend") => Definition(Form(buttons: [new RibbonButton { Id = Extend, Label = Label(label), After = SaveAndClose, Command = Js("TnExample.extend", "tn_/scripts/tn_example.js", Crm("PrimaryControl")) }]));
@@ -222,6 +222,137 @@ public sealed class RibbonImportServiceTests
         await Assert.ThrowsAsync<RibbonImportFailedException>(() => service.ApplyAsync(EnvironmentUrl, "token", preview, CancellationToken.None));
 
         Expect.True(gateway.EnsureCalls.Count == 0, "REQ-19: the solution is untouched after a failed import.");
+    }
+
+    // ---- Rollback after a failed or unconfirmed write ("Table diff (write)") ----
+
+    private static (RibbonImportService Service, FakeRibbonSolutionGateway Gateway, FakeDataverseClient Client, RecordingRibbonWarningReporter Warnings) CreateRecordingWarnings(Action<FakeRibbonSolutionGateway> configure)
+    {
+        var gateway = new FakeRibbonSolutionGateway { LiveDiff = LiveDiffBasic(), EffectiveIncludesLiveDiff = true };
+        configure(gateway);
+        var client = new FakeDataverseClient();
+        var warnings = new RecordingRibbonWarningReporter();
+        return (new RibbonImportService(gateway, new RibbonDiffMerger(), client, warnings), gateway, client, warnings);
+    }
+
+    private static Exception FailureOfKind(string kind) => kind switch
+    {
+        "rejected" => new RibbonImportFailedException("Dataverse did not apply the ribbon import: broken reference"),
+        "timeout" => new TimeoutException("Dataverse didn't answer POST /api/data/v9.2/ImportSolution within 600 seconds."),
+        "status check" => new HttpRequestException("Dataverse request failed (503 ServiceUnavailable): try again"),
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+    };
+
+    private static string DescribeWarnings(RecordingRibbonWarningReporter warnings) => string.Join(" | ", warnings.Warnings);
+
+    // After a failed write the unpublished layer may hold part of the change, so the diff the table had before (Live.RibbonDiffXml) is imported again.
+    // This holds for a rejected import, a timeout and a failed status check; the original error is what is thrown, and nothing is published.
+    [Theory]
+    [InlineData("rejected")]
+    [InlineData("timeout")]
+    [InlineData("status check")]
+    [Trait("Requirement", "REQ-18")]
+    public async Task ApplyAsync_WhenTheWriteFails_ResetsTheUnpublishedLayerToThePreImportDiffAndRethrowsTheOriginalError(string kind)
+    {
+        var failure = FailureOfKind(kind);
+        var (service, gateway, client, warnings) = CreateRecordingWarnings(fake => fake.FirstWriteFailure = failure);
+        var preview = await Preview(service, ExtendOnly());
+
+        var thrown = await Assert.ThrowsAnyAsync<Exception>(() => service.ApplyAsync(EnvironmentUrl, "token", preview, CancellationToken.None));
+
+        Expect.True(ReferenceEquals(failure, thrown), $"REQ-18 ({kind}): the original error must be what is reported. Thrown: <{thrown.GetType().Name}: {thrown.Message}>.");
+        Expect.Equal(2, gateway.WriteAttempts.Count, $"REQ-18 ({kind}): the failed write should be followed by one reset write. Warnings: <{DescribeWarnings(warnings)}>.");
+        Expect.True(XNode.DeepEquals(gateway.WriteAttempts[1].Diff, preview.Live.RibbonDiffXml), $"REQ-18 ({kind}): the reset writes exactly the diff the table had before the import.");
+        Expect.True(gateway.WriteAttempts[1].Succeeded, $"REQ-18 ({kind}): the reset write is applied.");
+        Expect.True(gateway.WriteAttempts[1].ImportJobId != gateway.WriteAttempts[0].ImportJobId, $"REQ-18 ({kind}): the reset is a new import job.");
+        Expect.True(warnings.Warnings.Any(warning => warning.Contains("reset", StringComparison.Ordinal)), $"REQ-18 ({kind}): the user is told the layer was reset. Warnings: <{DescribeWarnings(warnings)}>.");
+        PublishAssertions.NothingPublished(client, $"REQ-18 ({kind}): nothing is published after a failed write.");
+    }
+
+    // A timeout or a failed status check leaves the import possibly still running on the server, so its job is checked (by the id the write was given) before the reset.
+    // A rejected import has finished (its job was read), so it needs no wait.
+    [Theory]
+    [InlineData("rejected", false)]
+    [InlineData("timeout", true)]
+    [InlineData("status check", true)]
+    [Trait("Requirement", "REQ-18")]
+    public async Task ApplyAsync_WhenTheOutcomeIsUnknown_WaitsForTheImportJobBeforeTheReset(string kind, bool expectWait)
+    {
+        var (service, gateway, _, _) = CreateRecordingWarnings(fake => fake.FirstWriteFailure = FailureOfKind(kind));
+        var preview = await Preview(service, ExtendOnly());
+
+        await Assert.ThrowsAnyAsync<Exception>(() => service.ApplyAsync(EnvironmentUrl, "token", preview, CancellationToken.None));
+
+        if (expectWait)
+        {
+            var wait = Assert.Single(gateway.ImportJobWaits);
+            Expect.Equal(gateway.WriteAttempts[0].ImportJobId, wait.ImportJobId, $"REQ-18 ({kind}): the job checked is the one the failed write was started with.");
+            Expect.True(wait.MaximumWait > TimeSpan.Zero, $"REQ-18 ({kind}): the wait is bounded, and not zero.");
+        }
+        else
+        {
+            Expect.Empty(gateway.ImportJobWaits, $"REQ-18 ({kind}): a rejected import has finished; no wait is needed.");
+        }
+    }
+
+    // When the job can't be confirmed finished, a reset could race the import still running: nothing more is written, and the user is told how to check.
+    [Theory]
+    [InlineData("timeout")]
+    [InlineData("status check")]
+    [Trait("Requirement", "REQ-18")]
+    public async Task ApplyAsync_WhenTheImportJobNeverFinishes_DoesNotResetAndWarnsToCheckBeforePublishing(string kind)
+    {
+        var failure = FailureOfKind(kind);
+        var (service, gateway, client, warnings) = CreateRecordingWarnings(fake => { fake.FirstWriteFailure = failure; fake.ImportJobFinishes = false; });
+        var preview = await Preview(service, ExtendOnly());
+
+        var thrown = await Assert.ThrowsAnyAsync<Exception>(() => service.ApplyAsync(EnvironmentUrl, "token", preview, CancellationToken.None));
+
+        Expect.True(ReferenceEquals(failure, thrown), $"REQ-18 ({kind}): the original error must be what is reported. Thrown: <{thrown.GetType().Name}: {thrown.Message}>.");
+        Expect.Equal(1, gateway.WriteAttempts.Count, $"REQ-18 ({kind}): no reset while the import may still be running.");
+        var warning = warnings.Warnings.SingleOrDefault(text => text.Contains("unpublished ribbon layer", StringComparison.Ordinal)) ?? "";
+        Expect.Contains("ribbon export", warning, $"REQ-18 ({kind}): the warning says how to check. Warnings: <{DescribeWarnings(warnings)}>.");
+        Expect.Contains("ribbon import", warning, $"REQ-18 ({kind}): and how to put it right. Warnings: <{DescribeWarnings(warnings)}>.");
+        Expect.Contains("publish", warning, $"REQ-18 ({kind}): before publishing anything. Warnings: <{DescribeWarnings(warnings)}>.");
+        PublishAssertions.NothingPublished(client, $"REQ-18 ({kind}): nothing is published.");
+    }
+
+    // Ctrl+C: the caller's token is cancelled, so the reset runs (and waits for the job) on a token of its own, which is bounded but not cancelled,
+    // and the cancellation is still what is thrown.
+    [Fact]
+    [Trait("Requirement", "REQ-18")]
+    public async Task ApplyAsync_WhenCancelled_StillResetsOnATokenOfItsOwnAndRethrowsTheCancellation()
+    {
+        var (service, gateway, client, warnings) = CreateRecordingWarnings(_ => { });
+        var preview = await Preview(service, ExtendOnly());
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.ApplyAsync(EnvironmentUrl, "token", preview, cancellation.Token));
+
+        Expect.Equal(2, gateway.WriteAttempts.Count, $"REQ-18: the cancelled write should be followed by a reset. Warnings: <{DescribeWarnings(warnings)}>.");
+        var reset = gateway.WriteAttempts[1];
+        Expect.True(!reset.TokenWasCancelled && reset.Succeeded, "REQ-18: the reset runs on a token that isn't cancelled.");
+        Expect.True(reset.TokenCanBeCancelled, "REQ-18: the reset's token is bounded by a time limit.");
+        Expect.True(XNode.DeepEquals(reset.Diff, preview.Live.RibbonDiffXml), "REQ-18: the reset writes exactly the pre-import diff.");
+        Expect.True(gateway.ImportJobWaits.All(wait => !wait.TokenWasCancelled), "REQ-18: the wait for the cancelled import's job isn't cancelled either.");
+        PublishAssertions.NothingPublished(client, "REQ-18: nothing is published after a cancelled write.");
+    }
+
+    // A reset that fails too doesn't replace the original error: it is an extra warning.
+    [Fact]
+    [Trait("Requirement", "REQ-18")]
+    public async Task ApplyAsync_WhenTheResetFailsToo_RethrowsTheOriginalErrorAndWarnsThatTheResetFailed()
+    {
+        var failure = new TimeoutException("the import timed out");
+        var (service, gateway, _, warnings) = CreateRecordingWarnings(fake => fake.WriteFailure = failure);
+        var preview = await Preview(service, ExtendOnly());
+
+        var thrown = await Assert.ThrowsAnyAsync<Exception>(() => service.ApplyAsync(EnvironmentUrl, "token", preview, CancellationToken.None));
+
+        Expect.True(ReferenceEquals(failure, thrown), $"REQ-18: the original error must be what is reported. Thrown: <{thrown.GetType().Name}: {thrown.Message}>.");
+        Expect.Equal(2, gateway.WriteAttempts.Count, "REQ-18: the reset was attempted.");
+        Expect.True(warnings.Warnings.Any(warning => warning.Contains("also failed", StringComparison.Ordinal)), $"REQ-18: the failed reset is a warning. Warnings: <{DescribeWarnings(warnings)}>.");
     }
 
     // ---- Publish and read-back ----

@@ -76,11 +76,10 @@ public sealed class RibbonSolutionGateway(IDataverseClient dataverseClient, IRib
         return EffectiveRibbonParser.Parse(EffectiveRibbonParser.Decompress(compressed), location);
     }
 
-    public async Task WriteTableRibbonAsync(Uri environmentUrl, string accessToken, LiveTableRibbon table, XElement mergedDiff, CancellationToken cancellationToken)
+    public async Task WriteTableRibbonAsync(Uri environmentUrl, string accessToken, LiveTableRibbon table, XElement mergedDiff, Guid importJobId, CancellationToken cancellationToken)
     {
         var package = RibbonSolutionPackage.BuildImportPackage(table.ExportedSolutionZip, new Dictionary<string, XElement>(StringComparer.Ordinal) { [table.Table.SchemaName] = mergedDiff });
         var temporaryName = SolutionUniqueNameOf(package);
-        var importJobId = Guid.NewGuid();
         try
         {
             try
@@ -104,6 +103,35 @@ public sealed class RibbonSolutionGateway(IDataverseClient dataverseClient, IRib
         {
             // The import re-creates the temporary solution named in solution.xml (live, open question 16), on success and on a job failure alike.
             await DeleteTemporarySolutionAsync(temporaryName, () => DeleteSolutionIfPresentAsync(environmentUrl, accessToken, temporaryName));
+        }
+    }
+
+    /// <summary>How long <see cref="WaitForImportJobToFinishAsync"/> waits between checks of the job.</summary>
+    internal TimeSpan ImportJobPollInterval { get; init; } = TimeSpan.FromSeconds(5);
+
+    public async Task<bool> WaitForImportJobToFinishAsync(Uri environmentUrl, string accessToken, Guid importJobId, TimeSpan maximumWait, CancellationToken cancellationToken)
+    {
+        var deadline = DateTimeOffset.UtcNow + maximumWait;
+        while (true)
+        {
+            try
+            {
+                if (await dataverseClient.TryGetImportJobStatusAsync(environmentUrl, accessToken, importJobId, cancellationToken) is { IsFinished: true })
+                {
+                    return true;
+                }
+            }
+            catch (Exception readFailure) when (readFailure is HttpRequestException or TimeoutException)
+            {
+                // Not readable this time: the job is not confirmed finished, so keep checking until the deadline.
+            }
+
+            if (DateTimeOffset.UtcNow + ImportJobPollInterval > deadline)
+            {
+                return false;
+            }
+
+            await Task.Delay(ImportJobPollInterval, cancellationToken);
         }
     }
 

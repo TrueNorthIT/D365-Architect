@@ -173,7 +173,9 @@ any `result="failure"` entry, and the solution the import re-creates is deleted
 again. `RibbonImportService` publishes only after a successful write, then
 reads the diff back and fails if it isn't the merged diff, because a
 schema-invalid diff imports with `success` and changes nothing. After a failed
-write it re-imports the pre-import diff to reset the unpublished layer.
+write (rejected, timed out, unconfirmed or cancelled) it re-imports the pre-import
+diff to reset the unpublished layer, first waiting for the import job when the
+import may still be running (ribbon-design.md, "Table diff (write)").
 `ImportRibbonCommand` wraps the service in an adapter so `ImportRunner` can
 pass `--solution`/`--allow-removals` to the preview, and
 `solution import` runs it as stage `ImportRibbon` (after forms, before

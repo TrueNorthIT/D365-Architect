@@ -33,11 +33,21 @@ public interface IRibbonSolutionGateway
 
     /// <summary>
     /// Writes <paramref name="mergedDiff"/> as the table's whole unmanaged diff: build the package from
-    /// <paramref name="table"/>'s export, import it (OverwriteUnmanagedCustomizations true, a new
-    /// ImportJobId), check the import job, delete the temporary solution the import created. Never publishes.
-    /// A failed import throws <see cref="RibbonImportFailedException"/> with the job's error.
+    /// <paramref name="table"/>'s export, import it (OverwriteUnmanagedCustomizations true, under
+    /// <paramref name="importJobId"/>, a new id the caller gives so it can check the job afterwards), check the
+    /// import job, delete the temporary solution the import created. Never publishes.
+    /// A failed import throws <see cref="RibbonImportFailedException"/> with the job's error. A timeout
+    /// (<see cref="TimeoutException"/>) or a failed read of the job (<see cref="HttpRequestException"/>) leaves the
+    /// outcome unknown: the import may still be running.
     /// </summary>
-    Task WriteTableRibbonAsync(Uri environmentUrl, string accessToken, LiveTableRibbon table, XElement mergedDiff, CancellationToken cancellationToken);
+    Task WriteTableRibbonAsync(Uri environmentUrl, string accessToken, LiveTableRibbon table, XElement mergedDiff, Guid importJobId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Checks the import job <paramref name="importJobId"/> until it reports finished (<c>completedon</c> set),
+    /// for at most <paramref name="maximumWait"/>. True once it has finished; false when it hasn't by then, or
+    /// can't be read (no such job yet, or the read itself failed), so the caller can't assume it is done.
+    /// </summary>
+    Task<bool> WaitForImportJobToFinishAsync(Uri environmentUrl, string accessToken, Guid importJobId, TimeSpan maximumWait, CancellationToken cancellationToken);
 
     /// <summary>
     /// The table's membership of <paramref name="solutionUniqueName"/>, checked during preview so a

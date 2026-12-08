@@ -84,7 +84,7 @@ public sealed class RibbonImportLiveTests : IAsyncLifetime
             ct);
 
         var gateway = new RibbonSolutionGateway(_live.Client, new RecordingRibbonWarningReporter());
-        var importService = new RibbonImportService(gateway, new RibbonDiffMerger(), _live.Client);
+        var importService = new RibbonImportService(gateway, new RibbonDiffMerger(), _live.Client, new RecordingRibbonWarningReporter());
         var exportService = new RibbonExportService(gateway, new RibbonDiffReader());
         var buttonId = $"{_live.Prefix}.{_table}.Form.Extend";
         var yaml = new RibbonDefinition

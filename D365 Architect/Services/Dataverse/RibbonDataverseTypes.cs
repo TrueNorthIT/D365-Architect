@@ -20,3 +20,12 @@ public sealed record PublisherIdentity(Guid PublisherId, string UniqueName, stri
 /// https://learn.microsoft.com/power-apps/developer/data-platform/reference/entities/solutioncomponent ).
 /// </summary>
 public sealed record SolutionEntityMembership(bool IsInSolution, int? RootComponentBehavior);
+
+/// <summary>
+/// How far an import job has got: its <c>completedon</c> ("Date and time when the import job was completed"),
+/// null while it is still running (https://learn.microsoft.com/power-apps/developer/data-platform/reference/entities/importjob ).
+/// </summary>
+public sealed record ImportJobStatus(DateTimeOffset? CompletedOn)
+{
+    public bool IsFinished => CompletedOn is not null;
+}

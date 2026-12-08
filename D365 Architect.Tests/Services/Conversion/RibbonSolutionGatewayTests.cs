@@ -184,7 +184,7 @@ public sealed class RibbonSolutionGatewayTests
     {
         var (client, live) = await ReadLive();
 
-        await GatewayOver(client).WriteTableRibbonAsync(EnvironmentUrl, "token", live, LiveDiffFull(), CancellationToken.None);
+        await GatewayOver(client).WriteTableRibbonAsync(EnvironmentUrl, "token", live, LiveDiffFull(), Guid.NewGuid(), CancellationToken.None);
 
         var import = client.ImportSolutionCalls.Single();
         Expect.True(import.OverwriteUnmanagedCustomizations, "REQ-18: OverwriteUnmanagedCustomizations is true.");
@@ -202,7 +202,7 @@ public sealed class RibbonSolutionGatewayTests
         Guid? readJob = null;
         client.ImportJobData = id => { readJob = id; return Text("jobdata_success.xml"); };
 
-        await GatewayOver(client).WriteTableRibbonAsync(EnvironmentUrl, "token", live, LiveDiffFull(), CancellationToken.None);
+        await GatewayOver(client).WriteTableRibbonAsync(EnvironmentUrl, "token", live, LiveDiffFull(), Guid.NewGuid(), CancellationToken.None);
 
         Expect.Equal<Guid?>(client.ImportSolutionCalls.Single().ImportJobId, readJob, "REQ-18: the verdict is read from the job the import was started with.");
     }
@@ -214,7 +214,7 @@ public sealed class RibbonSolutionGatewayTests
     {
         var (client, live) = await ReadLive();
 
-        await GatewayOver(client).WriteTableRibbonAsync(EnvironmentUrl, "token", live, LiveDiffFull(), CancellationToken.None);
+        await GatewayOver(client).WriteTableRibbonAsync(EnvironmentUrl, "token", live, LiveDiffFull(), Guid.NewGuid(), CancellationToken.None);
 
         Expect.True(client.CreatedSolutions.Count == 0, $"REQ-18: the solution the import re-created should be deleted. Calls: <{string.Join(", ", client.SolutionCallLog)}>.");
         Expect.True(client.SolutionCallLog.Count == 2 && client.SolutionCallLog[0].StartsWith("import:", StringComparison.Ordinal) && client.SolutionCallLog[1].StartsWith("delete:", StringComparison.Ordinal), $"REQ-18: import, then delete. Calls: <{string.Join(", ", client.SolutionCallLog)}>.");
@@ -227,7 +227,7 @@ public sealed class RibbonSolutionGatewayTests
     {
         var (client, live) = await ReadLive();
 
-        await GatewayOver(client).WriteTableRibbonAsync(EnvironmentUrl, "token", live, LiveDiffFull(), CancellationToken.None);
+        await GatewayOver(client).WriteTableRibbonAsync(EnvironmentUrl, "token", live, LiveDiffFull(), Guid.NewGuid(), CancellationToken.None);
 
         PublishAssertions.NothingPublished(client, "REQ-18: the write must not publish.");
     }
@@ -240,7 +240,7 @@ public sealed class RibbonSolutionGatewayTests
         var (client, live) = await ReadLive();
         client.ImportJobData = _ => Text("jobdata_failure_entry.xml");
 
-        var thrown = await Assert.ThrowsAsync<RibbonImportFailedException>(() => GatewayOver(client).WriteTableRibbonAsync(EnvironmentUrl, "token", live, LiveDiffFull(), CancellationToken.None));
+        var thrown = await Assert.ThrowsAsync<RibbonImportFailedException>(() => GatewayOver(client).WriteTableRibbonAsync(EnvironmentUrl, "token", live, LiveDiffFull(), Guid.NewGuid(), CancellationToken.None));
 
         Expect.Contains("tn.nonexistent.Command", thrown.Message, "REQ-18: the Dataverse errortext should reach the user.");
         Expect.True(client.CreatedSolutions.Count == 0, "REQ-18: the temporary solution is deleted after a failed import too.");
@@ -255,7 +255,7 @@ public sealed class RibbonSolutionGatewayTests
         var (client, live) = await ReadLive();
         client.ImportSolutionFailure = new HttpRequestException("Dataverse request failed (400 BadRequest): not declared in the solution file as a root component");
 
-        var thrown = await Assert.ThrowsAsync<RibbonImportFailedException>(() => GatewayOver(client).WriteTableRibbonAsync(EnvironmentUrl, "token", live, LiveDiffFull(), CancellationToken.None));
+        var thrown = await Assert.ThrowsAsync<RibbonImportFailedException>(() => GatewayOver(client).WriteTableRibbonAsync(EnvironmentUrl, "token", live, LiveDiffFull(), Guid.NewGuid(), CancellationToken.None));
 
         Expect.Contains("root component", thrown.Message, "REQ-18: the 400's reason should reach the user.");
     }
@@ -268,7 +268,75 @@ public sealed class RibbonSolutionGatewayTests
         var (client, live) = await ReadLive();
         client.ImportJobData = _ => null;
 
-        await Assert.ThrowsAsync<RibbonImportFailedException>(() => GatewayOver(client).WriteTableRibbonAsync(EnvironmentUrl, "token", live, LiveDiffFull(), CancellationToken.None));
+        await Assert.ThrowsAsync<RibbonImportFailedException>(() => GatewayOver(client).WriteTableRibbonAsync(EnvironmentUrl, "token", live, LiveDiffFull(), Guid.NewGuid(), CancellationToken.None));
+    }
+
+    // The import runs under the job id the caller gives, so the caller can check that job after a timeout.
+    [Fact]
+    [Trait("Requirement", "REQ-18")]
+    public async Task WriteTableRibbonAsync_ImportsUnderTheJobIdItIsGiven()
+    {
+        var (client, live) = await ReadLive();
+        var importJobId = Guid.NewGuid();
+
+        await GatewayOver(client).WriteTableRibbonAsync(EnvironmentUrl, "token", live, LiveDiffFull(), importJobId, CancellationToken.None);
+
+        Expect.Equal(importJobId, client.ImportSolutionCalls.Single().ImportJobId, "REQ-18: ImportSolution is given the caller's ImportJobId.");
+    }
+
+    // ---- WaitForImportJobToFinishAsync ----
+
+    private static RibbonSolutionGateway QuicklyPollingGatewayOver(FakeDataverseClient client) => new(client, new RecordingRibbonWarningReporter()) { ImportJobPollInterval = TimeSpan.FromMilliseconds(1) };
+
+    // A job that has finished (completedon set) is reported finished; it is asked for by the id given.
+    [Fact]
+    [Trait("Requirement", "REQ-18")]
+    public async Task WaitForImportJobToFinishAsync_AFinishedJob_IsTrue()
+    {
+        var client = ClientWithTable();
+        var importJobId = Guid.NewGuid();
+        client.ImportJobStatusOf = _ => new ImportJobStatus(DateTimeOffset.UtcNow);
+
+        var finished = await QuicklyPollingGatewayOver(client).WaitForImportJobToFinishAsync(EnvironmentUrl, "token", importJobId, TimeSpan.FromMinutes(1), CancellationToken.None);
+
+        Expect.True(finished, "REQ-18: a job with completedon set has finished.");
+        Expect.Sequence([importJobId], client.ImportJobStatusCalls, "REQ-18: the job is read by the id given, once.");
+    }
+
+    // A job still running is checked again until it finishes.
+    [Fact]
+    [Trait("Requirement", "REQ-18")]
+    public async Task WaitForImportJobToFinishAsync_AJobThatFinishesLater_IsCheckedAgainUntilItHas()
+    {
+        var client = ClientWithTable();
+        client.ImportJobStatusOf = _ => new ImportJobStatus(client.ImportJobStatusCalls.Count >= 3 ? DateTimeOffset.UtcNow : null);
+
+        var finished = await QuicklyPollingGatewayOver(client).WaitForImportJobToFinishAsync(EnvironmentUrl, "token", Guid.NewGuid(), TimeSpan.FromMinutes(1), CancellationToken.None);
+
+        Expect.True(finished, "REQ-18: the job finished on the third check.");
+        Expect.Equal(3, client.ImportJobStatusCalls.Count, "REQ-18: checked until finished, then no more.");
+    }
+
+    // Still running, not there yet, or not readable when the time is up: not confirmed finished.
+    [Theory]
+    [InlineData("running")]
+    [InlineData("missing")]
+    [InlineData("unreadable")]
+    [Trait("Requirement", "REQ-18")]
+    public async Task WaitForImportJobToFinishAsync_AJobNotConfirmedFinishedInTime_IsFalse(string state)
+    {
+        var client = ClientWithTable();
+        client.ImportJobStatusOf = state switch
+        {
+            "running" => _ => new ImportJobStatus(null),
+            "missing" => _ => null,
+            _ => _ => throw new HttpRequestException("Dataverse request failed (503 ServiceUnavailable)"),
+        };
+
+        var finished = await QuicklyPollingGatewayOver(client).WaitForImportJobToFinishAsync(EnvironmentUrl, "token", Guid.NewGuid(), TimeSpan.FromMilliseconds(50), CancellationToken.None);
+
+        Expect.True(!finished, $"REQ-18: a job that is {state} can't be assumed finished.");
+        Expect.True(client.ImportJobStatusCalls.Count >= 1, $"REQ-18: the job is checked at least once ({state}).");
     }
 
     // ---- Clean-up failures: never replace the real outcome ----
@@ -329,7 +397,7 @@ public sealed class RibbonSolutionGatewayTests
             client.SolutionIdLookupFailure = new TimeoutException("lookup timed out");
         }
 
-        var thrown = await Assert.ThrowsAsync<RibbonImportFailedException>(() => GatewayOver(client, warnings).WriteTableRibbonAsync(EnvironmentUrl, "token", live, LiveDiffFull(), CancellationToken.None));
+        var thrown = await Assert.ThrowsAsync<RibbonImportFailedException>(() => GatewayOver(client, warnings).WriteTableRibbonAsync(EnvironmentUrl, "token", live, LiveDiffFull(), Guid.NewGuid(), CancellationToken.None));
 
         Expect.Contains("tn.nonexistent.Command", thrown.Message, $"REQ-18: Dataverse's reason must survive a failed clean-up ({failingStep}).");
         ExpectAWarningNaming(warnings, TemporarySolutionOf(client), $"REQ-18: the temporary solution left behind ({failingStep} failed) should be named in a warning.");
@@ -344,7 +412,7 @@ public sealed class RibbonSolutionGatewayTests
         var warnings = new RecordingRibbonWarningReporter();
         client.DeleteSolutionFailure = new HttpRequestException("delete failed");
 
-        await GatewayOver(client, warnings).WriteTableRibbonAsync(EnvironmentUrl, "token", live, LiveDiffFull(), CancellationToken.None);
+        await GatewayOver(client, warnings).WriteTableRibbonAsync(EnvironmentUrl, "token", live, LiveDiffFull(), Guid.NewGuid(), CancellationToken.None);
 
         ExpectAWarningNaming(warnings, TemporarySolutionOf(client), "REQ-18: the temporary solution left behind should be named in a warning.");
     }

@@ -550,6 +550,11 @@ public sealed class FakeDataverseClient : IDataverseClient
     /// <summary>Answers <see cref="TryGetImportJobDataAsync"/>: import job id -> the job's <c>data</c> XML (null = no such job).</summary>
     public Func<Guid, string?>? ImportJobData { get; set; }
 
+    /// <summary>Answers <see cref="TryGetImportJobStatusAsync"/>: import job id -> the job's status (null = no such job). Can throw, as a failed read does.</summary>
+    public Func<Guid, ImportJobStatus?>? ImportJobStatusOf { get; set; }
+
+    public List<Guid> ImportJobStatusCalls { get; } = [];
+
     /// <summary>Answers <see cref="GetSolutionEntityMembershipAsync"/>: (solution, table) -> membership.</summary>
     public Func<string, string, SolutionEntityMembership>? EntityMembership { get; set; }
 
@@ -634,6 +639,12 @@ public sealed class FakeDataverseClient : IDataverseClient
 
     public Task<string?> TryGetImportJobDataAsync(Uri environmentUrl, string accessToken, Guid importJobId, CancellationToken cancellationToken) =>
         Task.FromResult((ImportJobData ?? throw new NotImplementedException($"{nameof(ImportJobData)} wasn't configured."))(importJobId));
+
+    public Task<ImportJobStatus?> TryGetImportJobStatusAsync(Uri environmentUrl, string accessToken, Guid importJobId, CancellationToken cancellationToken)
+    {
+        ImportJobStatusCalls.Add(importJobId);
+        return Task.FromResult((ImportJobStatusOf ?? throw new NotImplementedException($"{nameof(ImportJobStatusOf)} wasn't configured."))(importJobId));
+    }
 
     public Task<SolutionEntityMembership> GetSolutionEntityMembershipAsync(Uri environmentUrl, string accessToken, string solutionUniqueName, string entityLogicalName, CancellationToken cancellationToken) =>
         Task.FromResult((EntityMembership ?? throw new NotImplementedException($"{nameof(EntityMembership)} wasn't configured."))(solutionUniqueName, entityLogicalName));

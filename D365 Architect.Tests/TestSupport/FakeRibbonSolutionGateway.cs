@@ -27,15 +27,32 @@ internal sealed class FakeRibbonSolutionGateway : IRibbonSolutionGateway
 
     public SolutionEntityMembership Membership { get; set; } = new(IsInSolution: false, RootComponentBehavior: null);
 
-    /// <summary>When set, <see cref="WriteTableRibbonAsync"/> throws this instead of writing, as a rejected import does.</summary>
+    /// <summary>When set, every <see cref="WriteTableRibbonAsync"/> throws this instead of writing, as a rejected import does.</summary>
     public Exception? WriteFailure { get; set; }
+
+    /// <summary>When set, only the first <see cref="WriteTableRibbonAsync"/> throws this; later writes (the reset) succeed.</summary>
+    public Exception? FirstWriteFailure { get; set; }
 
     /// <summary>When true a write is accepted but not applied: later reads still return the old diff.</summary>
     public bool WritesAreIgnored { get; set; }
 
+    /// <summary>What <see cref="WaitForImportJobToFinishAsync"/> answers: whether the import job reports finished in time.</summary>
+    public bool ImportJobFinishes { get; set; } = true;
+
+    /// <summary>One call of <see cref="WriteTableRibbonAsync"/>: the diff it carried, its job id, and the token it was given.</summary>
+    /// <param name="TokenCanBeCancelled">Whether the token could be cancelled at all (a bounded token can; <see cref="CancellationToken.None"/> can't).</param>
+    /// <param name="TokenWasCancelled">Whether the token was already cancelled when the write began.</param>
+    /// <param name="Succeeded">Whether the write was applied.</param>
+    public sealed record WriteAttempt(string Table, XElement Diff, Guid ImportJobId, bool TokenCanBeCancelled, bool TokenWasCancelled, bool Succeeded);
+
+    /// <summary>One call of <see cref="WaitForImportJobToFinishAsync"/>.</summary>
+    public sealed record ImportJobWait(Guid ImportJobId, TimeSpan MaximumWait, bool TokenWasCancelled);
+
     public List<IReadOnlyList<string>> ReadCalls { get; } = [];
     public List<(string Table, string Location)> EffectiveCalls { get; } = [];
     public List<(string Table, XElement Diff)> Written { get; } = [];
+    public List<WriteAttempt> WriteAttempts { get; } = [];
+    public List<ImportJobWait> ImportJobWaits { get; } = [];
     public List<(string Table, string Solution)> MembershipCalls { get; } = [];
     public List<(string Table, string Solution)> EnsureCalls { get; } = [];
 
@@ -57,11 +74,21 @@ internal sealed class FakeRibbonSolutionGateway : IRibbonSolutionGateway
         return Task.FromResult(Effective?.Invoke(location) ?? RibbonFixtures.Effective(location, EffectiveIncludesLiveDiff));
     }
 
-    public Task WriteTableRibbonAsync(Uri environmentUrl, string accessToken, LiveTableRibbon table, XElement mergedDiff, CancellationToken cancellationToken)
+    /// <summary>
+    /// Writes as a solution import would. A cancelled token throws <see cref="OperationCanceledException"/>, as an HTTP call does;
+    /// <see cref="WriteFailure"/> fails every write and <see cref="FirstWriteFailure"/> only the first. Every attempt, failed or not, is
+    /// in <see cref="WriteAttempts"/>.
+    /// </summary>
+    public Task WriteTableRibbonAsync(Uri environmentUrl, string accessToken, LiveTableRibbon table, XElement mergedDiff, Guid importJobId, CancellationToken cancellationToken)
     {
-        if (WriteFailure is not null)
+        var isFirst = WriteAttempts.Count == 0;
+        var failure = cancellationToken.IsCancellationRequested
+            ? new OperationCanceledException(cancellationToken)
+            : WriteFailure ?? (isFirst ? FirstWriteFailure : null);
+        WriteAttempts.Add(new WriteAttempt(table.Table.LogicalName, new XElement(mergedDiff), importJobId, cancellationToken.CanBeCanceled, cancellationToken.IsCancellationRequested, failure is null));
+        if (failure is not null)
         {
-            throw WriteFailure;
+            throw failure;
         }
 
         Written.Add((table.Table.LogicalName, mergedDiff));
@@ -71,6 +98,12 @@ internal sealed class FakeRibbonSolutionGateway : IRibbonSolutionGateway
         }
 
         return Task.CompletedTask;
+    }
+
+    public Task<bool> WaitForImportJobToFinishAsync(Uri environmentUrl, string accessToken, Guid importJobId, TimeSpan maximumWait, CancellationToken cancellationToken)
+    {
+        ImportJobWaits.Add(new ImportJobWait(importJobId, maximumWait, cancellationToken.IsCancellationRequested));
+        return Task.FromResult(ImportJobFinishes);
     }
 
     public Task<SolutionEntityMembership> GetSolutionMembershipAsync(Uri environmentUrl, string accessToken, EntitySolutionIdentity table, string solutionUniqueName, CancellationToken cancellationToken)
