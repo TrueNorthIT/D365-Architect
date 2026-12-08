@@ -64,7 +64,7 @@ public interface IRibbonDiffMerger
 /// <inheritdoc cref="IRibbonDiffMerger"/>
 public sealed class RibbonDiffMerger : IRibbonDiffMerger
 {
-    public RibbonMergeResult Merge(RibbonMergeInput input) => throw new NotImplementedException();
+    public RibbonMergeResult Merge(RibbonMergeInput input) => RibbonMergeEngine.Merge(input);
 }
 
 /// <summary>
@@ -82,7 +82,7 @@ public interface IRibbonDiffReader
 /// <inheritdoc cref="IRibbonDiffReader"/>
 public sealed class RibbonDiffReader : IRibbonDiffReader
 {
-    public RibbonDefinition Read(string tableLogicalName, XElement ribbonDiffXml) => throw new NotImplementedException();
+    public RibbonDefinition Read(string tableLogicalName, XElement ribbonDiffXml) => new RibbonDiffReading(tableLogicalName, ribbonDiffXml).Read();
 }
 
 /// <summary>
@@ -94,5 +94,5 @@ public sealed class RibbonDiffReader : IRibbonDiffReader
 /// </summary>
 public static class RibbonDiffValidator
 {
-    public static IReadOnlyList<FormXmlValidationMessage> Validate(XElement ribbonDiffXml) => throw new NotImplementedException();
+    public static IReadOnlyList<FormXmlValidationMessage> Validate(XElement ribbonDiffXml) => RibbonMergeEngine.ValidateSchema(ribbonDiffXml);
 }

@@ -44,6 +44,9 @@ public static class FormXmlValidator
 
     private static readonly Lazy<XmlSchemaSet> SchemaSet = new(LoadSchemaSet);
 
+    /// <summary>The compiled embedded schema set (FormXml.xsd and the ribbon schemas it includes), shared with <see cref="RibbonDiffValidator"/>.</summary>
+    internal static XmlSchemaSet CompiledSchemaSet => SchemaSet.Value;
+
     /// <returns>Every schema violation found, in document order; empty when the document is fully valid.</returns>
     /// <exception cref="XmlException"><paramref name="formXml"/> isn't well-formed XML at all.</exception>
     public static IReadOnlyList<FormXmlValidationMessage> Validate(string formXml)
