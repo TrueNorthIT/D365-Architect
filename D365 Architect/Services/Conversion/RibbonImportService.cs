@@ -128,12 +128,25 @@ public sealed class RibbonImportService(IRibbonSolutionGateway gateway, IRibbonD
     public async Task PublishAsync(Uri environmentUrl, string accessToken, RibbonImportPreview preview, CancellationToken cancellationToken)
     {
         var table = preview.Live.Table.LogicalName;
-        await dataverseClient.PublishEntityAsync(environmentUrl, accessToken, table, cancellationToken);
+        XElement readBackDiff;
+        try
+        {
+            await dataverseClient.PublishEntityAsync(environmentUrl, accessToken, table, cancellationToken);
 
-        // The read-back: the only check that catches an import Dataverse reported as a success but ignored (live, open question 4).
-        var readBack = (await gateway.ReadTableRibbonsAsync(environmentUrl, accessToken, [table], cancellationToken))[table];
-        var missing = RibbonDiffComparison.MissingFragments(preview.Merge.MergedDiff, readBack.RibbonDiffXml);
-        if (missing.Count > 0 || !RibbonDiffComparison.Equivalent(preview.Merge.MergedDiff, readBack.RibbonDiffXml))
+            // The read-back: the only check that catches an import Dataverse reported as a success but ignored (live, open question 4).
+            readBackDiff = (await gateway.ReadTableRibbonsAsync(environmentUrl, accessToken, [table], cancellationToken))[table].RibbonDiffXml;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Ctrl+C after the write: the ribbon is in the unpublished layer either way, and whether the publish went through is unknown.
+            warnings.Warn(
+                $"The ribbon of '{table}' was written but may not be published, and not rolled back: the publish was cancelled. " +
+                $"Publish '{table}' to apply it, or run 'ribbon import' again.");
+            throw;
+        }
+
+        var missing = RibbonDiffComparison.MissingFragments(preview.Merge.MergedDiff, readBackDiff);
+        if (missing.Count > 0 || !RibbonDiffComparison.Equivalent(preview.Merge.MergedDiff, readBackDiff))
         {
             var detail = missing.Count > 0 ? $" Missing after publish: {string.Join(", ", missing)}." : " The published diff differs from the one imported.";
             throw new RibbonImportFailedException(

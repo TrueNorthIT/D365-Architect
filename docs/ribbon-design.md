@@ -699,6 +699,11 @@ export rather than writing table XML from scratch.
 6. Verify: after the publish, read the diff again and compare it with the merged
    diff by equivalence. This is the only check that catches a silently ignored import.
 
+   A cancellation (Ctrl+C) during the publish or the read-back is not rolled back: the
+   write worked, and whether the publish went through is unknown. A warning says the ribbon
+   was written but may not be published (publish the table, or run `ribbon import` again),
+   and the command ends with "Cancelled." and exit code 1.
+
 The published ribbon (`RetrieveEntityRibbon`, `ribbon export`) is correct straight after the
 publish, but the form's command bar can lag in two layers (live). On the server, the
 command bar went on showing the old buttons for 30 minutes and more, while labels updated

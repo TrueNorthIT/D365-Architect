@@ -911,6 +911,9 @@ temporary solution is deleted, nothing is published, and the command ends with
 ends the tool at once, without the reset. Ctrl+C before the import is sent,
 including at the confirmation prompt (whatever the answer), writes nothing, so
 there is nothing to reset: the command ends with "Cancelled." and exit code 1.
+Ctrl+C while publishing, after the "Imported." line, isn't rolled back: a
+warning says the ribbon was written but may not be published (publish the
+table, or run `ribbon import` again), then the command ends the same way.
 
 Run one ribbon import of a table at a time. Dataverse refuses a solution
 import while another one is running, so the second import fails and resets
