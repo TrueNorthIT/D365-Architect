@@ -394,16 +394,21 @@ public sealed class RibbonImportServiceTests
         PublishAssertions.NothingPublished(client, $"REQ-18 ({kind}): nothing is published.");
     }
 
-    // Ctrl+C: the caller's token is cancelled, so the reset runs (and waits for the job) on a token of its own, which is bounded but not cancelled,
-    // and the cancellation is still what is thrown.
+    // Ctrl+C while the write is in flight: the caller's token is cancelled once the write has started, so the reset runs (and waits for the job) on a token of
+    // its own, which is bounded but not cancelled, and the cancellation is still what is thrown.
     [Fact]
     [Trait("Requirement", "REQ-18")]
     public async Task ApplyAsync_WhenCancelled_StillResetsOnATokenOfItsOwnAndRethrowsTheCancellation()
     {
-        var (service, gateway, client, warnings) = CreateRecordingWarnings(_ => { });
-        var preview = await Preview(service, ExtendOnly());
         using var cancellation = new CancellationTokenSource();
-        await cancellation.CancelAsync();
+        var (service, gateway, client, warnings) = CreateRecordingWarnings(fake => fake.OnWriteStarted = attempt =>
+        {
+            if (attempt == 1)
+            {
+                cancellation.Cancel();
+            }
+        });
+        var preview = await Preview(service, ExtendOnly());
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.ApplyAsync(EnvironmentUrl, "token", preview, cancellation.Token));
 
@@ -414,6 +419,65 @@ public sealed class RibbonImportServiceTests
         Expect.True(XNode.DeepEquals(reset.Diff, preview.Live.RibbonDiffXml), "REQ-18: the reset writes exactly the pre-import diff.");
         Expect.True(gateway.ImportJobWaits.All(wait => !wait.TokenWasCancelled), "REQ-18: the wait for the cancelled import's job isn't cancelled either.");
         PublishAssertions.NothingPublished(client, "REQ-18: nothing is published after a cancelled write.");
+    }
+
+    // REQ-18: a cancellation before the import is sent (Ctrl+C at the confirmation prompt, then "y") writes nothing, so there is nothing to reset: no write, no wait for an
+    // import job that was never started, and no warning that the layer may still change. The cancellation is what is thrown.
+    // Code path: RibbonImportService.ApplyAsync (before WriteTableRibbonAsync).
+    [Fact]
+    [Trait("Requirement", "REQ-18")]
+    public async Task ApplyAsync_WhenCancelledBeforeTheImportIsSent_WritesNothingResetsNothingAndRethrowsTheCancellation()
+    {
+        var (service, gateway, client, warnings) = CreateRecordingWarnings(_ => { });
+        var preview = await Preview(service, ExtendOnly());
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.ApplyAsync(EnvironmentUrl, "token", preview, cancellation.Token));
+
+        Expect.Empty(gateway.WriteAttempts, $"REQ-18: nothing is sent once the token is cancelled, so there is nothing to reset. Warnings: <{DescribeWarnings(warnings)}>.");
+        Expect.Empty(gateway.ImportJobWaits, "REQ-18: no import job was started, so none is waited for.");
+        Expect.Empty(warnings.Warnings, $"REQ-18: nothing was written, so there is no warning about the unpublished layer. Warnings: <{DescribeWarnings(warnings)}>.");
+        PublishAssertions.NothingPublished(client, "REQ-18: nothing is published.");
+    }
+
+    // REQ-18: when the import's job can't be confirmed finished, the temporary solution the import creates may be left behind (it is deleted when the write ends, and
+    // the import may create it again after that), so the warning names it for the user to delete if it remains.
+    // Code path: RibbonImportService.ResetUnpublishedLayerAsync (the wait gave up).
+    [Theory]
+    [InlineData("timeout")]
+    [InlineData("status check")]
+    [Trait("Requirement", "REQ-18")]
+    public async Task ApplyAsync_WhenTheImportJobNeverFinishes_NamesTheTemporarySolutionInTheWarning(string kind)
+    {
+        var (service, _, _, warnings) = CreateRecordingWarnings(fake => { fake.FirstWriteFailure = FailureOfKind(kind); fake.ImportJobFinishes = false; });
+        var preview = await Preview(service, ExtendOnly());
+        var temporarySolution = SolutionUniqueNameOf(preview.Live.ExportedSolutionZip);
+
+        await Assert.ThrowsAnyAsync<Exception>(() => service.ApplyAsync(EnvironmentUrl, "token", preview, CancellationToken.None));
+
+        var warning = warnings.Warnings.SingleOrDefault(text => text.Contains("unpublished ribbon layer", StringComparison.Ordinal)) ?? "";
+        Expect.Contains(temporarySolution, warning, $"REQ-18 ({kind}): the warning names the temporary solution the import may leave behind. Warnings: <{DescribeWarnings(warnings)}>.");
+    }
+
+    // REQ-18: Ctrl+C while publishing: the ribbon was written (the "Imported" line says so), but whether the publish went through is unknown, and nothing is rolled
+    // back. The user is told so, as when a --solution step fails after the write, and the cancellation is what is thrown.
+    // Code path: RibbonImportService.PublishAsync.
+    [Fact]
+    [Trait("Requirement", "REQ-18")]
+    public async Task PublishAsync_WhenCancelled_WarnsThatTheRibbonWasWrittenButMayNotBePublished()
+    {
+        var (service, _, client, warnings) = CreateRecordingWarnings(_ => { });
+        var preview = await Preview(service, ExtendOnly());
+        await service.ApplyAsync(EnvironmentUrl, "token", preview, CancellationToken.None);
+        using var cancellation = new CancellationTokenSource();
+        client.OnPublishEntity = _ => cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.PublishAsync(EnvironmentUrl, "token", preview, cancellation.Token));
+
+        var warning = warnings.Warnings.SingleOrDefault(text => text.Contains("may not be published", StringComparison.Ordinal)) ?? "";
+        Expect.Contains("was written", warning, $"REQ-18: the warning says the ribbon was written. Warnings: <{DescribeWarnings(warnings)}>.");
+        Expect.Contains(Table, warning, $"REQ-18: and names the table to publish. Warnings: <{DescribeWarnings(warnings)}>.");
     }
 
     // A reset that fails too doesn't replace the original error: it is an extra warning.

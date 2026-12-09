@@ -223,9 +223,17 @@ public sealed class FakeDataverseClient : IDataverseClient
         return Task.CompletedTask;
     }
 
+    /// <summary>
+    /// Runs when <see cref="PublishEntityAsync"/> is called, given the table, before the call returns: a test raises Ctrl+C here to model it arriving while the
+    /// publish is running. The call then throws <see cref="OperationCanceledException"/> if its token was cancelled.
+    /// </summary>
+    public Action<string>? OnPublishEntity { get; set; }
+
     public Task PublishEntityAsync(Uri environmentUrl, string accessToken, string entityLogicalName, CancellationToken cancellationToken)
     {
         PublishEntityCalls.Add(entityLogicalName);
+        OnPublishEntity?.Invoke(entityLogicalName);
+        cancellationToken.ThrowIfCancellationRequested();
         return Task.CompletedTask;
     }
 

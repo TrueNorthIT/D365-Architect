@@ -417,6 +417,45 @@ public sealed class RibbonDiffMergerValidationTests
         AssertError(errors, $"3 {anchorKey} a button this file hides", anchorKey, Save, "hidden");
     }
 
+    // REQ-17: a group this file hides is as absent from the ribbon as a hidden control, so nothing can be placed into it: a new button whose `group:` is that group, or a
+    // modify that moves a control into it, is refused saying the group is hidden (error 5: "not found" would hide the reason).
+    // Code path: RibbonDiffBuilder.RibbonScope.Place (a control's container).
+    [Fact]
+    [Trait("Requirement", "REQ-17")]
+    public void Merge_ANewButtonInAGroupTheSameFileHides_IsRefusedSayingTheGroupIsHidden()
+    {
+        var yaml = Definition(Form(buttons: [Button(after: null, group: SaveGroup)], hide: [SaveGroup]));
+
+        var errors = ErrorsOf(yaml);
+
+        AssertError(errors, "5 a button in a group this file hides", "group", SaveGroup, "hidden");
+    }
+
+    [Fact]
+    [Trait("Requirement", "REQ-17")]
+    public void Merge_AModifyMovingAControlIntoAGroupTheSameFileHides_IsRefusedSayingTheGroupIsHidden()
+    {
+        var yaml = Definition(Form(hide: [SaveGroup], modify: [new RibbonElementChange { Id = Assign, Group = SaveGroup }]));
+
+        var errors = ErrorsOf(yaml);
+
+        AssertError(errors, "5 a move into a group this file hides", "group", SaveGroup, "hidden");
+    }
+
+    // REQ-17: the same for a group the table's live diff hides (and the file doesn't mention): the effective ribbon no longer has it, and the refusal says it is hidden rather than "not found".
+    [Fact]
+    [Trait("Requirement", "REQ-17")]
+    public void Merge_ANewButtonInAGroupTheTableHides_IsRefusedSayingTheGroupIsHidden()
+    {
+        var live = EmptyDiff();
+        live.Element("CustomActions")!.Add(new XElement("HideCustomAction", new XAttribute("HideActionId", $"{SaveGroup}.Hide"), new XAttribute("Location", SaveGroup)));
+        var yaml = Definition(Form(buttons: [Button(after: null, group: SaveGroup)]));
+
+        var errors = Merge(yaml, live, effectives: AllEffectivesAfter(live)).Errors;
+
+        AssertError(errors, "5 a button in a group the table hides", "group", SaveGroup, "hidden");
+    }
+
     // REQ-17: "All are collected, and the import is refused with every reason listed."
     [Fact]
     [Trait("Requirement", "REQ-17")]

@@ -271,6 +271,29 @@ public sealed class RibbonSolutionGatewayTests
         await Assert.ThrowsAsync<RibbonImportFailedException>(() => GatewayOver(client).WriteTableRibbonAsync(EnvironmentUrl, "token", live, LiveDiffFull(), Guid.NewGuid(), CancellationToken.None));
     }
 
+    // REQ-18: the import was sent, but what came back for its job can't be parsed, so whether it applied is unknown: the failure says so (OutcomeUnknown), which is what
+    // makes the reset wait for the job, as after a timeout, instead of racing an import that may still be running.
+    // Code path: RibbonSolutionGateway.WriteTableRibbonAsync (the catch around TryGetImportJobDataAsync).
+    [Theory]
+    [Trait("Requirement", "REQ-18")]
+    [InlineData("json")]
+    [InlineData("format")]
+    [InlineData("invalid data")]
+    public async Task WriteTableRibbonAsync_WhenTheImportJobDataCannotBeParsed_ThrowsAFailureWhoseOutcomeIsUnknown(string kind)
+    {
+        var (client, live) = await ReadLive();
+        client.ImportJobData = _ => throw (kind switch
+        {
+            "json" => new System.Text.Json.JsonException("'<' is an invalid start of a value."),
+            "format" => new FormatException("The job data could not be parsed."),
+            _ => new InvalidDataException("The job data is not the expected XML."),
+        });
+
+        var thrown = await Assert.ThrowsAsync<RibbonImportFailedException>(() => GatewayOver(client).WriteTableRibbonAsync(EnvironmentUrl, "token", live, LiveDiffFull(), Guid.NewGuid(), CancellationToken.None));
+
+        Expect.True(thrown.OutcomeUnknown, $"REQ-18 ({kind}): an import whose job data can't be parsed has an unknown outcome, so the reset waits for its job. Message: <{thrown.Message}>.");
+    }
+
     // The import runs under the job id the caller gives, so the caller can check that job after a timeout.
     [Fact]
     [Trait("Requirement", "REQ-18")]

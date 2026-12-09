@@ -676,6 +676,45 @@ public sealed class RibbonDiffMergerMappingTests
         Expect.True(result.Warnings.Count == 0, $"REQ-16: an unchanged inline override of a shared command should not warn again. Warnings: <{string.Join(" | ", result.Warnings)}>.");
     }
 
+    // REQ-9: a command defined inline under a control lists the OTHER controls that use it: the control it is defined under is the one being changed, so it isn't listed.
+    // Here the inline command of the Add connection split button overrides Mscrm.AddConnectionForm, which its menu item uses too.
+    // Code path: RibbonDiffBuilder.ControlsUsing (ownControlId).
+    [Fact]
+    [Trait("Requirement", "REQ-9")]
+    public void Merge_AModifyThatDefinesItsOwnSharedCommandInline_ListsTheOtherControlsButNotItself()
+    {
+        const string SplitButton = "Mscrm.Form.tn_example.AddConnection";
+        var command = new RibbonCommand { Id = SharedCommand, Function = "TnExample.addConnection", Library = Library, Parameters = [Crm("PrimaryControl")] };
+
+        var result = Merge(Definition(Form(modify: [new RibbonElementChange { Id = SplitButton, Command = command }])));
+
+        Expect.True(result.Errors.Count == 0, $"REQ-9: an inline override of a shared command is a warning, not an error. Errors: <{Describe(result.Errors)}>.");
+        var warning = WarningsAbout(result, SharedCommand);
+        Expect.Contains("Mscrm.Form.tn_example.AddConnectionNew (form)", warning, $"REQ-9: the warning lists the menu item that also uses the command. Warnings: <{string.Join(" | ", result.Warnings)}>.");
+        Expect.True(!warning.Contains($"{SplitButton} (form)", StringComparison.Ordinal), $"REQ-9: the control the command is defined under is not one of the 'other' controls. Warning: <{warning}>.");
+    }
+
+    // REQ-9: a rule defined inline under a command lists the OTHER commands that use it: the command it is defined under is the one being changed, so it isn't listed.
+    // Here the inline command Mscrm.AddConnectionForm defines the shared rule under its own id.
+    // Code path: RibbonDiffBuilder.WarnIfASharedRuleChanges (ownCommandId).
+    [Fact]
+    [Trait("Requirement", "REQ-9")]
+    public void Merge_AnInlineCommandThatDefinesASharedRuleItUses_DoesNotListItselfAmongTheCommandsUsingTheRule()
+    {
+        var command = new RibbonCommand
+        {
+            Id = SharedCommand, Function = "TnExample.addConnection", Library = Library, Parameters = [Crm("PrimaryControl")],
+            EnableRules = [new RibbonRule { Id = SharedRule, FormState = "Existing" }],
+        };
+
+        var result = Merge(Definition(Form(modify: [new RibbonElementChange { Id = "Mscrm.Form.tn_example.AddConnection", Command = command }])));
+
+        Expect.True(result.Errors.Count == 0, $"REQ-9: an inline override of a shared rule is a warning, not an error. Errors: <{Describe(result.Errors)}>.");
+        var ruleWarnings = result.Warnings.Where(warning => warning.Contains($"existing rule {SharedRule}", StringComparison.Ordinal)).ToList();
+        Expect.True(ruleWarnings.All(warning => !warning.Contains(SharedCommand, StringComparison.Ordinal)),
+            $"REQ-9: the command the rule is defined under is not one of the 'other' commands that use it. Rule warnings: <{string.Join(" | ", ruleWarnings)}>.");
+    }
+
     // Microsoft Learn (define-ribbon-display-rules): a value rule in a subGrid display rule doesn't work for updated subgrids, so the import warns. Regression guard.
     // Code path: RibbonDiffBuilder.BuildCondition (the isSubGrid branch for a Value condition in a display rule).
     [Fact]

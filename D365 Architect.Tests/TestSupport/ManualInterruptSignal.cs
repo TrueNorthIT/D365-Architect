@@ -9,4 +9,7 @@ internal sealed class ManualInterruptSignal : IInterruptSignal
 
     /// <summary>Raises <see cref="Interrupted"/> on the calling thread, as the first Ctrl+C would.</summary>
     public void Raise() => Interrupted?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>Whether anything still listens for <see cref="Interrupted"/>: false once every listener has unsubscribed.</summary>
+    public bool HasListeners => Interrupted is not null;
 }

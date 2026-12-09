@@ -538,6 +538,69 @@ public sealed class ImportRibbonCommandTests : IDisposable
         PublishAssertions.NothingPublished(client, "REQ-18: nothing is published after Ctrl+C.");
     }
 
+    // REQ-18: Ctrl+C before the confirmation is answered. The prompt doesn't watch the token, so a Ctrl+C pressed while it waits has the same effect as one pressed just
+    // before it (here, during the preview): the token is already cancelled when the answer comes. Whatever the answer, nothing is sent, so there is nothing to reset and
+    // no import job to wait for, and the command ends with the "Cancelled" line and exit code 1, as any other cancelled command does.
+    // Code path: CommandLineHost -> ImportRunner.RunAsync (after the prompt) -> RibbonImportService.ApplyAsync.
+    [Theory]
+    [Trait("Requirement", "REQ-18")]
+    [InlineData("y")]
+    [InlineData("n")]
+    public async Task RibbonImport_WhenCtrlCIsPressedBeforeTheConfirmationIsAnswered_WritesNothingAndEndsCancelledWithExitCode1(string answer)
+    {
+        using var console = new ConsoleHarness(answer);
+        var interrupt = new ManualInterruptSignal();
+        var (host, gateway) = Create(fakeGateway =>
+        {
+            fakeGateway.LiveDiff = LiveDiffBasic();
+            fakeGateway.EffectiveIncludesLiveDiff = true;
+            fakeGateway.Effective = location =>
+            {
+                interrupt.Raise();
+                return Effective(location, liveDiffApplied: true);
+            };
+        });
+        var exitCode = -1;
+
+        var escaped = await Record.ExceptionAsync(async () => exitCode = await host.RunAsync(console, interrupt, "ribbon", "import", "--input", WriteYaml(ExtendOnly())));
+
+        Expect.True(escaped is null, $"REQ-18 ({answer}): no exception escapes a cancelled command. Escaped: <{escaped?.GetType().Name}: {escaped?.Message}>. Output: <{console.Output}>");
+        Expect.Equal(1, exitCode, $"REQ-18 ({answer}): a cancelled import fails the command (exit code 1). Output: <{console.Output}>");
+        Expect.Contains("Cancelled", console.Output, $"REQ-18 ({answer}): the command says it was cancelled. Output: <{console.Output}>");
+        Expect.Empty(gateway.WriteAttempts, $"REQ-18 ({answer}): nothing is sent after Ctrl+C, so nothing needs resetting. Output: <{console.Output}>");
+        Expect.Empty(gateway.ImportJobWaits, $"REQ-18 ({answer}): no import job was started, so none is waited for. Output: <{console.Output}>");
+        Expect.True(!console.Output.Contains("unpublished ribbon layer", StringComparison.Ordinal), $"REQ-18 ({answer}): nothing was written, so there is no warning about the unpublished layer. Output: <{console.Output}>");
+        PublishAssertions.NothingPublished(host.Client, $"REQ-18 ({answer}): nothing is published.");
+    }
+
+    // REQ-18: Ctrl+C while publishing, after the "Imported" line. The ribbon was written and is not rolled back; whether the publish went through is unknown. The output says
+    // so (as when a --solution step fails after the write) before the "Cancelled" line, and the command ends with exit code 1. No reset: the write itself worked.
+    // Code path: CommandLineHost -> ImportRunner.ApplyAsync (publish) -> RibbonImportService.PublishAsync.
+    [Fact]
+    [Trait("Requirement", "REQ-18")]
+    public async Task RibbonImport_WhenCtrlCIsPressedDuringThePublish_SaysTheRibbonWasWrittenButMayNotBePublishedAndEndsCancelled()
+    {
+        using var console = new ConsoleHarness();
+        var interrupt = new ManualInterruptSignal();
+        var (host, gateway) = Create(fakeGateway =>
+        {
+            fakeGateway.LiveDiff = LiveDiffBasic();
+            fakeGateway.EffectiveIncludesLiveDiff = true;
+        });
+        host.Client.OnPublishEntity = _ => interrupt.Raise();
+        var exitCode = -1;
+
+        var escaped = await Record.ExceptionAsync(async () => exitCode = await host.RunAsync(console, interrupt, "ribbon", "import", "--input", WriteYaml(ExtendOnly()), "--yes"));
+
+        var output = System.Text.RegularExpressions.Regex.Replace(console.Output, @"\s+", " ");
+        Expect.True(escaped is null, $"REQ-18: no exception escapes a cancelled command. Escaped: <{escaped?.GetType().Name}: {escaped?.Message}>. Output: <{console.Output}>");
+        Expect.Equal(1, exitCode, $"REQ-18: a cancelled publish fails the command (exit code 1). Output: <{console.Output}>");
+        Expect.Contains("Imported", output, $"REQ-18: the write finished before Ctrl+C. Output: <{console.Output}>");
+        Expect.Contains("was written but may not be published", output, $"REQ-18: the output says the ribbon was written and may not be published. Output: <{console.Output}>");
+        Expect.Contains("Cancelled", output, $"REQ-18: the command says it was cancelled. Output: <{console.Output}>");
+        Expect.Equal(1, gateway.WriteAttempts.Count, $"REQ-18: the write worked, so it is not reset. Output: <{console.Output}>");
+    }
+
     // ---- The plan names fragments by identity, not by merge key ----
 
     // REQ-14: a live diff that holds an in-place override of Assign (relabelled) and a moved copy of Assign has two different fragments with the merge key CustomAction:<Assign>.
