@@ -200,7 +200,7 @@ public sealed class RibbonDiffReaderTests
 
         var definition = Read(live);
 
-        var kept = definition.Raw?.CustomActions?.Select(XElement.Parse).Where(action => Attr(action, "Id") == sampleGroupAction).ToList() ?? [];
+        var kept = definition.Raw?.CustomActions?.Select(XElement.Parse).Where(action => AttributeOf(action, "Id") == sampleGroupAction).ToList() ?? [];
         Expect.True(kept.Count == 1 && Equivalent(kept[0], original), $"REQ-2: the nested group's CustomAction should be in raw.customActions exactly as it is. Raw: <{string.Join(" | ", definition.Raw?.CustomActions ?? [])}>.");
         var ribbon = RibbonOf(definition, RibbonLocations.Form);
         Expect.True(ribbon.Groups?.Any(group => group.Id == "tn.tn_example.Form.SampleGroup") != true, "REQ-2: and not also as a groups entry.");
@@ -278,7 +278,7 @@ public sealed class RibbonDiffReaderTests
     public void Read_ADiffTheMergeBuilt_MergesBackWithNoChanges()
     {
         var yaml = Definition(Form(
-            buttons: [new RibbonButton { Id = Extend, Label = Labels((1033, "Extend"), (1036, "Prolonger")), After = SaveAndClose, Command = Js("TnExample.extend", "tn_/scripts/tn_example.js", Crm("PrimaryControl"), Str("x")) }],
+            buttons: [new RibbonButton { Id = Extend, Label = Labels((1033, "Extend"), (1036, "Prolonger")), After = SaveAndClose, Command = JavaScriptCommand("TnExample.extend", "tn_/scripts/tn_example.js", Crm("PrimaryControl"), StringParameter("x")) }],
             hide: [Deactivate],
             modify: [new RibbonElementChange { Id = Assign, Label = Label("Allocate") }]));
         var built = MergeOk(yaml);
@@ -319,17 +319,17 @@ public sealed class RibbonDiffReaderTests
     /// <summary>An in-place override of a control: a CustomAction at the control's own Location, as <c>modify</c> without a move writes it.</summary>
     private static XElement OverrideOf(XElement button) =>
         new("CustomAction",
-            new XAttribute("Id", $"{Attr(button, "Id")}.Override.CustomAction"),
-            new XAttribute("Location", Attr(button, "Id")!),
-            new XAttribute("Sequence", Attr(button, "Sequence")!),
+            new XAttribute("Id", $"{AttributeOf(button, "Id")}.Override.CustomAction"),
+            new XAttribute("Location", AttributeOf(button, "Id")!),
+            new XAttribute("Sequence", AttributeOf(button, "Sequence")!),
             new XElement("CommandUIDefinition", button));
 
     /// <summary>A moved copy of a control: a CustomAction in a group's Controls, as <c>modify</c> with a placement writes it (the hide is separate).</summary>
     private static XElement MovedCopyOf(XElement button) =>
         new("CustomAction",
-            new XAttribute("Id", $"{Attr(button, "Id")}.Moved.CustomAction"),
+            new XAttribute("Id", $"{AttributeOf(button, "Id")}.Moved.CustomAction"),
             new XAttribute("Location", SaveControlsLocation),
-            new XAttribute("Sequence", Attr(button, "Sequence")!),
+            new XAttribute("Sequence", AttributeOf(button, "Sequence")!),
             new XElement("CommandUIDefinition", button));
 
     private static XElement HideElementFor(string controlId) =>
@@ -535,7 +535,7 @@ public sealed class RibbonDiffReaderTests
     // An in-place override of the platform's Save group that only changes its title: the CustomAction's Location is the group itself and its payload is a Group.
     private static XElement DiffWithTheSaveGroupRetitled(string title)
     {
-        var group = new XElement(Effective().Source.Descendants("Group").First(element => Attr(element, "Id") == SaveGroup));
+        var group = new XElement(Effective().Source.Descendants("Group").First(element => AttributeOf(element, "Id") == SaveGroup));
         foreach (var element in group.DescendantsAndSelf())
         {
             element.SetAttributeValue("SolutionUniqueName", null);
@@ -546,7 +546,7 @@ public sealed class RibbonDiffReaderTests
         return DiffOf(new XElement("CustomAction",
             new XAttribute("Id", $"{SaveGroup}.Override.CustomAction"),
             new XAttribute("Location", SaveGroup),
-            new XAttribute("Sequence", Attr(group, "Sequence")!),
+            new XAttribute("Sequence", AttributeOf(group, "Sequence")!),
             new XElement("CommandUIDefinition", group)));
     }
 

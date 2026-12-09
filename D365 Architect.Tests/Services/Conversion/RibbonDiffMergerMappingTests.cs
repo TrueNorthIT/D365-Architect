@@ -25,7 +25,7 @@ public sealed class RibbonDiffMergerMappingTests
 
     private static RibbonButton ExtendButton(Action<RibbonButtonBuilder>? configure = null)
     {
-        var builder = new RibbonButtonBuilder { Id = Extend, Label = Label("Extend"), After = SaveAndClose, Command = Js("TnExample.extend", Library, Crm("PrimaryControl")) };
+        var builder = new RibbonButtonBuilder { Id = Extend, Label = Label("Extend"), After = SaveAndClose, Command = JavaScriptCommand("TnExample.extend", Library, Crm("PrimaryControl")) };
         configure?.Invoke(builder);
         return builder.Build();
     }
@@ -77,15 +77,15 @@ public sealed class RibbonDiffMergerMappingTests
         var diff = MergeButton();
 
         var action = CustomAction(diff, "tn.tn_example.Form.Extend.CustomAction");
-        Expect.Equal(SaveControlsLocation, Attr(action, "Location") ?? "<null>", "REQ-3: the button should be added at the Save group's Controls, the anchor's group.");
-        Expect.Equal("35", Attr(action, "Sequence") ?? "<null>", "REQ-3: the CustomAction's Sequence should be the midpoint of Save and close (30) and Save and new (40).");
+        Expect.Equal(SaveControlsLocation, AttributeOf(action, "Location") ?? "<null>", "REQ-3: the button should be added at the Save group's Controls, the anchor's group.");
+        Expect.Equal("35", AttributeOf(action, "Sequence") ?? "<null>", "REQ-3: the CustomAction's Sequence should be the midpoint of Save and close (30) and Save and new (40).");
         var button = Payload(action);
         Expect.Equal("Button", button.Name.LocalName, "REQ-3: a plain button is a <Button>.");
-        Expect.Equal(Extend, Attr(button, "Id") ?? "<null>", "REQ-3: the control keeps the YAML id.");
-        Expect.Equal("35", Attr(button, "Sequence") ?? "<null>", "REQ-3: the button's own Sequence matches.");
-        Expect.Equal("Extend", Attr(button, "LabelText") ?? "<null>", "REQ-3: a literal label is written straight into LabelText.");
-        Expect.Equal("o2", Attr(button, "TemplateAlias") ?? "<null>", "a new control defaults to TemplateAlias o2 (docs/ribbon-design.md, \"Id schemes\").");
-        Expect.Equal("tn.tn_example.Form.Extend.Command", Attr(button, "Command") ?? "<null>", "a button's own command is \"<control id>.Command\".");
+        Expect.Equal(Extend, AttributeOf(button, "Id") ?? "<null>", "REQ-3: the control keeps the YAML id.");
+        Expect.Equal("35", AttributeOf(button, "Sequence") ?? "<null>", "REQ-3: the button's own Sequence matches.");
+        Expect.Equal("Extend", AttributeOf(button, "LabelText") ?? "<null>", "REQ-3: a literal label is written straight into LabelText.");
+        Expect.Equal("o2", AttributeOf(button, "TemplateAlias") ?? "<null>", "a new control defaults to TemplateAlias o2 (docs/ribbon-design.md, \"Id schemes\").");
+        Expect.Equal("tn.tn_example.Form.Extend.Command", AttributeOf(button, "Command") ?? "<null>", "a button's own command is \"<control id>.Command\".");
     }
 
     [Fact]
@@ -95,8 +95,8 @@ public sealed class RibbonDiffMergerMappingTests
         var diff = MergeButton(button => { button.After = null; button.Before = SaveAndClose; });
 
         var action = CustomAction(diff, "tn.tn_example.Form.Extend.CustomAction");
-        Expect.Equal(SaveControlsLocation, Attr(action, "Location") ?? "<null>", "REQ-3: before Save and close means in the Save group.");
-        Expect.Equal("25", Attr(Payload(action), "Sequence") ?? "<null>", "REQ-3: the midpoint of Save and complete (20) and Save and close (30).");
+        Expect.Equal(SaveControlsLocation, AttributeOf(action, "Location") ?? "<null>", "REQ-3: before Save and close means in the Save group.");
+        Expect.Equal("25", AttributeOf(Payload(action), "Sequence") ?? "<null>", "REQ-3: the midpoint of Save and complete (20) and Save and close (30).");
     }
 
     // REQ-3: "in the same group" is the anchor's group, whichever group that is.
@@ -107,8 +107,8 @@ public sealed class RibbonDiffMergerMappingTests
         var diff = MergeButton(button => button.After = Assign);
 
         var action = CustomAction(diff, "tn.tn_example.Form.Extend.CustomAction");
-        Expect.Equal(CollaborateControls, Attr(action, "Location") ?? "<null>", "REQ-3: Assign is in the Collaborate group, so the new button belongs there.");
-        Expect.Equal("34", Attr(Payload(action), "Sequence") ?? "<null>", "REQ-3: the midpoint of Assign (33) and View hierarchy (35).");
+        Expect.Equal(CollaborateControls, AttributeOf(action, "Location") ?? "<null>", "REQ-3: Assign is in the Collaborate group, so the new button belongs there.");
+        Expect.Equal("34", AttributeOf(Payload(action), "Sequence") ?? "<null>", "REQ-3: the midpoint of Assign (33) and View hierarchy (35).");
     }
 
     // Sequence rule 1: ties keep document order and the next sibling is the next higher sequence (two controls at 45 in the real Save group).
@@ -118,7 +118,7 @@ public sealed class RibbonDiffMergerMappingTests
     {
         var diff = MergeButton(button => button.After = "Mscrm.Form.tn_example.NewRecord");
 
-        Expect.Equal("47", Attr(ButtonOf(diff), "Sequence") ?? "<null>", "REQ-3: NewRecord and NewRecordForBPFEntity are both at 45 and the next sibling at 50, so the midpoint is 47.");
+        Expect.Equal("47", AttributeOf(ButtonOf(diff), "Sequence") ?? "<null>", "REQ-3: NewRecord and NewRecordForBPFEntity are both at 45 and the next sibling at 50, so the midpoint is 47.");
     }
 
     // Sequence rule 1: siblings are ordered by Sequence, not by the effective ribbon's document order.
@@ -135,7 +135,7 @@ public sealed class RibbonDiffMergerMappingTests
         var result = Merge(Definition(Form(buttons: [ExtendButton()])), effectives: effectives);
 
         Expect.True(result.Errors.Count == 0, $"REQ-3: no errors expected. Errors: <{Describe(result.Errors)}>.");
-        Expect.Equal("35", Attr(ButtonOf(result.MergedDiff), "Sequence") ?? "<null>", "REQ-3: with the Save group's controls listed in reverse, after Save and close should still be 35.");
+        Expect.Equal("35", AttributeOf(ButtonOf(result.MergedDiff), "Sequence") ?? "<null>", "REQ-3: with the Save group's controls listed in reverse, after Save and close should still be 35.");
     }
 
     // The sibling a new control is placed beside is whatever the live diff left in the effective ribbon: here Delete, which the live diff moved to sequence 25 in the Save group.
@@ -148,8 +148,8 @@ public sealed class RibbonDiffMergerMappingTests
         var diff = MergeOk(yaml, LiveDiffFull(), liveDiffApplied: true);
 
         var action = CustomAction(diff, "tn.tn_example.Form.Extend.CustomAction");
-        Expect.Equal(SaveControlsLocation, Attr(action, "Location") ?? "<null>", "REQ-3: Delete now lives in the Save group, so the button goes there.");
-        Expect.Equal("27", Attr(Payload(action), "Sequence") ?? "<null>", "REQ-3: the midpoint of Delete's moved sequence 25 and Save and close (30).");
+        Expect.Equal(SaveControlsLocation, AttributeOf(action, "Location") ?? "<null>", "REQ-3: Delete now lives in the Save group, so the button goes there.");
+        Expect.Equal("27", AttributeOf(Payload(action), "Sequence") ?? "<null>", "REQ-3: the midpoint of Delete's moved sequence 25 and Save and close (30).");
     }
 
     // ---- REQ-4: group + sequence ----
@@ -162,9 +162,9 @@ public sealed class RibbonDiffMergerMappingTests
         var diff = MergeButton(button => { button.After = null; button.Group = SaveGroup; button.Sequence = 45; });
 
         var action = CustomAction(diff, "tn.tn_example.Form.Extend.CustomAction");
-        Expect.Equal(SaveControlsLocation, Attr(action, "Location") ?? "<null>", "REQ-4: the button goes to the named group's Controls.");
-        Expect.Equal("45", Attr(action, "Sequence") ?? "<null>", "REQ-4: the explicit sequence is used as given, whatever the neighbours.");
-        Expect.Equal("45", Attr(Payload(action), "Sequence") ?? "<null>", "REQ-4: the button's own Sequence is the same.");
+        Expect.Equal(SaveControlsLocation, AttributeOf(action, "Location") ?? "<null>", "REQ-4: the button goes to the named group's Controls.");
+        Expect.Equal("45", AttributeOf(action, "Sequence") ?? "<null>", "REQ-4: the explicit sequence is used as given, whatever the neighbours.");
+        Expect.Equal("45", AttributeOf(Payload(action), "Sequence") ?? "<null>", "REQ-4: the button's own Sequence is the same.");
     }
 
     // REQ-4: "`group` without `sequence` places the control last in the group": the highest sequence (80) + 10.
@@ -174,7 +174,7 @@ public sealed class RibbonDiffMergerMappingTests
     {
         var diff = MergeButton(button => { button.After = null; button.Group = SaveGroup; });
 
-        Expect.Equal("90", Attr(ButtonOf(diff), "Sequence") ?? "<null>", "REQ-4: last in the Save group is Open active stage's 80 + 10.");
+        Expect.Equal("90", AttributeOf(ButtonOf(diff), "Sequence") ?? "<null>", "REQ-4: last in the Save group is Open active stage's 80 + 10.");
     }
 
     // Sequence rule 5: an empty container gives 100 (the form's Management group has no controls).
@@ -185,8 +185,8 @@ public sealed class RibbonDiffMergerMappingTests
         var diff = MergeButton(button => { button.After = null; button.Group = "Mscrm.Form.tn_example.MainTab.Management"; });
 
         var action = CustomAction(diff, "tn.tn_example.Form.Extend.CustomAction");
-        Expect.Equal("Mscrm.Form.tn_example.MainTab.Management.Controls._children", Attr(action, "Location") ?? "<null>", "REQ-4: the Management group's Controls.");
-        Expect.Equal("100", Attr(Payload(action), "Sequence") ?? "<null>", "REQ-4: the first control in an empty group is 100.");
+        Expect.Equal("Mscrm.Form.tn_example.MainTab.Management.Controls._children", AttributeOf(action, "Location") ?? "<null>", "REQ-4: the Management group's Controls.");
+        Expect.Equal("100", AttributeOf(Payload(action), "Sequence") ?? "<null>", "REQ-4: the first control in an empty group is 100.");
     }
 
     // A command given as an existing command's id writes no definition of its own.
@@ -196,7 +196,7 @@ public sealed class RibbonDiffMergerMappingTests
     {
         var diff = MergeButton(button => button.Command = Reference("Mscrm.SavePrimary"));
 
-        Expect.Equal("Mscrm.SavePrimary", Attr(ButtonOf(diff), "Command") ?? "<null>", "the button should use the existing command.");
+        Expect.Equal("Mscrm.SavePrimary", AttributeOf(ButtonOf(diff), "Command") ?? "<null>", "the button should use the existing command.");
         Expect.Equal(0, diff.Element("CommandDefinitions")!.Elements().Count(), "a reference to an existing command should add no CommandDefinition.");
     }
 
@@ -207,7 +207,7 @@ public sealed class RibbonDiffMergerMappingTests
     {
         var diff = MergeButton(button => button.TemplateAlias = "o1");
 
-        Expect.Equal("o1", Attr(ButtonOf(diff), "TemplateAlias") ?? "<null>", "an explicit templateAlias should replace the default o2.");
+        Expect.Equal("o1", AttributeOf(ButtonOf(diff), "TemplateAlias") ?? "<null>", "an explicit templateAlias should replace the default o2.");
     }
 
     // ---- REQ-5: JavaScript command and parameters ----
@@ -218,14 +218,14 @@ public sealed class RibbonDiffMergerMappingTests
     [Trait("Requirement", "REQ-5")]
     public void Merge_ParametersAcrossMixedKinds_KeepTheirWrittenOrder()
     {
-        var diff = MergeButton(button => button.Command = Js("TnExample.log", Library, Crm("PrimaryControl"), Str("second-string"), Crm("PrimaryEntityTypeName")));
+        var diff = MergeButton(button => button.Command = JavaScriptCommand("TnExample.log", Library, Crm("PrimaryControl"), StringParameter("second-string"), Crm("PrimaryEntityTypeName")));
 
         var function = Command(diff, "tn.tn_example.Form.Extend.Command").Element("Actions")!.Elements("JavaScriptFunction").Single();
-        Expect.Equal("TnExample.log", Attr(function, "FunctionName") ?? "<null>", "REQ-5: the function name.");
-        Expect.Equal("$webresource:tn_/scripts/tn_example.js", Attr(function, "Library") ?? "<null>", "REQ-5: the library gets the $webresource: prefix on import.");
+        Expect.Equal("TnExample.log", AttributeOf(function, "FunctionName") ?? "<null>", "REQ-5: the function name.");
+        Expect.Equal("$webresource:tn_/scripts/tn_example.js", AttributeOf(function, "Library") ?? "<null>", "REQ-5: the library gets the $webresource: prefix on import.");
         Expect.Sequence(
             ["CrmParameter=PrimaryControl", "StringParameter=second-string", "CrmParameter=PrimaryEntityTypeName"],
-            function.Elements().Select(parameter => $"{parameter.Name.LocalName}={Attr(parameter, "Value")}").ToList(),
+            function.Elements().Select(parameter => $"{parameter.Name.LocalName}={AttributeOf(parameter, "Value")}").ToList(),
             "REQ-5: parameters should be written in the order given, each as its own kind.");
     }
 
@@ -233,12 +233,12 @@ public sealed class RibbonDiffMergerMappingTests
     [Trait("Requirement", "REQ-5")]
     public void Merge_ParameterKinds_MapToTheirParameterElements()
     {
-        var diff = MergeButton(button => button.Command = Js("TnExample.log", Library, Str("PrimaryControl"), new RibbonParameter { Int = 3 }, new RibbonParameter { Bool = true }, new RibbonParameter { Decimal = "1.50" }, Crm("SelectedControl")));
+        var diff = MergeButton(button => button.Command = JavaScriptCommand("TnExample.log", Library, StringParameter("PrimaryControl"), new RibbonParameter { Int = 3 }, new RibbonParameter { Bool = true }, new RibbonParameter { Decimal = "1.50" }, Crm("SelectedControl")));
 
         var function = Command(diff, "tn.tn_example.Form.Extend.Command").Element("Actions")!.Element("JavaScriptFunction")!;
         Expect.Sequence(
             ["StringParameter=PrimaryControl", "IntParameter=3", "BoolParameter=true", "DecimalParameter=1.50", "CrmParameter=SelectedControl"],
-            function.Elements().Select(parameter => $"{parameter.Name.LocalName}={Attr(parameter, "Value")}").ToList(),
+            function.Elements().Select(parameter => $"{parameter.Name.LocalName}={AttributeOf(parameter, "Value")}").ToList(),
             "REQ-5: a quoted CrmParameter name is a string, integers are IntParameter, true/false BoolParameter, decimals DecimalParameter (text, no rounding).");
     }
 
@@ -250,10 +250,10 @@ public sealed class RibbonDiffMergerMappingTests
     [InlineData("/_static/_common/scripts/CommandBarActions.js", "/_static/_common/scripts/CommandBarActions.js")]
     public void Merge_ALibrary_IsPrefixedOnlyWhenItIsAWebResourceNameWithoutThePrefix(string library, string expected)
     {
-        var diff = MergeButton(button => button.Command = Js("TnExample.extend", library, Crm("PrimaryControl")));
+        var diff = MergeButton(button => button.Command = JavaScriptCommand("TnExample.extend", library, Crm("PrimaryControl")));
 
         var function = Command(diff, "tn.tn_example.Form.Extend.Command").Element("Actions")!.Element("JavaScriptFunction")!;
-        Expect.Equal(expected, Attr(function, "Library") ?? "<null>", $"REQ-5: library '{library}'.");
+        Expect.Equal(expected, AttributeOf(function, "Library") ?? "<null>", $"REQ-5: library '{library}'.");
     }
 
     // docs/ribbon-design.md, "Commands": the definition always carries <EnableRules/> and <DisplayRules/>, even empty, as the schema requires both.
@@ -276,7 +276,7 @@ public sealed class RibbonDiffMergerMappingTests
     [Trait("Requirement", "REQ-6")]
     public void Merge_EnableRulesAsYamlAndByRef_AreDefinedAndReferencedInOrder()
     {
-        var command = Js("TnExample.extend", Library, Crm("PrimaryControl"));
+        var command = JavaScriptCommand("TnExample.extend", Library, Crm("PrimaryControl"));
         var withRules = new RibbonCommand
         {
             Function = command.Function, Library = command.Library, Parameters = command.Parameters,
@@ -285,12 +285,12 @@ public sealed class RibbonDiffMergerMappingTests
 
         var diff = MergeButton(button => button.Command = withRules);
 
-        var referenced = Command(diff, "tn.tn_example.Form.Extend.Command").Element("EnableRules")!.Elements("EnableRule").Select(rule => Attr(rule, "Id")).ToList();
+        var referenced = Command(diff, "tn.tn_example.Form.Extend.Command").Element("EnableRules")!.Elements("EnableRule").Select(rule => AttributeOf(rule, "Id")).ToList();
         Expect.Sequence(["tn.tn_example.Form.Extend.Command.EnableRule.1", "Mscrm.CanWritePrimary", "tn.tn_example.Form.Extend.Command.EnableRule.2"], referenced!, "REQ-6: the command lists its rules in order (they are ANDed); a ref doesn't use up a number.");
         var formState = Rule(diff, "EnableRules", "tn.tn_example.Form.Extend.Command.EnableRule.1");
-        Expect.Equal("Existing", Attr(formState?.Element("FormStateRule") ?? new XElement("missing"), "State") ?? "<null>", "REQ-6: `formState: Existing` is a <FormStateRule State=\"Existing\"/>.");
+        Expect.Equal("Existing", AttributeOf(formState?.Element("FormStateRule") ?? new XElement("missing"), "State") ?? "<null>", "REQ-6: `formState: Existing` is a <FormStateRule State=\"Existing\"/>.");
         var clientType = Rule(diff, "EnableRules", "tn.tn_example.Form.Extend.Command.EnableRule.2");
-        Expect.Equal("Web", Attr(clientType?.Element("CrmClientTypeRule") ?? new XElement("missing"), "Type") ?? "<null>", "REQ-6: `clientType: Web` is a <CrmClientTypeRule Type=\"Web\"/>.");
+        Expect.Equal("Web", AttributeOf(clientType?.Element("CrmClientTypeRule") ?? new XElement("missing"), "Type") ?? "<null>", "REQ-6: `clientType: Web` is a <CrmClientTypeRule Type=\"Web\"/>.");
         Expect.True(Rule(diff, "EnableRules", "Mscrm.CanWritePrimary") is null, "REQ-6: a ref points at an existing rule and must not define it again.");
     }
 
@@ -305,7 +305,7 @@ public sealed class RibbonDiffMergerMappingTests
 
         var rule = Rule(diff, "DisplayRules", "tn.tn_example.Form.Extend.Command.DisplayRule.1");
         var ors = rule?.Element("OrRule")?.Elements("Or").ToList() ?? [];
-        Expect.Sequence(["Existing", "ReadOnly"], ors.Select(condition => Attr(condition.Element("FormStateRule") ?? new XElement("missing"), "State") ?? "<null>").ToList(), "REQ-6: one <Or> per condition, each holding its rule, in order.");
+        Expect.Sequence(["Existing", "ReadOnly"], ors.Select(condition => AttributeOf(condition.Element("FormStateRule") ?? new XElement("missing"), "State") ?? "<null>").ToList(), "REQ-6: one <Or> per condition, each holding its rule, in order.");
     }
 
     // REQ-6: "or given as raw XML": one whole rule element is written as given (Id and all).
@@ -319,7 +319,7 @@ public sealed class RibbonDiffMergerMappingTests
         var diff = MergeButton(button => button.Command = withXml);
 
         Expect.True(Rule(diff, "EnableRules", "tn.tn_example.Form.Extend.Command.EnableRule.7") is { } written && Equivalent(written, XElement.Parse(xml)), "REQ-6: the raw rule should be in RuleDefinitions unchanged.");
-        Expect.Sequence(["tn.tn_example.Form.Extend.Command.EnableRule.7"], Command(diff, "tn.tn_example.Form.Extend.Command").Element("EnableRules")!.Elements().Select(rule => Attr(rule, "Id")!).ToList(), "REQ-6: the command should reference the raw rule by its own id.");
+        Expect.Sequence(["tn.tn_example.Form.Extend.Command.EnableRule.7"], Command(diff, "tn.tn_example.Form.Extend.Command").Element("EnableRules")!.Elements().Select(rule => AttributeOf(rule, "Id")!).ToList(), "REQ-6: the command should reference the raw rule by its own id.");
     }
 
     // The rule mapping table: each YAML condition is its XML rule, in the list it is allowed in; invert and default become attributes.
@@ -342,14 +342,14 @@ public sealed class RibbonDiffMergerMappingTests
         var diff = MergeButton(button => button.Command = command);
 
         var selection = Rule(diff, "EnableRules", "tn.tn_example.Form.Extend.Command.EnableRule.1")!.Element("SelectionCountRule")!;
-        Expect.Sequence(["1", "3", "SelectedEntity"], [Attr(selection, "Minimum")!, Attr(selection, "Maximum")!, Attr(selection, "AppliesTo")!], "REQ-6: selectionCount is <SelectionCountRule Minimum Maximum AppliesTo>.");
+        Expect.Sequence(["1", "3", "SelectedEntity"], [AttributeOf(selection, "Minimum")!, AttributeOf(selection, "Maximum")!, AttributeOf(selection, "AppliesTo")!], "REQ-6: selectionCount is <SelectionCountRule Minimum Maximum AppliesTo>.");
         var value = Rule(diff, "EnableRules", "tn.tn_example.Form.Extend.Command.EnableRule.2")!.Element("ValueRule")!;
-        Expect.Sequence(["statecode", "0"], [Attr(value, "Field")!, Attr(value, "Value")!], "REQ-6: value is <ValueRule Field Value>.");
+        Expect.Sequence(["statecode", "0"], [AttributeOf(value, "Field")!, AttributeOf(value, "Value")!], "REQ-6: value is <ValueRule Field Value>.");
         var inverted = Rule(diff, "EnableRules", "tn.tn_example.Form.Extend.Command.EnableRule.3")!.Element("FormStateRule")!;
-        Expect.Sequence(["true", "false"], [Attr(inverted, "InvertResult")!, Attr(inverted, "Default")!], "REQ-6: invert and default become InvertResult and Default.");
-        Expect.Equal("Main", Attr(Rule(diff, "DisplayRules", "tn.tn_example.Form.Extend.Command.DisplayRule.1")!.Element("FormTypeRule")!, "Type") ?? "<null>", "REQ-6: formType is a display <FormTypeRule Type>.");
+        Expect.Sequence(["true", "false"], [AttributeOf(inverted, "InvertResult")!, AttributeOf(inverted, "Default")!], "REQ-6: invert and default become InvertResult and Default.");
+        Expect.Equal("Main", AttributeOf(Rule(diff, "DisplayRules", "tn.tn_example.Form.Extend.Command.DisplayRule.1")!.Element("FormTypeRule")!, "Type") ?? "<null>", "REQ-6: formType is a display <FormTypeRule Type>.");
         var privilege = Rule(diff, "DisplayRules", "tn.tn_example.Form.Extend.Command.DisplayRule.2")!.Element("EntityPrivilegeRule")!;
-        Expect.Sequence(["Write", "Basic"], [Attr(privilege, "PrivilegeType")!, Attr(privilege, "PrivilegeDepth")!], "REQ-6: entityPrivilege is <EntityPrivilegeRule PrivilegeType PrivilegeDepth>.");
+        Expect.Sequence(["Write", "Basic"], [AttributeOf(privilege, "PrivilegeType")!, AttributeOf(privilege, "PrivilegeDepth")!], "REQ-6: entityPrivilege is <EntityPrivilegeRule PrivilegeType PrivilegeDepth>.");
     }
 
     // Table-level `rules:` define a rule by id; reusing an existing id overrides that rule.
@@ -378,8 +378,8 @@ public sealed class RibbonDiffMergerMappingTests
     {
         var diff = MergeButton(button => button.Label = Labels((1036, "Prolonger"), (1033, "Extend")));
 
-        Expect.Equal("$LocLabels:tn.tn_example.Form.Extend.LabelText", Attr(ButtonOf(diff), "LabelText") ?? "<null>", "REQ-7: the attribute should reference the LocLabel.");
-        var titles = LocLabel(diff, "tn.tn_example.Form.Extend.LabelText").Element("Titles")!.Elements("Title").Select(title => $"{Attr(title, "languagecode")}={Attr(title, "description")}").ToList();
+        Expect.Equal("$LocLabels:tn.tn_example.Form.Extend.LabelText", AttributeOf(ButtonOf(diff), "LabelText") ?? "<null>", "REQ-7: the attribute should reference the LocLabel.");
+        var titles = LocLabel(diff, "tn.tn_example.Form.Extend.LabelText").Element("Titles")!.Elements("Title").Select(title => $"{AttributeOf(title, "languagecode")}={AttributeOf(title, "description")}").ToList();
         Expect.Sequence(["1033=Extend", "1036=Prolonger"], titles, "REQ-7: one <Title languagecode description> per language, in ascending language order.");
     }
 
@@ -390,7 +390,7 @@ public sealed class RibbonDiffMergerMappingTests
     {
         var diff = MergeButton(button => button.Label = Labels((1033, "Extend")));
 
-        Expect.Equal("$LocLabels:tn.tn_example.Form.Extend.LabelText", Attr(ButtonOf(diff), "LabelText") ?? "<null>", "REQ-7: a one-language map is a LocLabel, not a literal.");
+        Expect.Equal("$LocLabels:tn.tn_example.Form.Extend.LabelText", AttributeOf(ButtonOf(diff), "LabelText") ?? "<null>", "REQ-7: a one-language map is a LocLabel, not a literal.");
     }
 
     // REQ-7: a literal label is written into the attribute and needs no LocLabel.
@@ -416,9 +416,9 @@ public sealed class RibbonDiffMergerMappingTests
         });
 
         var button = ButtonOf(diff);
-        Expect.Equal("$LocLabels:tn.tn_example.Form.Extend.ToolTipTitle", Attr(button, "ToolTipTitle") ?? "<null>", "REQ-7: toolTipTitle -> ToolTipTitle.");
-        Expect.Equal("$LocLabels:tn.tn_example.Form.Extend.ToolTipDescription", Attr(button, "ToolTipDescription") ?? "<null>", "REQ-7: toolTip -> ToolTipDescription.");
-        Expect.Equal("$LocLabels:tn.tn_example.Form.Extend.Alt", Attr(button, "Alt") ?? "<null>", "REQ-7: alt -> Alt.");
+        Expect.Equal("$LocLabels:tn.tn_example.Form.Extend.ToolTipTitle", AttributeOf(button, "ToolTipTitle") ?? "<null>", "REQ-7: toolTipTitle -> ToolTipTitle.");
+        Expect.Equal("$LocLabels:tn.tn_example.Form.Extend.ToolTipDescription", AttributeOf(button, "ToolTipDescription") ?? "<null>", "REQ-7: toolTip -> ToolTipDescription.");
+        Expect.Equal("$LocLabels:tn.tn_example.Form.Extend.Alt", AttributeOf(button, "Alt") ?? "<null>", "REQ-7: alt -> Alt.");
         foreach (var id in new[] { "ToolTipTitle", "ToolTipDescription", "Alt" })
         {
             Expect.Equal(2, LocLabel(diff, $"tn.tn_example.Form.Extend.{id}").Element("Titles")!.Elements("Title").Count(), $"REQ-7: the {id} LocLabel should carry both languages.");
@@ -434,7 +434,7 @@ public sealed class RibbonDiffMergerMappingTests
 
         var diff = MergeOk(Definition(Form(groups: [group])));
 
-        Expect.Equal("$LocLabels:tn.tn_example.Form.Extensions.Title", Attr(Payload(CustomAction(diff, "tn.tn_example.Form.Extensions.CustomAction")), "Title") ?? "<null>", "REQ-7: the group's Title should reference its LocLabel.");
+        Expect.Equal("$LocLabels:tn.tn_example.Form.Extensions.Title", AttributeOf(Payload(CustomAction(diff, "tn.tn_example.Form.Extensions.CustomAction")), "Title") ?? "<null>", "REQ-7: the group's Title should reference its LocLabel.");
         Expect.Equal(2, LocLabel(diff, "tn.tn_example.Form.Extensions.Title").Element("Titles")!.Elements("Title").Count(), "REQ-7: both languages should be in the LocLabel.");
     }
 
@@ -449,7 +449,7 @@ public sealed class RibbonDiffMergerMappingTests
 
         var hide = HideOf(diff, Deactivate);
         Expect.True(hide is not null, $"REQ-8: expected a HideCustomAction with Location '{Deactivate}'. The CustomActions are: <{DescribeCustomActions(diff)}>.");
-        Expect.Equal("Mscrm.Form.tn_example.Deactivate.Hide", Attr(hide!, "HideActionId") ?? "<null>", "REQ-8: HideActionId is \"<id>.Hide\".");
+        Expect.Equal("Mscrm.Form.tn_example.Deactivate.Hide", AttributeOf(hide!, "HideActionId") ?? "<null>", "REQ-8: HideActionId is \"<id>.Hide\".");
         Expect.True(hide!.Attribute("CommandUIElementId") is null, "REQ-8: the hide must use the schema's Location, never CommandUIElementId.");
     }
 
@@ -461,7 +461,7 @@ public sealed class RibbonDiffMergerMappingTests
         var result = Merge(Definition(Form(hide: [Deactivate])), LiveDiffFull(), liveDiffApplied: true);
 
         Expect.True(result.Errors.Count == 0, $"REQ-8: Deactivate is hidden by the live diff, so it is missing from the effective ribbon but is not an unknown id. Errors: <{Describe(result.Errors)}>.");
-        Expect.True(result.MergedDiff.Element("CustomActions")!.Elements("HideCustomAction").Count(hide => Attr(hide, "Location") == Deactivate) == 1, "REQ-8: exactly one hide for Deactivate, the live one kept as it is.");
+        Expect.True(result.MergedDiff.Element("CustomActions")!.Elements("HideCustomAction").Count(hide => AttributeOf(hide, "Location") == Deactivate) == 1, "REQ-8: exactly one hide for Deactivate, the live one kept as it is.");
     }
 
     // ---- REQ-9: override a command or its rules ----
@@ -480,9 +480,9 @@ public sealed class RibbonDiffMergerMappingTests
         var diff = MergeOk(yaml);
 
         var command = Command(diff, "Mscrm.SaveAndClosePrimary");
-        Expect.Sequence(["Mscrm.AvailableOnForm", "Mscrm.CanSavePrimary"], command.Element("EnableRules")!.Elements().Select(rule => Attr(rule, "Id")!).ToList(), "REQ-9: the override's enable rules.");
-        Expect.Sequence(["Mscrm.CanWritePrimary"], command.Element("DisplayRules")!.Elements().Select(rule => Attr(rule, "Id")!).ToList(), "REQ-9: the extra display rule.");
-        Expect.Equal("/_static/_common/scripts/CommandBarActions.js", Attr(command.Element("Actions")!.Element("JavaScriptFunction")!, "Library") ?? "<null>", "a library that starts with / is a platform path and is never prefixed.");
+        Expect.Sequence(["Mscrm.AvailableOnForm", "Mscrm.CanSavePrimary"], command.Element("EnableRules")!.Elements().Select(rule => AttributeOf(rule, "Id")!).ToList(), "REQ-9: the override's enable rules.");
+        Expect.Sequence(["Mscrm.CanWritePrimary"], command.Element("DisplayRules")!.Elements().Select(rule => AttributeOf(rule, "Id")!).ToList(), "REQ-9: the extra display rule.");
+        Expect.Equal("/_static/_common/scripts/CommandBarActions.js", AttributeOf(command.Element("Actions")!.Element("JavaScriptFunction")!, "Library") ?? "<null>", "a library that starts with / is a platform path and is never prefixed.");
     }
 
     // Decision 3: overriding a command other controls share warns, listing them. It is not a block.
@@ -505,7 +505,7 @@ public sealed class RibbonDiffMergerMappingTests
         Expect.True(warning is not null, $"REQ-9: expected a warning naming the shared command. Warnings: <{string.Join(" | ", result.Warnings)}>.");
         Expect.Contains("Mscrm.Form.tn_example.AddConnection", warning, "REQ-9: the warning should list the split button that uses the command.");
         Expect.Contains("Mscrm.Form.tn_example.AddConnectionNew", warning, "REQ-9: the warning should list the menu item that uses the command.");
-        Expect.True(result.MergedDiff.Element("CommandDefinitions")!.Elements().Any(command => Attr(command, "Id") == "Mscrm.AddConnectionForm"), "REQ-9: the override is still written.");
+        Expect.True(result.MergedDiff.Element("CommandDefinitions")!.Elements().Any(command => AttributeOf(command, "Id") == "Mscrm.AddConnectionForm"), "REQ-9: the override is still written.");
     }
 
     // ---- Shared command and rule warnings (decision 3): they fire when the import adds or changes a shared command or rule, and name the CONTROLS that use it ----
@@ -713,11 +713,11 @@ public sealed class RibbonDiffMergerMappingTests
         var diff = MergeModify(new RibbonElementChange { Id = Delete, Command = Reference(guardedDelete) }, liveDiffApplied: false, commands: [guardedDeleteCommand]);
 
         var action = CustomAction(diff, "Mscrm.Form.tn_example.Delete.Override.CustomAction");
-        Expect.Equal(Delete, Attr(action, "Location") ?? "<null>", "REQ-9: an override's Location is the control's own id.");
+        Expect.Equal(Delete, AttributeOf(action, "Location") ?? "<null>", "REQ-9: an override's Location is the control's own id.");
         var button = Payload(action);
-        Expect.Equal(Delete, Attr(button, "Id") ?? "<null>", "REQ-9: the copy keeps the control's id.");
-        Expect.Equal(guardedDelete, Attr(button, "Command") ?? "<null>", "REQ-9: the copy points at the new command.");
-        Expect.Equal("70", Attr(button, "Sequence") ?? "<null>", "REQ-9: the control stays where it was (Delete is 70 in the Save group).");
+        Expect.Equal(Delete, AttributeOf(button, "Id") ?? "<null>", "REQ-9: the copy keeps the control's id.");
+        Expect.Equal(guardedDelete, AttributeOf(button, "Command") ?? "<null>", "REQ-9: the copy points at the new command.");
+        Expect.Equal("70", AttributeOf(button, "Sequence") ?? "<null>", "REQ-9: the control stays where it was (Delete is 70 in the Save group).");
         Expect.True(HideOf(diff, Delete) is null, "REQ-9: changing only the command is not a move, so nothing is hidden.");
         Command(diff, guardedDelete); // fails, listing the ids that are there, when the replacement command is missing
     }
@@ -733,15 +733,15 @@ public sealed class RibbonDiffMergerMappingTests
         var diff = MergeModify(new RibbonElementChange { Id = Assign, Label = Label("Allocate") });
 
         var action = CustomAction(diff, "Mscrm.Form.tn_example.Assign.Override.CustomAction");
-        Expect.Equal(Assign, Attr(action, "Location") ?? "<null>", "REQ-10: the override's Location is the control's own id (docs/ribbon-design.md, \"Mapping rules\").");
+        Expect.Equal(Assign, AttributeOf(action, "Location") ?? "<null>", "REQ-10: the override's Location is the control's own id (docs/ribbon-design.md, \"Mapping rules\").");
         var copy = Payload(action);
-        Expect.Equal("Allocate", Attr(copy, "LabelText") ?? "<null>", "REQ-10: the new label.");
-        Expect.Equal("33", Attr(copy, "Sequence") ?? "<null>", "REQ-10: same position, so the original's sequence (33) is kept.");
+        Expect.Equal("Allocate", AttributeOf(copy, "LabelText") ?? "<null>", "REQ-10: the new label.");
+        Expect.Equal("33", AttributeOf(copy, "Sequence") ?? "<null>", "REQ-10: same position, so the original's sequence (33) is kept.");
         Expect.True(copy.Attribute("SolutionUniqueName") is null, "the copy must strip SolutionUniqueName=\"System\", which isn't part of the diff schema.");
         var original = Effective().FindControl(Assign)!.Value.Control.Element;
         foreach (var attribute in original.Attributes().Where(attribute => attribute.Name != "SolutionUniqueName" && attribute.Name != "LabelText"))
         {
-            Expect.Equal(attribute.Value, Attr(copy, attribute.Name.LocalName) ?? "<missing>", $"REQ-10: attribute {attribute.Name.LocalName} should be copied from the effective ribbon unchanged.");
+            Expect.Equal(attribute.Value, AttributeOf(copy, attribute.Name.LocalName) ?? "<missing>", $"REQ-10: attribute {attribute.Name.LocalName} should be copied from the effective ribbon unchanged.");
         }
 
         Expect.True(HideOf(diff, Assign) is null, "REQ-10: a relabel that stays put is not a move, so nothing is hidden.");
@@ -755,7 +755,7 @@ public sealed class RibbonDiffMergerMappingTests
         var diff = MergeModify(new RibbonElementChange { Id = Assign, Label = Labels((1033, "Allocate"), (1036, "Allouer")) });
 
         var copy = Payload(CustomAction(diff, "Mscrm.Form.tn_example.Assign.Override.CustomAction"));
-        Expect.Equal("$LocLabels:Mscrm.Form.tn_example.Assign.LabelText", Attr(copy, "LabelText") ?? "<null>", "REQ-10: the label references its LocLabel.");
+        Expect.Equal("$LocLabels:Mscrm.Form.tn_example.Assign.LabelText", AttributeOf(copy, "LabelText") ?? "<null>", "REQ-10: the label references its LocLabel.");
         Expect.Equal(2, LocLabel(diff, "Mscrm.Form.tn_example.Assign.LabelText").Element("Titles")!.Elements("Title").Count(), "REQ-10: both languages are written.");
     }
 
@@ -767,11 +767,11 @@ public sealed class RibbonDiffMergerMappingTests
         var diff = MergeModify(new RibbonElementChange { Id = Assign, Icon = "tn_/icons/allocate16.png", LargeIcon = "tn_/icons/allocate32.png", ModernImage = "Assign" });
 
         var copy = Payload(CustomAction(diff, "Mscrm.Form.tn_example.Assign.Override.CustomAction"));
-        Expect.Equal("$webresource:tn_/icons/allocate16.png", Attr(copy, "Image16by16") ?? "<null>", "REQ-10: icon -> Image16by16 with the $webresource: prefix.");
-        Expect.Equal("$webresource:tn_/icons/allocate32.png", Attr(copy, "Image32by32") ?? "<null>", "REQ-10: largeIcon -> Image32by32 with the $webresource: prefix.");
-        Expect.Equal("Assign", Attr(copy, "ModernImage") ?? "<null>", "REQ-10: modernImage is written as given.");
-        Expect.Equal("Mscrm.AssignPrimaryRecord", Attr(copy, "Command") ?? "<null>", "REQ-10: the command is unchanged.");
-        Expect.Equal("33", Attr(copy, "Sequence") ?? "<null>", "REQ-10: the position is unchanged.");
+        Expect.Equal("$webresource:tn_/icons/allocate16.png", AttributeOf(copy, "Image16by16") ?? "<null>", "REQ-10: icon -> Image16by16 with the $webresource: prefix.");
+        Expect.Equal("$webresource:tn_/icons/allocate32.png", AttributeOf(copy, "Image32by32") ?? "<null>", "REQ-10: largeIcon -> Image32by32 with the $webresource: prefix.");
+        Expect.Equal("Assign", AttributeOf(copy, "ModernImage") ?? "<null>", "REQ-10: modernImage is written as given.");
+        Expect.Equal("Mscrm.AssignPrimaryRecord", AttributeOf(copy, "Command") ?? "<null>", "REQ-10: the command is unchanged.");
+        Expect.Equal("33", AttributeOf(copy, "Sequence") ?? "<null>", "REQ-10: the position is unchanged.");
     }
 
     // ---- REQ-11: move ----
@@ -786,16 +786,16 @@ public sealed class RibbonDiffMergerMappingTests
 
         var hide = HideOf(diff, Assign);
         Expect.True(hide is not null, $"REQ-11: the original must be hidden. CustomActions: <{DescribeCustomActions(diff)}>.");
-        Expect.Equal("Mscrm.Form.tn_example.Assign.Hide", Attr(hide!, "HideActionId") ?? "<null>", "REQ-11: HideActionId is \"<id>.Hide\".");
+        Expect.Equal("Mscrm.Form.tn_example.Assign.Hide", AttributeOf(hide!, "HideActionId") ?? "<null>", "REQ-11: HideActionId is \"<id>.Hide\".");
         var action = CustomAction(diff, "Mscrm.Form.tn_example.Assign.Moved.CustomAction");
-        Expect.Equal(SaveControlsLocation, Attr(action, "Location") ?? "<null>", "REQ-11: the copy is added to Save's group.");
+        Expect.Equal(SaveControlsLocation, AttributeOf(action, "Location") ?? "<null>", "REQ-11: the copy is added to Save's group.");
         var copy = Payload(action);
-        Expect.Equal(Assign, Attr(copy, "Id") ?? "<null>", "REQ-11: the copy keeps the original element id (live: a renamed copy is not needed).");
-        Expect.Equal("15", Attr(copy, "Sequence") ?? "<null>", "REQ-11: after Save (10), before Save and complete (20).");
-        Expect.Equal("15", Attr(action, "Sequence") ?? "<null>", "REQ-11: the CustomAction carries the same sequence.");
+        Expect.Equal(Assign, AttributeOf(copy, "Id") ?? "<null>", "REQ-11: the copy keeps the original element id (live: a renamed copy is not needed).");
+        Expect.Equal("15", AttributeOf(copy, "Sequence") ?? "<null>", "REQ-11: after Save (10), before Save and complete (20).");
+        Expect.Equal("15", AttributeOf(action, "Sequence") ?? "<null>", "REQ-11: the CustomAction carries the same sequence.");
         Expect.True(copy.Attribute("SolutionUniqueName") is null, "the copy must strip SolutionUniqueName=\"System\".");
-        Expect.Equal("Mscrm.AssignPrimaryRecord", Attr(copy, "Command") ?? "<null>", "the copy keeps the original's command.");
-        Expect.True(CustomActions(diff).All(action => Attr(action, "Location") != Assign), "REQ-11: no CustomAction may override the control in place, because a new Sequence there doesn't move it.");
+        Expect.Equal("Mscrm.AssignPrimaryRecord", AttributeOf(copy, "Command") ?? "<null>", "the copy keeps the original's command.");
+        Expect.True(CustomActions(diff).All(action => AttributeOf(action, "Location") != Assign), "REQ-11: no CustomAction may override the control in place, because a new Sequence there doesn't move it.");
     }
 
     // The same, within one group: still hide + copy, never an in-place override with a new Sequence.
@@ -807,8 +807,8 @@ public sealed class RibbonDiffMergerMappingTests
 
         Expect.True(HideOf(diff, Delete) is not null, "REQ-11: a move within the same group still hides the original.");
         var copy = Payload(CustomAction(diff, "Mscrm.Form.tn_example.Delete.Moved.CustomAction"));
-        Expect.Equal("35", Attr(copy, "Sequence") ?? "<null>", "REQ-11: after Save and close (30), before Save and new (40); the control being moved is not one of its own neighbours.");
-        Expect.Equal(Delete, Attr(copy, "Id") ?? "<null>", "REQ-11: the copy keeps the id.");
+        Expect.Equal("35", AttributeOf(copy, "Sequence") ?? "<null>", "REQ-11: after Save and close (30), before Save and new (40); the control being moved is not one of its own neighbours.");
+        Expect.Equal(Delete, AttributeOf(copy, "Id") ?? "<null>", "REQ-11: the copy keeps the id.");
     }
 
     // REQ-11 by group + sequence: a move to another group at a given position.
@@ -819,8 +819,8 @@ public sealed class RibbonDiffMergerMappingTests
         var diff = MergeModify(new RibbonElementChange { Id = Delete, Group = "Mscrm.Form.tn_example.MainTab.Collaborate", Sequence = 36 });
 
         var action = CustomAction(diff, "Mscrm.Form.tn_example.Delete.Moved.CustomAction");
-        Expect.Equal(CollaborateControls, Attr(action, "Location") ?? "<null>", "REQ-11: the copy goes to the Collaborate group.");
-        Expect.Equal("36", Attr(Payload(action), "Sequence") ?? "<null>", "REQ-11: at the sequence given.");
+        Expect.Equal(CollaborateControls, AttributeOf(action, "Location") ?? "<null>", "REQ-11: the copy goes to the Collaborate group.");
+        Expect.Equal("36", AttributeOf(Payload(action), "Sequence") ?? "<null>", "REQ-11: at the sequence given.");
         Expect.True(HideOf(diff, Delete) is not null, "REQ-11: the original is hidden.");
     }
 
@@ -832,8 +832,8 @@ public sealed class RibbonDiffMergerMappingTests
         var diff = MergeModify(new RibbonElementChange { Id = Assign, Label = Label("Allocate"), After = Save });
 
         var copy = Payload(CustomAction(diff, "Mscrm.Form.tn_example.Assign.Moved.CustomAction"));
-        Expect.Equal("Allocate", Attr(copy, "LabelText") ?? "<null>", "REQ-10/11: the moved copy has the new label.");
-        Expect.True(CustomActions(diff).All(action => Attr(action, "Id") != "Mscrm.Form.tn_example.Assign.Override.CustomAction"), "REQ-11: a move is one hide + one copy, with no separate override.");
+        Expect.Equal("Allocate", AttributeOf(copy, "LabelText") ?? "<null>", "REQ-10/11: the moved copy has the new label.");
+        Expect.True(CustomActions(diff).All(action => AttributeOf(action, "Id") != "Mscrm.Form.tn_example.Assign.Override.CustomAction"), "REQ-11: a move is one hide + one copy, with no separate override.");
     }
 
     // ---- REQ-12: groups, flyouts, split buttons, tabs ----
@@ -864,26 +864,26 @@ public sealed class RibbonDiffMergerMappingTests
         var diff = MergeOk(Definition(Form(groups: [ExtensionsGroup()])));
 
         var groupAction = CustomAction(diff, "tn.tn_example.Form.Extensions.CustomAction");
-        Expect.Equal("Mscrm.Form.tn_example.MainTab.Groups._children", Attr(groupAction, "Location") ?? "<null>", "REQ-12: the group is added to the tab's Groups.");
-        Expect.Equal("30", Attr(groupAction, "Sequence") ?? "<null>", "REQ-12: after Management (20) and before Collaborate (40).");
+        Expect.Equal("Mscrm.Form.tn_example.MainTab.Groups._children", AttributeOf(groupAction, "Location") ?? "<null>", "REQ-12: the group is added to the tab's Groups.");
+        Expect.Equal("30", AttributeOf(groupAction, "Sequence") ?? "<null>", "REQ-12: after Management (20) and before Collaborate (40).");
         var group = Payload(groupAction);
         Expect.Equal("Group", group.Name.LocalName, "REQ-12: the payload is a <Group>.");
-        Expect.Equal("tn.tn_example.Form.Extensions", Attr(group, "Id") ?? "<null>", "REQ-12: the group id.");
-        Expect.Equal("Mscrm.Templates.Flexible2", Attr(group, "Template") ?? "<null>", "REQ-12: without a template none of the group's controls render, so the default is Flexible2.");
-        Expect.Equal("Extensions", Attr(group, "Title") ?? "<null>", "REQ-12: the title.");
-        Expect.Equal("tn.tn_example.Form.Extensions.Controls", Attr(group.Element("Controls") ?? new XElement("missing"), "Id") ?? "<null>", "REQ-12: the group holds a <Controls Id=\"<group>.Controls\">.");
+        Expect.Equal("tn.tn_example.Form.Extensions", AttributeOf(group, "Id") ?? "<null>", "REQ-12: the group id.");
+        Expect.Equal("Mscrm.Templates.Flexible2", AttributeOf(group, "Template") ?? "<null>", "REQ-12: without a template none of the group's controls render, so the default is Flexible2.");
+        Expect.Equal("Extensions", AttributeOf(group, "Title") ?? "<null>", "REQ-12: the title.");
+        Expect.Equal("tn.tn_example.Form.Extensions.Controls", AttributeOf(group.Element("Controls") ?? new XElement("missing"), "Id") ?? "<null>", "REQ-12: the group holds a <Controls Id=\"<group>.Controls\">.");
 
         var maxSizeAction = CustomAction(diff, "tn.tn_example.Form.Extensions.MaxSize.CustomAction");
-        Expect.Equal("Mscrm.Form.tn_example.MainTab.Scaling._children", Attr(maxSizeAction, "Location") ?? "<null>", "REQ-12: the MaxSize is added to the tab's Scaling.");
+        Expect.Equal("Mscrm.Form.tn_example.MainTab.Scaling._children", AttributeOf(maxSizeAction, "Location") ?? "<null>", "REQ-12: the MaxSize is added to the tab's Scaling.");
         var maxSize = Payload(maxSizeAction);
-        Expect.Sequence(["MaxSize", "tn.tn_example.Form.Extensions.MaxSize", "tn.tn_example.Form.Extensions", "LargeMedium"], [maxSize.Name.LocalName, Attr(maxSize, "Id")!, Attr(maxSize, "GroupId")!, Attr(maxSize, "Size")!], "REQ-12: <MaxSize Id GroupId Size=\"LargeMedium\">.");
+        Expect.Sequence(["MaxSize", "tn.tn_example.Form.Extensions.MaxSize", "tn.tn_example.Form.Extensions", "LargeMedium"], [maxSize.Name.LocalName, AttributeOf(maxSize, "Id")!, AttributeOf(maxSize, "GroupId")!, AttributeOf(maxSize, "Size")!], "REQ-12: <MaxSize Id GroupId Size=\"LargeMedium\">.");
         var scaleAction = CustomAction(diff, "tn.tn_example.Form.Extensions.Scale.CustomAction");
         var scale = Payload(scaleAction);
-        Expect.Sequence(["Scale", "tn.tn_example.Form.Extensions.Scale", "tn.tn_example.Form.Extensions", "Popup"], [scale.Name.LocalName, Attr(scale, "Id")!, Attr(scale, "GroupId")!, Attr(scale, "Size")!], "REQ-12: <Scale Id GroupId Size=\"Popup\"> so the group can collapse.");
+        Expect.Sequence(["Scale", "tn.tn_example.Form.Extensions.Scale", "tn.tn_example.Form.Extensions", "Popup"], [scale.Name.LocalName, AttributeOf(scale, "Id")!, AttributeOf(scale, "GroupId")!, AttributeOf(scale, "Size")!], "REQ-12: <Scale Id GroupId Size=\"Popup\"> so the group can collapse.");
 
         var tab = Effective().FindGroup("Mscrm.Form.tn_example.MainTab.Save")!.Value.Tab;
-        Expect.True(int.Parse(Attr(maxSize, "Sequence")!) > 0 && !tab.MaxSizeSequences.Contains(int.Parse(Attr(maxSize, "Sequence")!)), $"REQ-12: the MaxSize's sequence should be positive and not collide with the tab's existing MaxSize sequences ({string.Join(", ", tab.MaxSizeSequences)}).");
-        Expect.True(int.Parse(Attr(scale, "Sequence")!) > 0 && !tab.ScaleSequences.Contains(int.Parse(Attr(scale, "Sequence")!)), $"REQ-12: the Scale's sequence should be positive and not collide with the tab's existing Scale sequences ({string.Join(", ", tab.ScaleSequences)}).");
+        Expect.True(int.Parse(AttributeOf(maxSize, "Sequence")!) > 0 && !tab.MaxSizeSequences.Contains(int.Parse(AttributeOf(maxSize, "Sequence")!)), $"REQ-12: the MaxSize's sequence should be positive and not collide with the tab's existing MaxSize sequences ({string.Join(", ", tab.MaxSizeSequences)}).");
+        Expect.True(int.Parse(AttributeOf(scale, "Sequence")!) > 0 && !tab.ScaleSequences.Contains(int.Parse(AttributeOf(scale, "Sequence")!)), $"REQ-12: the Scale's sequence should be positive and not collide with the tab's existing Scale sequences ({string.Join(", ", tab.ScaleSequences)}).");
     }
 
     [Fact]
@@ -892,7 +892,7 @@ public sealed class RibbonDiffMergerMappingTests
     {
         var diff = MergeOk(Definition(Form(groups: [ExtensionsGroup(group => group.After = null)])));
 
-        Expect.Equal("50", Attr(CustomAction(diff, "tn.tn_example.Form.Extensions.CustomAction"), "Sequence") ?? "<null>", "REQ-12: last in the tab is Collaborate's 40 + 10.");
+        Expect.Equal("50", AttributeOf(CustomAction(diff, "tn.tn_example.Form.Extensions.CustomAction"), "Sequence") ?? "<null>", "REQ-12: last in the tab is Collaborate's 40 + 10.");
     }
 
     [Fact]
@@ -901,7 +901,7 @@ public sealed class RibbonDiffMergerMappingTests
     {
         var diff = MergeOk(Definition(Form(groups: [ExtensionsGroup(group => { group.After = null; group.Before = "Mscrm.Form.tn_example.MainTab.Collaborate"; })])));
 
-        Expect.Equal("30", Attr(CustomAction(diff, "tn.tn_example.Form.Extensions.CustomAction"), "Sequence") ?? "<null>", "REQ-12: between Management (20) and Collaborate (40).");
+        Expect.Equal("30", AttributeOf(CustomAction(diff, "tn.tn_example.Form.Extensions.CustomAction"), "Sequence") ?? "<null>", "REQ-12: between Management (20) and Collaborate (40).");
     }
 
     // REQ-12: "A flyout "Actions" with two child buttons". A flyout is a FlyoutAnchor whose Menu > MenuSection > Controls holds the items, numbered 10, 20 by default.
@@ -920,7 +920,7 @@ public sealed class RibbonDiffMergerMappingTests
             button.Command = Reference("Mscrm.SavePrimary");
             button.Items =
             [
-                new RibbonMenuItem { Id = "tn.tn_example.Form.Actions.Escalate", Label = Label("Escalate"), Command = Js("TnExample.escalate", Library, Crm("PrimaryControl")) },
+                new RibbonMenuItem { Id = "tn.tn_example.Form.Actions.Escalate", Label = Label("Escalate"), Command = JavaScriptCommand("TnExample.escalate", Library, Crm("PrimaryControl")) },
                 new RibbonMenuItem { Id = "tn.tn_example.Form.Actions.Withdraw", Label = Label("Withdraw"), Command = Reference("Mscrm.SavePrimary") },
             ];
         });
@@ -929,15 +929,15 @@ public sealed class RibbonDiffMergerMappingTests
 
         var anchor = Payload(CustomAction(diff, "tn.tn_example.Form.Actions.CustomAction"));
         Expect.Equal("FlyoutAnchor", anchor.Name.LocalName, "REQ-12: a flyout is a <FlyoutAnchor>.");
-        Expect.Equal("Actions", Attr(anchor, "LabelText") ?? "<null>", "REQ-12: the flyout's label.");
+        Expect.Equal("Actions", AttributeOf(anchor, "LabelText") ?? "<null>", "REQ-12: the flyout's label.");
         var menu = anchor.Element("Menu")!;
-        Expect.Equal("tn.tn_example.Form.Actions.Menu", Attr(menu, "Id") ?? "<null>", "REQ-12: <Menu Id=\"<id>.Menu\">.");
+        Expect.Equal("tn.tn_example.Form.Actions.Menu", AttributeOf(menu, "Id") ?? "<null>", "REQ-12: <Menu Id=\"<id>.Menu\">.");
         var section = menu.Element("MenuSection")!;
-        Expect.Sequence(["tn.tn_example.Form.Actions.MenuSection", "10", "Menu16"], [Attr(section, "Id")!, Attr(section, "Sequence")!, Attr(section, "DisplayMode")!], "REQ-12: <MenuSection Id=\"<id>.MenuSection\" Sequence=\"10\" DisplayMode=\"Menu16\">.");
+        Expect.Sequence(["tn.tn_example.Form.Actions.MenuSection", "10", "Menu16"], [AttributeOf(section, "Id")!, AttributeOf(section, "Sequence")!, AttributeOf(section, "DisplayMode")!], "REQ-12: <MenuSection Id=\"<id>.MenuSection\" Sequence=\"10\" DisplayMode=\"Menu16\">.");
         var controls = section.Element("Controls")!;
-        Expect.Equal("tn.tn_example.Form.Actions.MenuSection.Controls", Attr(controls, "Id") ?? "<null>", "REQ-12: <Controls Id=\"<id>.MenuSection.Controls\">.");
-        Expect.Sequence(["tn.tn_example.Form.Actions.Escalate=10", "tn.tn_example.Form.Actions.Withdraw=20"], controls.Elements("Button").Select(button => $"{Attr(button, "Id")}={Attr(button, "Sequence")}").ToList(), "REQ-12: the two child buttons, numbered 10 and 20 in the order listed.");
-        Expect.Equal("tn.tn_example.Form.Actions.Escalate.Command", Attr(controls.Elements("Button").First(), "Command") ?? "<null>", "REQ-12: a child's own command is \"<item id>.Command\".");
+        Expect.Equal("tn.tn_example.Form.Actions.MenuSection.Controls", AttributeOf(controls, "Id") ?? "<null>", "REQ-12: <Controls Id=\"<id>.MenuSection.Controls\">.");
+        Expect.Sequence(["tn.tn_example.Form.Actions.Escalate=10", "tn.tn_example.Form.Actions.Withdraw=20"], controls.Elements("Button").Select(button => $"{AttributeOf(button, "Id")}={AttributeOf(button, "Sequence")}").ToList(), "REQ-12: the two child buttons, numbered 10 and 20 in the order listed.");
+        Expect.Equal("tn.tn_example.Form.Actions.Escalate.Command", AttributeOf(controls.Elements("Button").First(), "Command") ?? "<null>", "REQ-12: a child's own command is \"<item id>.Command\".");
         Expect.True(Command(diff, "tn.tn_example.Form.Actions.Escalate.Command").Element("Actions")!.Elements("JavaScriptFunction").Any(), "REQ-12: the child's command is defined.");
     }
 
@@ -958,7 +958,7 @@ public sealed class RibbonDiffMergerMappingTests
 
         var diff = MergeOk(Definition(Form(buttons: [flyout])));
 
-        Expect.Equal("tn.tn_example.Form.Actions.Command", Attr(Payload(CustomAction(diff, "tn.tn_example.Form.Actions.CustomAction")), "Command") ?? "<null>", "REQ-12: the flyout should point at a generated command, or it will not render.");
+        Expect.Equal("tn.tn_example.Form.Actions.Command", AttributeOf(Payload(CustomAction(diff, "tn.tn_example.Form.Actions.CustomAction")), "Command") ?? "<null>", "REQ-12: the flyout should point at a generated command, or it will not render.");
         var command = Command(diff, "tn.tn_example.Form.Actions.Command");
         Expect.True(!command.Element("EnableRules")!.HasElements && !command.Element("DisplayRules")!.HasElements && !command.Element("Actions")!.HasElements, "REQ-12: the generated command has empty rules and an empty <Actions/>.");
     }
@@ -982,7 +982,7 @@ public sealed class RibbonDiffMergerMappingTests
 
         var control = Payload(CustomAction(diff, "tn.tn_example.Form.Decide.CustomAction"));
         Expect.Equal("SplitButton", control.Name.LocalName, "REQ-12: a split button is a <SplitButton>.");
-        Expect.Equal("Mscrm.SavePrimary", Attr(control, "Command") ?? "<null>", "REQ-12: the split button keeps its own command.");
+        Expect.Equal("Mscrm.SavePrimary", AttributeOf(control, "Command") ?? "<null>", "REQ-12: the split button keeps its own command.");
         Expect.Equal(1, control.Descendants("Button").Count(), "REQ-12: its menu holds the child button.");
     }
 
@@ -999,10 +999,10 @@ public sealed class RibbonDiffMergerMappingTests
 
         var flyoutAction = CustomAction(diff, "tn.tn_example.Form.Actions.CustomAction");
         var splitAction = CustomAction(diff, "tn.tn_example.Form.Decide.CustomAction");
-        Expect.Equal("tn.tn_example.Form.Extensions.Controls._children", Attr(flyoutAction, "Location") ?? "<null>", "REQ-12: the flyout goes into the new group's Controls.");
-        Expect.Equal("100", Attr(flyoutAction, "Sequence") ?? "<null>", "REQ-12: the first control in the new, empty group is 100.");
-        Expect.Equal("tn.tn_example.Form.Extensions.Controls._children", Attr(splitAction, "Location") ?? "<null>", "REQ-12: the split button follows its anchor into the same group.");
-        Expect.Equal("110", Attr(splitAction, "Sequence") ?? "<null>", "REQ-12: after the flyout (100) as the last control is 110, even though the split button is listed first.");
+        Expect.Equal("tn.tn_example.Form.Extensions.Controls._children", AttributeOf(flyoutAction, "Location") ?? "<null>", "REQ-12: the flyout goes into the new group's Controls.");
+        Expect.Equal("100", AttributeOf(flyoutAction, "Sequence") ?? "<null>", "REQ-12: the first control in the new, empty group is 100.");
+        Expect.Equal("tn.tn_example.Form.Extensions.Controls._children", AttributeOf(splitAction, "Location") ?? "<null>", "REQ-12: the split button follows its anchor into the same group.");
+        Expect.Equal("110", AttributeOf(splitAction, "Sequence") ?? "<null>", "REQ-12: after the flyout (100) as the last control is 110, even though the split button is listed first.");
     }
 
     // REQ-12 (amended, user-approved): "New tabs are NOT supported: `tabs:` is rejected with a clear error (live test showed they never render)" (validation error 23).

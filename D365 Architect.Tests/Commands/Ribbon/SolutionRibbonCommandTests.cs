@@ -83,7 +83,7 @@ public sealed class SolutionRibbonCommandTests : IDisposable
         return folder;
     }
 
-    private static RibbonDefinition ExtendButtonFile() => Definition(RibbonFixtures.Form(buttons: [new RibbonButton { Id = "tn.tn_example.Form.Extend", Label = Label("Extend"), After = SaveAndClose, Command = Js("TnExample.extend", "tn_/scripts/tn_example.js", Crm("PrimaryControl")) }]));
+    private static RibbonDefinition ExtendButtonFile() => Definition(RibbonFixtures.Form(buttons: [new RibbonButton { Id = "tn.tn_example.Form.Extend", Label = Label("Extend"), After = SaveAndClose, Command = JavaScriptCommand("TnExample.extend", "tn_/scripts/tn_example.js", Crm("PrimaryControl")) }]));
 
     // REQ-19: "`solution import --whatif` shows the diff and writes nothing."
     [Fact]
@@ -167,11 +167,11 @@ public sealed class SolutionRibbonCommandTests : IDisposable
 
         Expect.Equal(0, exitCode, $"REQ-14: the import should succeed (--allow-removals {allowRemovals}). Output: <{console.Output}>");
         var written = Assert.Single(gateway.Written).Diff;
-        var sampleKept = CustomActions(written).Any(action => Attr(action, "Id") == "tn.tn_example.Form.Sample.CustomAction");
+        var sampleKept = CustomActions(written).Any(action => AttributeOf(action, "Id") == "tn.tn_example.Form.Sample.CustomAction");
         Expect.True(sampleKept != allowRemovals, allowRemovals
             ? "REQ-14: with --allow-removals the live Sample button, which the file doesn't claim, is removed."
             : "REQ-14: without --allow-removals the live Sample button is kept.");
-        Expect.True(CustomActions(written).Any(action => Attr(action, "Id") == "tn.tn_example.Form.Extend.CustomAction"), "REQ-19: the file's own button is written either way.");
+        Expect.True(CustomActions(written).Any(action => AttributeOf(action, "Id") == "tn.tn_example.Form.Extend.CustomAction"), "REQ-19: the file's own button is written either way.");
     }
 
     // ---- the command bar reminder ----

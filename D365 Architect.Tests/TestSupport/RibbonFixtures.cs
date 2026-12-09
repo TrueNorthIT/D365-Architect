@@ -198,9 +198,9 @@ internal static class RibbonFixtures
 
     public static RibbonParameter Crm(string name) => new() { Crm = name };
 
-    public static RibbonParameter Str(string value) => new() { String = value };
+    public static RibbonParameter StringParameter(string value) => new() { String = value };
 
-    public static RibbonCommand Js(string function, string library, params RibbonParameter[] parameters) => new() { Function = function, Library = library, Parameters = parameters };
+    public static RibbonCommand JavaScriptCommand(string function, string library, params RibbonParameter[] parameters) => new() { Function = function, Library = library, Parameters = parameters };
 
     public static RibbonCommand Reference(string commandId) => new() { Id = commandId, IsReference = true };
 
@@ -208,32 +208,32 @@ internal static class RibbonFixtures
 
     public static IReadOnlyList<XElement> CustomActions(XElement diff) => diff.Element("CustomActions")?.Elements("CustomAction").ToList() ?? [];
 
-    public static string? Attr(XElement element, string name) => (string?)element.Attribute(name);
+    public static string? AttributeOf(XElement element, string name) => (string?)element.Attribute(name);
 
     public static string DescribeCustomActions(XElement diff) =>
-        string.Join(", ", diff.Element("CustomActions")?.Elements().Select(element => element.Name.LocalName + ":" + (Attr(element, "Id") ?? Attr(element, "HideActionId"))) ?? []);
+        string.Join(", ", diff.Element("CustomActions")?.Elements().Select(element => element.Name.LocalName + ":" + (AttributeOf(element, "Id") ?? AttributeOf(element, "HideActionId"))) ?? []);
 
     /// <summary>The <c>CustomAction</c> with this id, failing the test with the ids that are there when it is missing.</summary>
     public static XElement CustomAction(XElement diff, string id) =>
-        CustomActions(diff).SingleOrDefault(action => Attr(action, "Id") == id) ?? throw Failure($"expected a CustomAction '{id}' in the diff. It has: <{DescribeCustomActions(diff)}>.");
+        CustomActions(diff).SingleOrDefault(action => AttributeOf(action, "Id") == id) ?? throw Failure($"expected a CustomAction '{id}' in the diff. It has: <{DescribeCustomActions(diff)}>.");
 
     /// <summary>The one control (<c>Button</c>, <c>FlyoutAnchor</c>, <c>Group</c>, <c>MaxSize</c>...) a CustomAction adds.</summary>
     public static XElement Payload(XElement customAction) => customAction.Element("CommandUIDefinition")!.Elements().Single();
 
     public static IReadOnlyList<XElement> Hides(XElement diff) => diff.Element("CustomActions")?.Elements("HideCustomAction").ToList() ?? [];
 
-    public static XElement? HideOf(XElement diff, string location) => Hides(diff).SingleOrDefault(hide => Attr(hide, "Location") == location);
+    public static XElement? HideOf(XElement diff, string location) => Hides(diff).SingleOrDefault(hide => AttributeOf(hide, "Location") == location);
 
     public static XElement Command(XElement diff, string id) =>
-        diff.Element("CommandDefinitions")?.Elements("CommandDefinition").SingleOrDefault(command => Attr(command, "Id") == id)
-        ?? throw Failure($"expected a CommandDefinition '{id}' in the diff. It has: <{string.Join(", ", diff.Element("CommandDefinitions")?.Elements().Select(command => Attr(command, "Id")) ?? [])}>.");
+        diff.Element("CommandDefinitions")?.Elements("CommandDefinition").SingleOrDefault(command => AttributeOf(command, "Id") == id)
+        ?? throw Failure($"expected a CommandDefinition '{id}' in the diff. It has: <{string.Join(", ", diff.Element("CommandDefinitions")?.Elements().Select(command => AttributeOf(command, "Id")) ?? [])}>.");
 
     public static XElement? Rule(XElement diff, string section, string id) =>
-        diff.Element("RuleDefinitions")?.Element(section)?.Elements().SingleOrDefault(rule => Attr(rule, "Id") == id);
+        diff.Element("RuleDefinitions")?.Element(section)?.Elements().SingleOrDefault(rule => AttributeOf(rule, "Id") == id);
 
     public static XElement LocLabel(XElement diff, string id) =>
-        diff.Element("LocLabels")?.Elements("LocLabel").SingleOrDefault(label => Attr(label, "Id") == id)
-        ?? throw Failure($"expected a LocLabel '{id}' in the diff. It has: <{string.Join(", ", diff.Element("LocLabels")?.Elements().Select(label => Attr(label, "Id")) ?? [])}>.");
+        diff.Element("LocLabels")?.Elements("LocLabel").SingleOrDefault(label => AttributeOf(label, "Id") == id)
+        ?? throw Failure($"expected a LocLabel '{id}' in the diff. It has: <{string.Join(", ", diff.Element("LocLabels")?.Elements().Select(label => AttributeOf(label, "Id")) ?? [])}>.");
 
     /// <summary>A fragment's identity as the merge keys it (<c>docs/ribbon-design.md</c>, "Merge algorithm"): its inner control id for a CustomAction, its Location for a hide, else its Id.</summary>
     public static IReadOnlyList<string> FragmentKeys(XElement diff)
@@ -241,11 +241,11 @@ internal static class RibbonFixtures
         var keys = new List<string>();
         foreach (var action in diff.Element("CustomActions")?.Elements() ?? [])
         {
-            keys.Add(action.Name == "HideCustomAction" ? $"hide:{Attr(action, "Location")}" : $"action:{Attr(action, "Id")}");
+            keys.Add(action.Name == "HideCustomAction" ? $"hide:{AttributeOf(action, "Location")}" : $"action:{AttributeOf(action, "Id")}");
         }
 
-        keys.AddRange((diff.Element("CommandDefinitions")?.Elements() ?? []).Select(command => $"command:{Attr(command, "Id")}"));
-        keys.AddRange((diff.Element("LocLabels")?.Elements() ?? []).Select(label => $"label:{Attr(label, "Id")}"));
+        keys.AddRange((diff.Element("CommandDefinitions")?.Elements() ?? []).Select(command => $"command:{AttributeOf(command, "Id")}"));
+        keys.AddRange((diff.Element("LocLabels")?.Elements() ?? []).Select(label => $"label:{AttributeOf(label, "Id")}"));
         return keys;
     }
 

@@ -25,12 +25,12 @@ public sealed class RibbonDiffMergerMergeTests
         Id = Extend,
         Label = label is null ? null : Label(label),
         After = SaveAndClose,
-        Command = Js("TnExample.extend", Library, Crm("PrimaryControl")),
+        Command = JavaScriptCommand("TnExample.extend", Library, Crm("PrimaryControl")),
     };
 
     private static RibbonDefinition ExtendOnly(string? label = "Extend") => Definition(Form(buttons: [ExtendButton(label)]));
 
-    private static bool HasAction(XElement diff, string customActionId) => CustomActions(diff).Any(action => Attr(action, "Id") == customActionId);
+    private static bool HasAction(XElement diff, string customActionId) => CustomActions(diff).Any(action => AttributeOf(action, "Id") == customActionId);
 
     // ---- REQ-15: merge, never overwrite ----
 
@@ -75,8 +75,8 @@ public sealed class RibbonDiffMergerMergeTests
 
         Expect.True(result.Errors.Count == 0, $"REQ-15: modifying a control the live diff already overrides is allowed. Errors: <{Describe(result.Errors)}>.");
         var copy = Payload(CustomAction(result.MergedDiff, "Mscrm.Form.tn_example.Assign.Override.CustomAction"));
-        Expect.Equal("Reassign", Attr(copy, "LabelText") ?? "<null>", "REQ-15: the override should now carry the new literal label.");
-        Expect.Equal("33", Attr(copy, "Sequence") ?? "<null>", "REQ-15: the live copy was the base, so the position it already had is kept.");
+        Expect.Equal("Reassign", AttributeOf(copy, "LabelText") ?? "<null>", "REQ-15: the override should now carry the new literal label.");
+        Expect.Equal("33", AttributeOf(copy, "Sequence") ?? "<null>", "REQ-15: the live copy was the base, so the position it already had is kept.");
         Expect.True(HasAction(result.MergedDiff, "tn.tn_example.Form.Sample.CustomAction"), "REQ-15: the Sample button the YAML doesn't mention is kept.");
     }
 
@@ -91,8 +91,8 @@ public sealed class RibbonDiffMergerMergeTests
 
         Expect.True(result.Errors.Count == 0, $"REQ-14: no errors expected. Errors: <{Describe(result.Errors)}>.");
         Expect.True(!HasAction(result.MergedDiff, "tn.tn_example.Form.Sample.CustomAction"), "REQ-14: the unclaimed Sample button should be removed.");
-        Expect.True(result.MergedDiff.Element("CommandDefinitions")!.Elements().All(command => Attr(command, "Id") != "tn.tn_example.Form.Sample.Command"), "REQ-14: its command should be removed with it.");
-        Expect.True(result.MergedDiff.Element("LocLabels")!.Elements().All(label => Attr(label, "Id") != "tn.tn_example.Form.Sample.LabelText"), "REQ-14: and its LocLabel.");
+        Expect.True(result.MergedDiff.Element("CommandDefinitions")!.Elements().All(command => AttributeOf(command, "Id") != "tn.tn_example.Form.Sample.Command"), "REQ-14: its command should be removed with it.");
+        Expect.True(result.MergedDiff.Element("LocLabels")!.Elements().All(label => AttributeOf(label, "Id") != "tn.tn_example.Form.Sample.LabelText"), "REQ-14: and its LocLabel.");
         Expect.True(HideOf(result.MergedDiff, Deactivate) is null, "REQ-14: an unclaimed live hide is removed too.");
         Expect.True(result.Plan.Any(item => item.Action == RibbonPlanAction.Remove && item.FragmentKey.Contains("tn.tn_example.Form.Sample", StringComparison.Ordinal)), $"REQ-14: the plan should list the Sample button as a Remove. Plan: <{DescribePlan(result)}>.");
         Expect.True(HasAction(result.MergedDiff, Extend + ".CustomAction"), "REQ-14: the YAML's own button is still added.");
@@ -187,7 +187,7 @@ public sealed class RibbonDiffMergerMergeTests
     private static RibbonDefinition DefinitionFor(string kind) => kind switch
     {
         "button" => ExtendOnly(),
-        "perLanguageLabel" => Definition(Form(buttons: [new RibbonButton { Id = Extend, Label = Labels((1033, "Extend"), (1036, "Prolonger")), After = SaveAndClose, Command = Js("TnExample.extend", Library, Crm("PrimaryControl")) }])),
+        "perLanguageLabel" => Definition(Form(buttons: [new RibbonButton { Id = Extend, Label = Labels((1033, "Extend"), (1036, "Prolonger")), After = SaveAndClose, Command = JavaScriptCommand("TnExample.extend", Library, Crm("PrimaryControl")) }])),
         "hide" => Definition(Form(hide: [Deactivate])),
         "relabel" => Definition(Form(modify: [new RibbonElementChange { Id = Assign, Label = Label("Allocate") }])),
         "move" => Definition(Form(modify: [new RibbonElementChange { Id = Assign, After = Save }])),
@@ -265,7 +265,7 @@ public sealed class RibbonDiffMergerMergeTests
 
         Expect.Sequence(["CustomActions", "Templates", "CommandDefinitions", "RuleDefinitions", "LocLabels"], diff.Elements().Select(element => element.Name.LocalName).ToList(), "the root's sections follow the XSD order, all present even when empty.");
         Expect.Sequence(["TabDisplayRules", "DisplayRules", "EnableRules"], diff.Element("RuleDefinitions")!.Elements().Select(element => element.Name.LocalName).ToList(), "RuleDefinitions holds TabDisplayRules, DisplayRules and EnableRules, always all three.");
-        Expect.Equal("Mscrm.Templates", Attr(diff.Element("Templates")!.Element("RibbonTemplates")!, "Id") ?? "<null>", "the empty template group is the default RibbonTemplates Id=\"Mscrm.Templates\".");
+        Expect.Equal("Mscrm.Templates", AttributeOf(diff.Element("Templates")!.Element("RibbonTemplates")!, "Id") ?? "<null>", "the empty template group is the default RibbonTemplates Id=\"Mscrm.Templates\".");
     }
 
     // Live: each section is stored sorted by id, CustomActions by Id and HideActionId interleaved, so the merged diff is written in that order (ordinal).
@@ -277,11 +277,11 @@ public sealed class RibbonDiffMergerMergeTests
 
         var diff = MergeOk(yaml, LiveDiffBasic(), liveDiffApplied: true);
 
-        var actionIds = diff.Element("CustomActions")!.Elements().Select(element => Attr(element, "Id") ?? Attr(element, "HideActionId")!).ToList();
+        var actionIds = diff.Element("CustomActions")!.Elements().Select(element => AttributeOf(element, "Id") ?? AttributeOf(element, "HideActionId")!).ToList();
         Expect.Sequence(actionIds.OrderBy(id => id, StringComparer.Ordinal).ToList(), actionIds, "CustomActions should be sorted by Id (HideActionId for a hide), ordinal.");
-        var commandIds = diff.Element("CommandDefinitions")!.Elements().Select(element => Attr(element, "Id")!).ToList();
+        var commandIds = diff.Element("CommandDefinitions")!.Elements().Select(element => AttributeOf(element, "Id")!).ToList();
         Expect.Sequence(commandIds.OrderBy(id => id, StringComparer.Ordinal).ToList(), commandIds, "CommandDefinitions should be sorted by Id, ordinal.");
-        var labelIds = diff.Element("LocLabels")!.Elements().Select(element => Attr(element, "Id")!).ToList();
+        var labelIds = diff.Element("LocLabels")!.Elements().Select(element => AttributeOf(element, "Id")!).ToList();
         Expect.Sequence(labelIds.OrderBy(id => id, StringComparer.Ordinal).ToList(), labelIds, "LocLabels should be sorted by Id, ordinal.");
     }
 

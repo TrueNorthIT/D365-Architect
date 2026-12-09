@@ -338,8 +338,8 @@ public sealed class ImportSolutionCommand(
 
         public async Task<SolutionImportStepOutcome> RunAsync(SolutionImportStage stage, string assetPath, CancellationToken cancellationToken)
         {
-            var item = new SolutionImportItem(assetPath, (printUnchanged, ct) =>
-                _command.PreviewStepAsync(_settings, stage, assetPath, printUnchanged, _pendingChoiceNames, _securityBatch, () => _ribbonPublished = true, ct));
+            var item = new SolutionImportItem(assetPath, (printUnchanged, stepCancellationToken) =>
+                _command.PreviewStepAsync(_settings, stage, assetPath, printUnchanged, _pendingChoiceNames, _securityBatch, () => _ribbonPublished = true, stepCancellationToken));
             return await _flow.PreviewAsync(item, cancellationToken) == ImportOutcome.Failed
                 ? SolutionImportStepOutcome.Failed
                 : SolutionImportStepOutcome.Succeeded;

@@ -29,7 +29,7 @@ public sealed class RibbonImportServiceTests
         return (new RibbonImportService(gateway, new RibbonDiffMerger(), client, new RecordingRibbonWarningReporter()), gateway, client);
     }
 
-    private static RibbonDefinition ExtendOnly(string label = "Extend") => Definition(Form(buttons: [new RibbonButton { Id = Extend, Label = Label(label), After = SaveAndClose, Command = Js("TnExample.extend", "tn_/scripts/tn_example.js", Crm("PrimaryControl")) }]));
+    private static RibbonDefinition ExtendOnly(string label = "Extend") => Definition(Form(buttons: [new RibbonButton { Id = Extend, Label = Label(label), After = SaveAndClose, Command = JavaScriptCommand("TnExample.extend", "tn_/scripts/tn_example.js", Crm("PrimaryControl")) }]));
 
     private static Task<RibbonImportPreview> Preview(RibbonImportService service, RibbonDefinition yaml, RibbonImportOptions? options = null) =>
         service.PreviewAsync(EnvironmentUrl, "token", yaml, options ?? NoSolution, CancellationToken.None);
@@ -49,7 +49,7 @@ public sealed class RibbonImportServiceTests
         Expect.True(Equivalent(preview.Live.RibbonDiffXml, LiveDiffBasic()), "REQ-15: the preview carries the live diff it merged into.");
         Expect.True(preview.Merge.Errors.Count == 0, $"REQ-15: no errors expected. Errors: <{Describe(preview.Merge.Errors)}>.");
         Expect.True(preview.Merge.HasChanges, "REQ-15: a new button is a change.");
-        Expect.True(CustomActions(preview.Merge.MergedDiff).Any(action => Attr(action, "Id") == Extend + ".CustomAction") && CustomActions(preview.Merge.MergedDiff).Any(action => Attr(action, "Id") == "tn.tn_example.Form.Sample.CustomAction"), "REQ-15: the merged diff holds the new button and the live one the YAML didn't mention.");
+        Expect.True(CustomActions(preview.Merge.MergedDiff).Any(action => AttributeOf(action, "Id") == Extend + ".CustomAction") && CustomActions(preview.Merge.MergedDiff).Any(action => AttributeOf(action, "Id") == "tn.tn_example.Form.Sample.CustomAction"), "REQ-15: the merged diff holds the new button and the live one the YAML didn't mention.");
     }
 
     // Only the ribbons the file names are read (RetrieveEntityRibbon is slow).
@@ -607,7 +607,7 @@ public sealed class RibbonImportServiceTests
             fakeGateway.Effective = location => EffectiveRibbonParser.Parse(ApplyDiff(Text(EffectiveFileName(location)), holder!.LiveDiff), location);
         });
         var yaml = Definition(Form(
-            buttons: [new RibbonButton { Id = Extend, Label = Labels((1033, "Extend"), (1036, "Prolonger")), After = SaveAndClose, Command = Js("TnExample.extend", "tn_/scripts/tn_example.js", Crm("PrimaryControl")) }],
+            buttons: [new RibbonButton { Id = Extend, Label = Labels((1033, "Extend"), (1036, "Prolonger")), After = SaveAndClose, Command = JavaScriptCommand("TnExample.extend", "tn_/scripts/tn_example.js", Crm("PrimaryControl")) }],
             hide: [Deactivate],
             modify: [new RibbonElementChange { Id = Assign, After = Save, Label = Label("Allocate") }]));
         var first = await Preview(service, yaml);

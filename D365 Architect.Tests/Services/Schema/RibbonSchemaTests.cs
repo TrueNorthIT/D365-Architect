@@ -30,13 +30,13 @@ public sealed class RibbonSchemaTests
         {
             switch (current)
             {
-                case JsonObject obj:
-                    if (obj["properties"] is JsonObject properties && properties[name] is not null)
+                case JsonObject jsonObject:
+                    if (jsonObject["properties"] is JsonObject properties && properties[name] is not null)
                     {
-                        return obj;
+                        return jsonObject;
                     }
 
-                    return obj.Select(entry => Search(entry.Value, name)).FirstOrDefault(result => result is not null);
+                    return jsonObject.Select(entry => Search(entry.Value, name)).FirstOrDefault(result => result is not null);
                 case JsonArray array:
                     return array.Select(item => Search(item, name)).FirstOrDefault(result => result is not null);
                 default:
@@ -125,13 +125,13 @@ public sealed class RibbonSchemaTests
         {
             switch (current)
             {
-                case JsonObject obj:
-                    if (obj["properties"] is JsonObject properties && properties["parameters"]?["items"] is { } items)
+                case JsonObject jsonObject:
+                    if (jsonObject["properties"] is JsonObject properties && properties["parameters"]?["items"] is { } items)
                     {
                         found.Add(items);
                     }
 
-                    foreach (var entry in obj)
+                    foreach (var entry in jsonObject)
                     {
                         Collect(entry.Value);
                     }

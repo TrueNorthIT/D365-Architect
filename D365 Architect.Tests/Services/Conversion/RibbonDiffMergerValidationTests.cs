@@ -22,7 +22,7 @@ public sealed class RibbonDiffMergerValidationTests
     private static RibbonButton Button(string id = Extend, string? after = SaveAndClose, string? group = null, int? sequence = null, RibbonCommand? command = null, string? type = null, IReadOnlyList<RibbonMenuItem>? items = null, RibbonLabel? label = null) => new()
     {
         Id = id, After = after, Group = group, Sequence = sequence, Type = type, Items = items, Label = label ?? Label("Extend"),
-        Command = command ?? Js("TnExample.extend", Library, Crm("PrimaryControl")),
+        Command = command ?? JavaScriptCommand("TnExample.extend", Library, Crm("PrimaryControl")),
     };
 
     private static RibbonDefinition Buttons(params RibbonButton[] buttons) => Definition(Form(buttons: buttons));
@@ -75,7 +75,7 @@ public sealed class RibbonDiffMergerValidationTests
     [Trait("Requirement", "REQ-17")]
     public void Merge_ABeforeTargetThatDoesNotExist_IsRefused()
     {
-        var yaml = Buttons(new RibbonButton { Id = Extend, Before = "Mscrm.Nonexistent", Label = Label("Extend"), Command = Js("TnExample.extend", Library) });
+        var yaml = Buttons(new RibbonButton { Id = Extend, Before = "Mscrm.Nonexistent", Label = Label("Extend"), Command = JavaScriptCommand("TnExample.extend", Library) });
 
         AssertError(ErrorsOf(yaml), "3 before target", "before", "Mscrm.Nonexistent", "not found");
     }
@@ -290,7 +290,7 @@ public sealed class RibbonDiffMergerValidationTests
     [Trait("Requirement", "REQ-17")]
     public void Merge_ACrmParameterThatIsNotInTheList_IsRefusedNamingIt()
     {
-        var command = Js("TnExample.extend", Library, Crm("PrimaryControlz"));
+        var command = JavaScriptCommand("TnExample.extend", Library, Crm("PrimaryControlz"));
 
         AssertError(ErrorsOf(Buttons(Button(command: command))), "19 crm parameter", Extend, "PrimaryControlz");
     }
@@ -303,7 +303,7 @@ public sealed class RibbonDiffMergerValidationTests
     [InlineData("TnExample extend")]
     public void Merge_AFunctionThatIsNotAJavaScriptIdentifierPath_IsRefused(string function)
     {
-        var command = Js(function, Library, Crm("PrimaryControl"));
+        var command = JavaScriptCommand(function, Library, Crm("PrimaryControl"));
 
         AssertError(ErrorsOf(Buttons(Button(command: command))), $"20 function '{function}'", Extend, "function");
     }
@@ -364,7 +364,7 @@ public sealed class RibbonDiffMergerValidationTests
             Label = Label("Extend"),
             After = anchorKey == "after" ? Deactivate : null,
             Before = anchorKey == "before" ? Deactivate : null,
-            Command = Js("TnExample.extend", Library, Crm("PrimaryControl")),
+            Command = JavaScriptCommand("TnExample.extend", Library, Crm("PrimaryControl")),
         };
 
         var errors = ErrorsOf(Buttons(button), LiveDiffBasic(), liveDiffApplied: true);
@@ -409,7 +409,7 @@ public sealed class RibbonDiffMergerValidationTests
             Label = Label("Extend"),
             After = anchorKey == "after" ? Save : null,
             Before = anchorKey == "before" ? Save : null,
-            Command = Js("TnExample.extend", Library, Crm("PrimaryControl")),
+            Command = JavaScriptCommand("TnExample.extend", Library, Crm("PrimaryControl")),
         };
 
         var errors = ErrorsOf(Definition(Form(buttons: [button], hide: [Save])));

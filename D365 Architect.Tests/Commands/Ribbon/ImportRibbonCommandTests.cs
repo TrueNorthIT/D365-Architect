@@ -37,7 +37,7 @@ public sealed class ImportRibbonCommandTests : IDisposable
         return path;
     }
 
-    private static RibbonDefinition ExtendOnly() => Definition(Form(buttons: [new RibbonButton { Id = Extend, Label = Label("Extend"), After = SaveAndClose, Command = Js("TnExample.extend", "tn_/scripts/tn_example.js", Crm("PrimaryControl")) }]));
+    private static RibbonDefinition ExtendOnly() => Definition(Form(buttons: [new RibbonButton { Id = Extend, Label = Label("Extend"), After = SaveAndClose, Command = JavaScriptCommand("TnExample.extend", "tn_/scripts/tn_example.js", Crm("PrimaryControl")) }]));
 
     private static (RibbonCliHost Host, FakeRibbonSolutionGateway Gateway) Create(Action<FakeRibbonSolutionGateway>? configure = null)
     {
@@ -84,7 +84,7 @@ public sealed class ImportRibbonCommandTests : IDisposable
 
         Expect.Equal(0, exitCode, $"REQ-13: --yes should import. Output: <{console.Output}>");
         Expect.Equal(1, gateway.Written.Count, "REQ-13: the merged diff is written once.");
-        Expect.True(CustomActions(gateway.Written[0].Diff).Any(action => Attr(action, "Id") == Extend + ".CustomAction"), "REQ-13: and holds the new button.");
+        Expect.True(CustomActions(gateway.Written[0].Diff).Any(action => AttributeOf(action, "Id") == Extend + ".CustomAction"), "REQ-13: and holds the new button.");
     }
 
     // Without --yes the user confirms; "y" imports.
@@ -202,7 +202,7 @@ public sealed class ImportRibbonCommandTests : IDisposable
     {
         var (host, gateway) = Create(EffectiveFollowsTheLiveDiff);
         var yaml = Definition(Form(
-            buttons: [new RibbonButton { Id = Extend, Label = Labels((1033, "Extend"), (1036, "Prolonger")), After = SaveAndClose, Command = Js("TnExample.extend", "tn_/scripts/tn_example.js", Crm("PrimaryControl")) }],
+            buttons: [new RibbonButton { Id = Extend, Label = Labels((1033, "Extend"), (1036, "Prolonger")), After = SaveAndClose, Command = JavaScriptCommand("TnExample.extend", "tn_/scripts/tn_example.js", Crm("PrimaryControl")) }],
             hide: [Deactivate]));
         using (var first = new ConsoleHarness())
         {
@@ -234,7 +234,7 @@ public sealed class ImportRibbonCommandTests : IDisposable
         Expect.Equal(0, exitCode, $"REQ-14: the import should succeed. Output: <{console.Output}>");
         var listed = console.Output.Split('\n').Where(line => line.Contains("would remove", StringComparison.Ordinal)).ToList();
         Expect.True(listed.Any(line => line.Contains("tn.tn_example.Form.Sample", StringComparison.Ordinal)), $"REQ-14: the unclaimed Sample button should be listed as 'would remove'. Lines: <{string.Join(" | ", listed)}>.");
-        Expect.True(CustomActions(gateway.Written.Single().Diff).Any(action => Attr(action, "Id") == "tn.tn_example.Form.Sample.CustomAction"), "REQ-15: the live Sample button is still in what was written.");
+        Expect.True(CustomActions(gateway.Written.Single().Diff).Any(action => AttributeOf(action, "Id") == "tn.tn_example.Form.Sample.CustomAction"), "REQ-15: the live Sample button is still in what was written.");
     }
 
     // REQ-14: "`--allow-removals` removes live fragments no YAML entry claims."
@@ -249,8 +249,8 @@ public sealed class ImportRibbonCommandTests : IDisposable
 
         Expect.Equal(0, exitCode, $"REQ-14: the import should succeed. Output: <{console.Output}>");
         var written = gateway.Written.Single().Diff;
-        Expect.True(CustomActions(written).All(action => Attr(action, "Id") != "tn.tn_example.Form.Sample.CustomAction"), "REQ-14: the unclaimed Sample button should be removed from what is written.");
-        Expect.True(CustomActions(written).Any(action => Attr(action, "Id") == Extend + ".CustomAction"), "REQ-14: the new button is written.");
+        Expect.True(CustomActions(written).All(action => AttributeOf(action, "Id") != "tn.tn_example.Form.Sample.CustomAction"), "REQ-14: the unclaimed Sample button should be removed from what is written.");
+        Expect.True(CustomActions(written).Any(action => AttributeOf(action, "Id") == Extend + ".CustomAction"), "REQ-14: the new button is written.");
     }
 
     // ---- REQ-17: errors ----
@@ -263,7 +263,7 @@ public sealed class ImportRibbonCommandTests : IDisposable
         using var console = new ConsoleHarness();
         var (host, gateway) = Create();
         var yaml = Definition(Form(
-            buttons: [new RibbonButton { Id = Extend, Label = Label("Extend"), After = "Mscrm.Nonexistent", Command = Js("TnExample.extend", "tn_/scripts/tn_example.js", Crm("PrimaryControl")) }],
+            buttons: [new RibbonButton { Id = Extend, Label = Label("Extend"), After = "Mscrm.Nonexistent", Command = JavaScriptCommand("TnExample.extend", "tn_/scripts/tn_example.js", Crm("PrimaryControl")) }],
             hide: ["Mscrm.Form.tn_example.Nonexistent"]));
 
         var exitCode = await Run(host, console, yaml, "--yes");

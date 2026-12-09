@@ -135,8 +135,8 @@ public sealed class RibbonYamlTests
     [Trait("Requirement", "REQ-5")]
     public void RoundTrip_ParametersThatLookLikeOtherKinds_ComeBackAsTheKindTheyWere()
     {
-        RibbonParameter[] parameters = [Crm("PrimaryControl"), Str("PrimaryControl"), Str("x"), Str("true"), Str("3"), new() { Int = 3 }, new() { Bool = true }, new() { Decimal = "1.50" }, Crm("SelectedControlSelectedItemIds")];
-        var definition = Definition(Form(buttons: [new RibbonButton { Id = "tn.tn_example.Form.Extend", Group = SaveGroup, Command = Js("TnExample.log", "tn_/scripts/tn_example.js", parameters) }]));
+        RibbonParameter[] parameters = [Crm("PrimaryControl"), StringParameter("PrimaryControl"), StringParameter("x"), StringParameter("true"), StringParameter("3"), new() { Int = 3 }, new() { Bool = true }, new() { Decimal = "1.50" }, Crm("SelectedControlSelectedItemIds")];
+        var definition = Definition(Form(buttons: [new RibbonButton { Id = "tn.tn_example.Form.Extend", Group = SaveGroup, Command = JavaScriptCommand("TnExample.log", "tn_/scripts/tn_example.js", parameters) }]));
 
         var yaml = RibbonYamlSerializer.ToYaml(definition);
         var again = OnlyButton(FromYaml(yaml)).Command!.Parameters!;
