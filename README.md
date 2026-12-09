@@ -867,6 +867,11 @@ and nothing out-of-the-box. A fragment this tool can't model exactly is kept
 verbatim under `raw`, so exporting and importing again changes nothing. A
 table with no ribbon customisations writes no file and says so.
 
+When the diff adds controls to a group, the table's three published ribbons
+are read too, to tell which containers are groups. If one of those reads fails
+or returns XML that can't be parsed, the command says it couldn't export the
+table's ribbon and why, writes no file, and exits with 1.
+
 ```
 d365architect ribbon export --table account
 ```
@@ -1137,7 +1142,10 @@ Ribbon files go through the same preview as `ribbon import`, with the
 solution's name as its `--solution`: a table not yet in the solution is added
 to it without its subcomponents. `solution export` writes a table's
 `<table>.ribbon.yml` only when the table has ribbon customisations, reading
-every table's ribbon through one temporary solution.
+every table's ribbon through one temporary solution. Every table's ribbon is
+read before any file is written, so if one table's ribbon can't be read (its
+diff, or a published ribbon export needs to place its controls) the whole
+export fails with that error and writes nothing, for any table.
 
 ### `security`
 

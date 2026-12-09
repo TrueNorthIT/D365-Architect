@@ -55,7 +55,7 @@ public sealed class ExportRibbonCommand(IAuthenticationService authenticationSer
             ErrorConsole.Print(exception);
             return 1;
         }
-        catch (Exception exception) when (exception is SolutionNotFoundException or InvalidDataException or InvalidOperationException or HttpRequestException or TimeoutException)
+        catch (Exception exception) when (exception is SolutionNotFoundException or InvalidDataException or InvalidOperationException or HttpRequestException or TimeoutException or System.Xml.XmlException)
         {
             ErrorConsole.Print($"Couldn't export the ribbon of '{settings.Table}': {exception.Message}");
             return 1;

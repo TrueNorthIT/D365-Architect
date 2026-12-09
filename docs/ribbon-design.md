@@ -435,7 +435,12 @@ a diff that adds nothing at a `*.Controls._children` location needs none.
   is itself kept in `raw` (its controls inline, for example), which an import can't place
   into. So `ribbon export` and `solution export` read the table's three effective ribbons
   (`RetrieveEntityRibbon`, one call per ribbon, as import does) when the diff adds anything
-  at a `*.Controls._children` location; `IRibbonDiffReader.Read` takes them.
+  at a `*.Controls._children` location; `IRibbonDiffReader.Read` takes them, and a diff
+  with nothing there makes no `RetrieveEntityRibbon` call. A read that fails, or returns
+  XML that can't be parsed, fails the export without writing a file: `ribbon export`
+  reports it ("Couldn't export the ribbon of 'X': ...", exit code 1), and `solution export`
+  reads every table's ribbon before it writes anything, so one table's failed read stops
+  the whole export and nothing is written for any table.
 - An in-place override is exported as `modify` only when it overrides a control (an element
   a group's `Controls` can hold). An in-place override of a group or a tab goes to `raw`.
 - Added groups are read first (so a control added to one knows whether the group is
