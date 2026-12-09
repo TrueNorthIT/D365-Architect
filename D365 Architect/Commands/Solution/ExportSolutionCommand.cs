@@ -148,10 +148,10 @@ public sealed class ExportSolutionCommand(IAuthenticationService authenticationS
             ErrorConsole.Print(ex);
             return 1;
         }
-        catch (RibbonExportFailedException ex)
+        catch (RibbonExportFailedException ribbonFailure)
         {
             // A table's ribbon read timed out or returned unparseable XML. Every read happens before the first file is written, so nothing has been written.
-            ErrorConsole.Print($"{ex.Message}");
+            ErrorConsole.Print($"{ribbonFailure.Message}");
             return 1;
         }
     }
