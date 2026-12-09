@@ -646,6 +646,9 @@ export rather than writing table XML from scratch.
    import's 10-minute timeout), so it completes after a Ctrl+C too. Nothing is published in
    any of these cases. The original error (or the cancellation) is what the command reports;
    the reset's outcome, including any failure of the reset, is an additional warning.
+   The first Ctrl+C cancels the command's token (`CommandLineHost`) without ending the
+   process, so the reset and the temporary solution's delete run; the command then ends with
+   "Cancelled." and exit code 1. A second Ctrl+C ends the process at once, without them.
 
    With `--solution`, the membership check and adding the table to the solution run after a
    successful write. If either fails, the ribbon has been written but not published, and it

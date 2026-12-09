@@ -470,6 +470,74 @@ public sealed class ImportRibbonCommandTests : IDisposable
         PublishAssertions.NothingPublished(host.Client, "REQ-18: nothing is published after a cancelled write.");
     }
 
+    // docs/ribbon-design.md "Rollback": Ctrl+C during the write is a cancellation the command handles. The interrupt (what Program.cs's ConsoleInterruptSignal raises on
+    // the first Ctrl+C) cancels the token the command tree is given, through CommandLineHost; the write stops, the reset runs on a token of its own, nothing is
+    // published, and the command ends with a "Cancelled" line and exit code 1 instead of an unhandled OperationCanceledException.
+    // Code path: CommandLineHost.RunAsync -> ImportRibbonCommand -> ImportRunner -> RibbonImportService.ApplyAsync (catch, reset) -> CommandLineHost (the ending).
+    [Fact]
+    [Trait("Requirement", "REQ-18")]
+    public async Task RibbonImport_WhenCtrlCIsPressedDuringTheWrite_ResetsPublishesNothingAndEndsCancelledWithExitCode1()
+    {
+        using var console = new ConsoleHarness();
+        var interrupt = new ManualInterruptSignal();
+        var (host, gateway) = Create(fakeGateway =>
+        {
+            fakeGateway.LiveDiff = LiveDiffBasic();
+            fakeGateway.EffectiveIncludesLiveDiff = true;
+            fakeGateway.OnWriteStarted = attempt =>
+            {
+                if (attempt == 1)
+                {
+                    interrupt.Raise();
+                }
+            };
+        });
+        var exitCode = -1;
+
+        var escaped = await Record.ExceptionAsync(async () => exitCode = await host.RunAsync(console, interrupt, "ribbon", "import", "--input", WriteYaml(ExtendOnly()), "--yes"));
+
+        Expect.True(escaped is null, $"REQ-18: a cancelled import ends the command; no exception escapes it. Escaped: <{escaped?.GetType().Name}: {escaped?.Message}>. Output: <{console.Output}>");
+        Expect.Equal(1, exitCode, $"REQ-18: a cancelled import fails the command (exit code 1). Output: <{console.Output}>");
+        Expect.Contains("Cancelled", console.Output, $"REQ-18: the command says it was cancelled. Output: <{console.Output}>");
+        Expect.Equal(2, gateway.WriteAttempts.Count, $"REQ-18: the cancelled write is followed by a reset. Output: <{console.Output}>");
+        Expect.True(gateway.WriteAttempts[0].TokenWasCancelled, "REQ-18: Ctrl+C cancels the token the write was given.");
+        Expect.True(!gateway.WriteAttempts[1].TokenWasCancelled && gateway.WriteAttempts[1].Succeeded, "REQ-18: the reset runs on a token that Ctrl+C didn't cancel.");
+        Expect.True(XNode.DeepEquals(gateway.WriteAttempts[1].Diff, LiveDiffBasic()), "REQ-18: the reset writes exactly the diff the table had before the import.");
+        Expect.Contains("Nothing was published", console.Output, $"REQ-18: the reset's warning is printed. Output: <{console.Output}>");
+        PublishAssertions.NothingPublished(host.Client, "REQ-18: nothing is published after Ctrl+C.");
+    }
+
+    // The same through the real gateway: Ctrl+C while ImportSolution is running. The temporary solution the import created is deleted (on its own token, so after
+    // Ctrl+C too), the reset waits for the import's job, imports the pre-import diff and deletes its own temporary solution, and nothing is published.
+    // Code path: RibbonSolutionGateway.WriteTableRibbonAsync (finally: DeleteTemporarySolutionAsync) under RibbonImportService.ApplyAsync, through CommandLineHost.
+    [Fact]
+    [Trait("Requirement", "REQ-18")]
+    public async Task RibbonImport_WhenCtrlCIsPressedDuringTheSolutionImport_DeletesTheTemporarySolutionsAndResets()
+    {
+        using var console = new ConsoleHarness();
+        var interrupt = new ManualInterruptSignal();
+        var client = ClientServingTheFixtureTable();
+        client.ImportJobStatusOf = _ => new ImportJobStatus(DateTimeOffset.UtcNow);
+        client.OnImportSolutionSent = call =>
+        {
+            if (call == 1)
+            {
+                interrupt.Raise();
+            }
+        };
+        var host = new RibbonCliHost { Client = client };
+
+        var exitCode = await host.RunAsync(console, interrupt, "ribbon", "import", "--input", WriteYaml(ExtendOnly()), "--yes");
+
+        Expect.Equal(1, exitCode, $"REQ-18: a cancelled import fails the command. Output: <{console.Output}>");
+        Expect.Equal(2, client.ImportSolutionCalls.Count, $"REQ-18: the cancelled import is followed by the reset's import. Calls: <{string.Join(", ", client.SolutionCallLog)}>. Output: <{console.Output}>");
+        Expect.True(client.ImportJobStatusCalls.Contains(client.ImportSolutionCalls[0].ImportJobId), "REQ-18: the reset first waits for the cancelled import's job, which may still be running.");
+        var leftOver = client.CreatedSolutions.Keys.Where(name => name.StartsWith("tn_ribbon_", StringComparison.Ordinal)).ToList();
+        Expect.True(leftOver.Count == 0, $"REQ-18: every temporary solution is deleted after Ctrl+C. Left: <{string.Join(", ", leftOver)}>. Calls: <{string.Join(", ", client.SolutionCallLog)}>.");
+        Expect.Contains("Cancelled", console.Output, $"REQ-18: the command says it was cancelled. Output: <{console.Output}>");
+        PublishAssertions.NothingPublished(client, "REQ-18: nothing is published after Ctrl+C.");
+    }
+
     // ---- The plan names fragments by identity, not by merge key ----
 
     // REQ-14: a live diff that holds an in-place override of Assign (relabelled) and a moved copy of Assign has two different fragments with the merge key CustomAction:<Assign>.

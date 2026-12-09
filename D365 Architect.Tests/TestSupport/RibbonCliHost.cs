@@ -12,7 +12,9 @@ namespace D365Architect.Tests.TestSupport;
 /// Runs the real command tree (<see cref="CommandAppConfiguration"/>) for <c>ribbon list|export|import|regenerate-metadata</c>, <c>solution export|import</c>
 /// and <c>schema export</c> the way <c>Program.cs</c> wires them, with only Dataverse (<see cref="Client"/>), sign-in and, optionally, the
 /// ribbon gateway faked. Without <see cref="Gateway"/> the real <see cref="RibbonSolutionGateway"/> runs over <see cref="Client"/>.
-/// Arguments are the command line as typed. Exceptions propagate, so a command that throws fails the test with that exception.
+/// Arguments are the command line as typed. The app runs through <see cref="CommandLineHost"/>, as in <c>Program.cs</c>, given a
+/// <see cref="ManualInterruptSignal"/> for Ctrl+C. Exceptions propagate, so a command that throws fails the test with that exception,
+/// except a cancellation after an interrupt, which <see cref="CommandLineHost"/> ends with exit code 1, as for the real app.
 /// The ribbon services are registered by interface and class name only, so the host doesn't fix their constructors: if a command gains a
 /// dependency, register it here as <c>Program.cs</c> does.
 /// </summary>
@@ -68,13 +70,21 @@ internal sealed class RibbonCliHost
         return (ServiceCollection)services;
     }
 
-    public Task<int> RunAsync(ConsoleHarness console, params string[] args) => RunAsync(console, CancellationToken.None, args);
+    public Task<int> RunAsync(ConsoleHarness console, params string[] args) => RunAsync(console, new ManualInterruptSignal(), args);
 
     /// <summary>
-    /// As <see cref="RunAsync(ConsoleHarness, string[])"/>, handing <paramref name="cancellationToken"/> to the command app the way <c>Program.cs</c> should hand it the token that Ctrl+C cancels.
-    /// A real Ctrl+C can't be raised in a test, so a test cancels its own source instead; what that proves is that the command tree carries the token down to the write and its reset.
+    /// As <see cref="RunAsync(ConsoleHarness, string[])"/>, with <paramref name="cancellationToken"/> standing for Ctrl+C: cancelling it raises the interrupt
+    /// <see cref="CommandLineHost"/> listens for, which cancels the token the command tree is given.
     /// </summary>
     public async Task<int> RunAsync(ConsoleHarness console, CancellationToken cancellationToken, params string[] args)
+    {
+        var interrupt = new ManualInterruptSignal();
+        using var registration = cancellationToken.Register(interrupt.Raise);
+        return await RunAsync(console, interrupt, args);
+    }
+
+    /// <summary>As <see cref="RunAsync(ConsoleHarness, string[])"/>, with <paramref name="interrupt"/> as the Ctrl+C the app listens for: a test raises it to model the user pressing Ctrl+C.</summary>
+    public Task<int> RunAsync(ConsoleHarness console, IInterruptSignal interrupt, params string[] args)
     {
         var app = new CommandApp(new TypeRegistrar(Register(new ServiceCollection())));
         app.Configure(config =>
@@ -84,6 +94,6 @@ internal sealed class RibbonCliHost
             CommandAppConfiguration.Configure(config);
         });
 
-        return await app.RunAsync(args, cancellationToken);
+        return CommandLineHost.RunAsync(app, args, interrupt);
     }
 }

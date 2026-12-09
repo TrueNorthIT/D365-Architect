@@ -128,4 +128,8 @@ var app = new CommandApp(registrar);
 //    the same tree). Add a new command/branch by adding one line there.
 app.Configure(CommandAppConfiguration.Configure);
 
-return await app.RunAsync(args);
+// 4. Run it with a token that Ctrl+C cancels: the first press lets the
+//    command stop and clean up (a ribbon import resets what it half-wrote),
+//    a second one ends the process at once. See CommandLineHost.
+using var interrupt = new ConsoleInterruptSignal();
+return await CommandLineHost.RunAsync(app, args, interrupt);

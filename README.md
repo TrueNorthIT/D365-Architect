@@ -901,6 +901,11 @@ confirmed as finished within 5 minutes, there is no reset: a warning says the
 unpublished layer may have changed, and to run `ribbon import` again before
 publishing anything.
 
+Ctrl+C during the import cancels it the same way: the layer is reset, the
+temporary solution is deleted, nothing is published, and the command ends with
+"Cancelled." and exit code 1. This can take a few minutes; a second Ctrl+C
+ends the tool at once, without the reset.
+
 With `--solution`, if adding the table to the solution fails after the
 ribbon was written, a warning says the ribbon was written but not published,
 the error is reported and the exit code is 1. Run `ribbon import` again, or

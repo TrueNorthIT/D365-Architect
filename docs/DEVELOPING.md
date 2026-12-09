@@ -22,7 +22,7 @@ covers the code around that YAML, not the YAML's own design rules.
 | `Services/Conversion/` (+ `Models/`) | Table/view/form ↔ YAML readers, writers, and the curated models themselves. The biggest folder by far. |
 | `Services/Schema/` | Generates `schema/*.schema.json` from the curated models via reflection. |
 | `Services/EnvironmentService.cs` | **Placeholder scaffolding** — see below, don't mistake it for real config. |
-| `Infrastructure/` | The two-class bridge wiring Spectre.Console.Cli to Microsoft.Extensions.DependencyInjection. |
+| `Infrastructure/` | The two-class bridge wiring Spectre.Console.Cli to Microsoft.Extensions.DependencyInjection, and `CommandLineHost`, which runs the app with a token Ctrl+C cancels. |
 | `Resources/FormXmlSchema/` | Microsoft's own FormXML XSD, vendored verbatim, embedded into the build. |
 | `Properties/PublishProfiles/` | The standalone single-file publish profile(s). |
 | `schema/` (repo root) | Generated JSON Schemas, committed — output of `schema export`, not hand-maintained. |
@@ -32,7 +32,7 @@ covers the code around that YAML, not the YAML's own design rules.
 ## Entry point & DI wiring
 
 `Program.cs` is top-level statements (no `Main` method), and is the entire
-composition root, in three explicit steps:
+composition root, in four explicit steps:
 
 1. **Register services** into a plain `ServiceCollection` — `IEnvironmentService`,
    `AuthenticationOptions.FromEnvironment()`, `IAuthenticationService` →
@@ -52,6 +52,16 @@ composition root, in three explicit steps:
    `FormCommands`, `ChoiceCommands`, `SolutionCommands`, `SchemaCommands`);
    `WhoAmICommand` self-registers as a standalone top-level command (no
    branch).
+4. **Run it** through `Infrastructure/CommandLineHost.cs`, with a
+   `ConsoleInterruptSignal` (`Console.CancelKeyPress`). The first Ctrl+C is
+   cancelled, so the process keeps running, and cancels the token every
+   command's `ExecuteAsync` is given; the command stops through its own
+   cancellation handling (a ribbon import resets the table's unpublished layer
+   and deletes its temporary solution) and ends with a red "Cancelled." line
+   and exit code 1. A second Ctrl+C ends the process at once. A cleanup that
+   must survive Ctrl+C runs on a token of its own, never the command's.
+   Tests raise the interrupt themselves through `IInterruptSignal`
+   (`TestSupport/ManualInterruptSignal.cs`, used by `RibbonCliHost`).
 
 The doc comments in `Program.cs` are explicit about the intent: commands never
 construct their own services or reach for a static/singleton instance, and

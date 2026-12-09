@@ -547,6 +547,12 @@ public sealed class FakeDataverseClient : IDataverseClient
 
     public List<(byte[] Zip, Guid ImportJobId, bool OverwriteUnmanagedCustomizations)> ImportSolutionCalls { get; } = [];
 
+    /// <summary>
+    /// Runs once <see cref="ImportSolutionAsync"/> has the package (the import's solution exists), given the call's number (1 for the first), before the call
+    /// returns: a test raises Ctrl+C here to model it arriving while the import is running. The call then throws <see cref="OperationCanceledException"/> if its token was cancelled.
+    /// </summary>
+    public Action<int>? OnImportSolutionSent { get; set; }
+
     /// <summary>Answers <see cref="TryGetImportJobDataAsync"/>: import job id -> the job's <c>data</c> XML (null = no such job).</summary>
     public Func<Guid, string?>? ImportJobData { get; set; }
 
@@ -646,6 +652,10 @@ public sealed class FakeDataverseClient : IDataverseClient
         }
 
         CreatedSolutions[uniqueName] = Guid.NewGuid();
+        OnImportSolutionSent?.Invoke(ImportSolutionCalls.Count);
+
+        // The server has the package by now; a token cancelled while the call was in flight only stops the client waiting, as an HTTP call does.
+        cancellationToken.ThrowIfCancellationRequested();
         return Task.CompletedTask;
     }
 
