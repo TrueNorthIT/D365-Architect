@@ -384,8 +384,8 @@ public sealed class RibbonDiffMergerValidationTests
     }
 
     // REQ-17: a control this very file hides is as absent from the ribbon as one the live diff hides, so the same refusals apply within one file (error 3 / error 10).
-    // Today only the live diff's hides are consulted, so a file that hides Assign and also modifies it merges without error and writes a hide and an override that cancel each other.
-    // Code path: RibbonDiffBuilder.RibbonScope.BuildModify and anchor resolution must also treat this file's own `hide:` entries as hidden.
+    // A file that hides Assign and also modifies it would otherwise write a hide and an override that cancel each other.
+    // Code path: RibbonDiffBuilder.RibbonScope.BuildModify and anchor resolution treat this file's own `hide:` entries (hiddenByThisFile) as hidden, as they treat the live diff's.
     [Fact]
     [Trait("Requirement", "REQ-17")]
     public void Merge_AModifyOfAButtonTheSameFileHides_IsRefusedSayingItIsHidden()

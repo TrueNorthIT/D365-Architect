@@ -439,10 +439,10 @@ public sealed class ImportRibbonCommandTests : IDisposable
     // ---- Ctrl+C reaches the write path ----
 
     // docs/ribbon-design.md "Rollback" and the README: a cancellation (for example Ctrl+C) during the write is followed by a reset of the unpublished layer on a token of its own, and
-    // nothing is published. Program.cs must hand the command a token that Ctrl+C cancels (it calls app.RunAsync(args) with none today, and nothing listens for Console.CancelKeyPress);
-    // a real Ctrl+C can't be raised here, so this test cancels the token it hands the command tree instead. It proves the command tree carries the token down to ImportRibbonCommand's write
-    // and its reset. That Program wires Ctrl+C to such a token can not be tested without a seam in Program.cs (an injectable interrupt signal), which does not exist yet.
-    // Code path: Program.cs -> CommandApp.RunAsync(args, token) -> ImportRibbonCommand.ExecuteAsync -> ImportRunner -> RibbonImportService.ApplyAsync.
+    // nothing is published. A real Ctrl+C can't be raised here, so this test cancels the token it hands the command tree instead: it proves the command tree carries the token down to
+    // ImportRibbonCommand's write and its reset. That Ctrl+C cancels that token is covered through the injectable interrupt signal (CommandLineHost, IInterruptSignal) in
+    // Infrastructure/CommandLineHostTests and Infrastructure/ConsoleInterruptSignalTests.
+    // Code path: Program.cs -> CommandLineHost.RunAsync -> CommandApp.RunAsync(args, token) -> ImportRibbonCommand.ExecuteAsync -> ImportRunner -> RibbonImportService.ApplyAsync.
     [Fact]
     [Trait("Requirement", "REQ-18")]
     public async Task RibbonImport_WhenTheTokenTheCommandIsGivenIsCancelledDuringTheWrite_ResetsTheUnpublishedLayerOnATokenOfItsOwnAndPublishesNothing()
@@ -604,12 +604,12 @@ public sealed class ImportRibbonCommandTests : IDisposable
     // ---- The plan names fragments by identity, not by merge key ----
 
     // REQ-14: a live diff that holds an in-place override of Assign (relabelled) and a moved copy of Assign has two different fragments with the merge key CustomAction:<Assign>.
-    // A file that changes the override and (with --allow-removals) drops the move changes one and removes the other; the printed plan must tell the two lines apart by what they name,
-    // not only by their "*" and "- remove" prefixes, or the user can't tell which Assign fragment is going.
-    // Code path: ImportRibbonCommand.PrintChanges printing RibbonPlanItem.Identity, which RibbonMergeEngine sets from RibbonFragment.Key (not RibbonFragment.Identity).
+    // A modify of Assign edits the moved copy (REQ-10, REQ-11), so a file holding only that modify changes the moved copy and (with --allow-removals) removes the in-place override;
+    // the printed plan must tell the two lines apart by what they name, not only by their "*" and "- remove" prefixes, or the user can't tell which Assign fragment is going.
+    // Code path: ImportRibbonCommand.PrintChanges printing RibbonPlanItem.Identity, which RibbonMergeEngine sets from RibbonFragment.Identity (the key, plus " (in place)" for the override).
     [Fact]
     [Trait("Requirement", "REQ-14")]
-    public async Task RibbonImport_ChangingAnOverrideAndRemovingAMovedCopyOfOneControl_PrintsDistinguishableLinesForTheTwoFragments()
+    public async Task RibbonImport_AModifyOfAControlWithAMovedCopyAndAnOverride_ChangesTheMovedCopyAndRemovesTheInPlaceOverrideOnDistinguishableLines()
     {
         var overrideOfAssign = new XElement("CustomAction", new XAttribute("Id", $"{Assign}.Override.CustomAction"), new XAttribute("Location", Assign), new XAttribute("Sequence", "33"),
             new XElement("CommandUIDefinition", ButtonOfAssign(button => button.SetAttributeValue("LabelText", "Reassign"))));
@@ -632,14 +632,14 @@ public sealed class ImportRibbonCommandTests : IDisposable
         var lines = console.Output.Split('\n').Select(line => line.Trim()).ToList();
         var changedLines = lines.Where(line => line.StartsWith("* ", StringComparison.Ordinal) && line.Contains(Assign, StringComparison.Ordinal)).ToList();
         var removedLines = lines.Where(line => line.StartsWith("- remove ", StringComparison.Ordinal) && line.Contains(Assign, StringComparison.Ordinal) && !line.Contains("HideCustomAction", StringComparison.Ordinal)).ToList();
-        Expect.Equal(1, changedLines.Count, $"REQ-14: the changed override of Assign should be one '*' line. Output: <{console.Output}>");
-        Expect.Equal(1, removedLines.Count, $"REQ-14: the removed moved copy of Assign should be one '- remove' line. Output: <{console.Output}>");
+        Expect.Equal(1, changedLines.Count, $"REQ-14: the changed moved copy of Assign should be one '*' line. Output: <{console.Output}>");
+        Expect.Equal(1, removedLines.Count, $"REQ-14: the removed in-place override of Assign should be one '- remove' line. Output: <{console.Output}>");
 
         // What each line names: the line without its action marker and without the annotations the command adds after it (the owner, the "live, not in the file" note).
         var changedName = changedLines[0]["* ".Length..].Replace($" (modify {Assign})", "", StringComparison.Ordinal).Trim();
         var removedName = removedLines[0]["- remove ".Length..].Replace(" (live, not in the file)", "", StringComparison.Ordinal).Trim();
         Expect.True(changedName != removedName,
-            $"REQ-14: the changed fragment (the in-place override) and the removed one (the moved copy) are different fragments of Assign, so the two lines must name them differently. Both name <{changedName}>.");
+            $"REQ-14: the changed fragment (the moved copy) and the removed one (the in-place override) are different fragments of Assign, so the two lines must name them differently. Both name <{changedName}>.");
     }
 
     private static XElement ButtonOfAssign(Action<XElement> change)

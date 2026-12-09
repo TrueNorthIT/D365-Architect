@@ -621,7 +621,7 @@ public sealed class RibbonDiffMergerMappingTests
     }
 
     // REQ-9: "Overriding a command other controls share warns, listing them": a `modify` whose `command:` defines an existing command id inline.
-    // Code path: RibbonDiffBuilder.BuildCommand called from RibbonScope.BuildModify; the warning today lives only in BuildTopLevelCommand.
+    // Code path: RibbonDiffBuilder.BuildCommand, called from RibbonScope.BuildModify as from BuildTopLevelCommand, gives the shared command warning wherever the command is defined.
     [Fact]
     [Trait("Requirement", "REQ-9")]
     public void Merge_AModifyThatDefinesASharedCommandInline_WarnsListingTheControlsThatUseIt()

@@ -510,7 +510,7 @@ public sealed class RibbonDiffReaderTests
 
     // REQ-2 + REQ-16: "for any live diff D, merging Read(D) into D gives back D with no changes". A button in an existing flyout or split button's menu exports as something the
     // import accepts: a menu item if the YAML model has one for it, otherwise raw. It must not become `buttons:` with `group: Mscrm.Form.tn_example.AddConnection`, which is not a group.
-    // Code path: RibbonDiffReading (the CustomAction branch that turns a Location ending in "._children" into a button's `group`) via RibbonDiffReader.Read.
+    // Code path: RibbonDiffReading.ReadCustomAction via RibbonDiffReader.Read: a Location ending in ".Controls._children" becomes a button's `group` only when it is the Controls of a group (groupIdsByControlsId).
     [Fact]
     [Trait("Requirement", "REQ-2")]
     public void Read_ThenMerge_AButtonAddedToAPlatformMenu_IntoTheSameDiff_ReportsNoChangesAndRemovesNothing()
@@ -552,7 +552,7 @@ public sealed class RibbonDiffReaderTests
 
     // REQ-2 + REQ-10: an in-place override of a group (here the Save group retitled "Saving") must not be lost on export: importing Read(D) into an empty diff reproduces it,
     // either as a structured entry that rebuilds the override or verbatim in raw. Exporting it as `modify` of the group with only its command (a modify takes controls, not groups) loses the title.
-    // Code path: RibbonDiffReading.ReadCustomAction (the in-place override branch assumes the payload is a control).
+    // Code path: RibbonDiffReading.ReadCustomAction: the in-place override branch makes a `modify` only of a control (ControlElementNames); an override of a group or tab goes to raw.
     [Fact]
     [Trait("Requirement", "REQ-2")]
     public void Read_AnInPlaceOverrideOfAGroup_RebuildsFromAnEmptyDiffWithItsChange()
@@ -575,7 +575,7 @@ public sealed class RibbonDiffReaderTests
     // REQ-2: "Read(D) into an empty diff reproduces D" must not depend on the order the live diff lists its fragments in. Here the in-place override of Assign differs from
     // the effective button only in an attribute the YAML model has no key for (TemplateAlias), and the moved copy only in its Sequence: so the override has no modelled change of
     // its own. Read(D) must keep both the override and the move, whichever of the two the live diff lists first, with no "duplicate id".
-    // Code path: RibbonDiffReading.ReadCustomAction (it decides what the override and the move are from the order it meets them in) via RibbonDiffReader.Read.
+    // Code path: RibbonDiffReading.Read reads added elements (moved copies included) before in-place overrides, whatever the diff's order, then ReadCustomAction via RibbonDiffReader.Read.
     [Theory]
     [Trait("Requirement", "REQ-2")]
     [InlineData(true)]
