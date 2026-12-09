@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Xml.Linq;
 using D365Architect.Services.Conversion.Models;
@@ -106,10 +107,157 @@ public sealed class RibbonSchemaTests
         var parameter = command["properties"]!["parameters"]!["items"]!;
 
         var alternatives = parameter["anyOf"];
-        Expect.True(alternatives is not null, $"REQ-20: a parameter should be anyOf [string, integer, boolean, object]. Actual: <{parameter.ToJsonString()}>.");
-        Expect.Sequence(["boolean", "integer", "object", "string"], TypesOf(alternatives!), "REQ-20: the four forms a parameter takes.");
+        Expect.True(alternatives is not null, $"REQ-20: a parameter should be anyOf [page-value suggestions, string, integer, boolean, object]. Actual: <{parameter.ToJsonString()}>.");
+        var typedAlternatives = new JsonArray(alternatives!.AsArray().Where(alternative => alternative?["type"] is not null).Select(alternative => alternative!.DeepClone()).ToArray());
+        Expect.Sequence(["boolean", "integer", "object", "string"], TypesOf(typedAlternatives), "REQ-20: the four forms a parameter takes (besides the page-value suggestions).");
         var kinds = alternatives!.AsArray().Single(alternative => (string?)alternative?["type"] == "object")!["properties"]!.AsObject().Select(entry => entry.Key).OrderBy(key => key, StringComparer.Ordinal).ToList();
         Expect.Sequence(["bool", "crm", "decimal", "int", "string"], kinds, "REQ-20: the object form names one of crm, string, int, bool, decimal.");
+    }
+
+    /// <summary>Every <c>parameters</c> item schema in the tree (commands, inline commands, flyout and split items, modify).</summary>
+    private static List<JsonNode> AllParameterItems(JsonNode? node)
+    {
+        var found = new List<JsonNode>();
+        Collect(node);
+        return found;
+
+        void Collect(JsonNode? current)
+        {
+            switch (current)
+            {
+                case JsonObject obj:
+                    if (obj["properties"] is JsonObject properties && properties["parameters"]?["items"] is { } items)
+                    {
+                        found.Add(items);
+                    }
+
+                    foreach (var entry in obj)
+                    {
+                        Collect(entry.Value);
+                    }
+
+                    break;
+                case JsonArray array:
+                    foreach (var item in array)
+                    {
+                        Collect(item);
+                    }
+
+                    break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="value"/> satisfies <paramref name="schema"/>, for the keywords a parameter item uses (anyOf, oneOf, const, enum, type,
+    /// properties, additionalProperties: false). Any other keyword fails the test, so a check can't pass by ignoring one.
+    /// </summary>
+    private static bool Accepts(JsonNode schema, JsonNode value)
+    {
+        var understood = new HashSet<string> { "anyOf", "oneOf", "const", "enum", "type", "properties", "additionalProperties", "description", "markdownDescription" };
+        var notUnderstood = schema.AsObject().Select(entry => entry.Key).Where(key => !understood.Contains(key)).ToList();
+        Assert.True(notUnderstood.Count == 0, $"the test's schema check doesn't understand: {string.Join(", ", notUnderstood)}.");
+
+        if (schema["anyOf"] is JsonArray anyOf && !anyOf.Any(alternative => Accepts(alternative!, value)))
+        {
+            return false;
+        }
+
+        if (schema["oneOf"] is JsonArray oneOf && oneOf.Count(alternative => Accepts(alternative!, value)) != 1)
+        {
+            return false;
+        }
+
+        if (schema["const"] is { } constant && !JsonNode.DeepEquals(constant, value))
+        {
+            return false;
+        }
+
+        if (schema["enum"] is JsonArray allowed && !allowed.Any(option => JsonNode.DeepEquals(option, value)))
+        {
+            return false;
+        }
+
+        if ((string?)schema["type"] is { } type)
+        {
+            var kind = value.GetValueKind();
+            var matchesType = type switch
+            {
+                "string" => kind == JsonValueKind.String,
+                "integer" => kind == JsonValueKind.Number && decimal.Parse(value.ToJsonString(), System.Globalization.CultureInfo.InvariantCulture) % 1 == 0,
+                "boolean" => kind is JsonValueKind.True or JsonValueKind.False,
+                "object" => kind == JsonValueKind.Object,
+                _ => throw new InvalidOperationException($"the test's schema check doesn't understand type '{type}'."),
+            };
+            if (!matchesType)
+            {
+                return false;
+            }
+        }
+
+        if (value is JsonObject valueObject && schema["properties"] is JsonObject properties)
+        {
+            foreach (var (key, propertyValue) in valueObject)
+            {
+                if (properties[key] is { } propertySchema)
+                {
+                    if (!Accepts(propertySchema, propertyValue!))
+                    {
+                        return false;
+                    }
+                }
+                else if ((bool?)schema["additionalProperties"] == false)
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    // The short form `parameters: [PrimaryControl, ...]` is what people write, so the editor must offer the page values there, each with its description.
+    [Fact]
+    [Trait("Requirement", "REQ-20")]
+    public void Generate_Ribbon_AParameterOffersEachPageValueWithADescription()
+    {
+        var items = AllParameterItems(Schema());
+        Expect.True(items.Count > 1, $"expected parameters in several places (commands, inline commands, flyout items, ...). Found {items.Count}.");
+
+        foreach (var item in items)
+        {
+            var suggestionBranches = item["anyOf"]!.AsArray().Select(alternative => alternative!["oneOf"]).OfType<JsonArray>().ToList();
+            Expect.Equal(1, suggestionBranches.Count, $"REQ-20: a parameter item should have one page-value suggestions branch. Actual: <{item.ToJsonString()}>.");
+
+            var offered = suggestionBranches[0].Select(suggestion => (string)suggestion!["const"]!).ToList();
+            Expect.Equal(23, offered.Count, "REQ-20: there are 23 page values.");
+            Expect.Sequence(RibbonVocabulary.CrmParameterValues, offered, "REQ-20: exactly the page values, in the vocabulary's order.");
+            foreach (var suggestion in suggestionBranches[0])
+            {
+                var value = (string)suggestion!["const"]!;
+                Expect.True(!string.IsNullOrWhiteSpace((string?)suggestion["description"]), $"REQ-20: page value '{value}' should have a description.");
+                Expect.Equal((string?)suggestion["description"], (string?)suggestion["markdownDescription"], $"REQ-20: page value '{value}' should show the same text in VS Code (markdownDescription).");
+            }
+        }
+    }
+
+    // The suggestions only add to the plain string: other strings, numbers, true/false and the long form stay valid, and a wrong shape is still flagged.
+    [Fact]
+    [Trait("Requirement", "REQ-20")]
+    public void Generate_Ribbon_AParameterStillAcceptsAnyStringAnIntegerABooleanAndTheLongForm()
+    {
+        foreach (var item in AllParameterItems(Schema()))
+        {
+            Expect.True(Accepts(item, JsonValue.Create("PrimaryControl")), "REQ-20: a page value is valid.");
+            Expect.True(Accepts(item, JsonValue.Create("new_/scripts/account.js")), "REQ-20: any other string is valid.");
+            Expect.True(Accepts(item, JsonValue.Create(3)), "REQ-20: an integer is valid.");
+            Expect.True(Accepts(item, JsonValue.Create(true)), "REQ-20: a boolean is valid.");
+            Expect.True(Accepts(item, new JsonObject { ["crm"] = "SelectedControl" }), "REQ-20: the long form {crm: ...} is valid.");
+            Expect.True(Accepts(item, new JsonObject { ["decimal"] = "1.50" }), "REQ-20: the long form {decimal: ...} is valid.");
+            Expect.True(!Accepts(item, new JsonObject { ["crm"] = "NotAPageValue" }), "REQ-20: the long form's crm still only takes a page value.");
+            Expect.True(!Accepts(item, new JsonObject { ["unknown"] = "x" }), "REQ-20: an unknown long-form key is still flagged.");
+            Expect.True(!Accepts(item, JsonValue.Create(1.5m)), "REQ-20: a bare decimal is still flagged (it needs {decimal: ...}).");
+        }
     }
 
     // ---- Build wiring ----

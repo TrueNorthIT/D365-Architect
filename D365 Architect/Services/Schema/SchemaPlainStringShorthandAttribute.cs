@@ -17,4 +17,16 @@ public sealed class SchemaPlainStringShorthandAttribute : Attribute
     /// <c>anyOf: [string, integer, boolean, the object]</c>.
     /// </summary>
     public bool AlsoIntegerOrBoolean { get; init; }
+
+    /// <summary>
+    /// With <see cref="SuggestionsMemberName"/>, the type whose public static member lists
+    /// the <see cref="SchemaSuggestion"/>s the plain string commonly takes (e.g. the page
+    /// values of <see cref="Conversion.Models.RibbonParameter"/>). They are emitted as an
+    /// extra first alternative, <c>oneOf: [{const, description, markdownDescription}, ...]</c>,
+    /// so an editor offers each one with its description; any other string stays valid.
+    /// </summary>
+    public Type? SuggestionsProviderType { get; init; }
+
+    /// <summary>The member of <see cref="SuggestionsProviderType"/> that lists the suggestions.</summary>
+    public string? SuggestionsMemberName { get; init; }
 }
