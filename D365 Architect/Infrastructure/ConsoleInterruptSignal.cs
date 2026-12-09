@@ -16,14 +16,22 @@ public sealed class ConsoleInterruptSignal : IInterruptSignal, IDisposable
 
     public void Dispose() => Console.CancelKeyPress -= OnCancelKeyPress;
 
-    private void OnCancelKeyPress(object? sender, ConsoleCancelEventArgs keyPress)
+    private void OnCancelKeyPress(object? sender, ConsoleCancelEventArgs keyPress) => HandlePress(keepRunning => keyPress.Cancel = keepRunning);
+
+    /// <summary>
+    /// One press of Ctrl+C. The first is kept from ending the process (<paramref name="keepProcessRunning"/> is given true) before
+    /// <see cref="Interrupted"/> is raised; any later press is given false, so it ends the process. Separate from the console event's
+    /// handler so a test can press without a <see cref="ConsoleCancelEventArgs"/>, which it can't create.
+    /// </summary>
+    internal void HandlePress(Action<bool> keepProcessRunning)
     {
         if (Interlocked.Increment(ref _pressCount) > 1)
         {
+            keepProcessRunning(false);
             return;
         }
 
-        keyPress.Cancel = true;
+        keepProcessRunning(true);
         Interrupted?.Invoke(this, EventArgs.Empty);
     }
 }
