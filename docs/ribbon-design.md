@@ -664,7 +664,10 @@ export rather than writing table XML from scratch.
    be confirmed finished, nothing is re-imported, since a reset could race the running
    import; instead a warning says the unpublished layer may have changed and to run
    `ribbon import` again before publishing anything (`ribbon export` shows the published
-   ribbon to compare with). A failed import has finished already, so its reset doesn't wait.
+   ribbon to compare with). It also names the import's temporary solution (`tn_ribbon_<hex>`,
+   from the export's `solution.xml`): the write deletes it, but an import still running can
+   create it again, so the user is told to delete it if it remains. A failed import has
+   finished already, so its reset doesn't wait.
 
    The reset runs on its own cancellation token, limited to 15 minutes (the wait plus the
    import's 10-minute timeout), so it completes after a Ctrl+C too. Nothing is published in

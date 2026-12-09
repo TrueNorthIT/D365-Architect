@@ -1,4 +1,3 @@
-using System.IO.Compression;
 using System.Xml.Linq;
 using D365Architect.Services.Conversion.Models;
 using D365Architect.Services.Dataverse;
@@ -75,7 +74,7 @@ public sealed class RibbonSolutionGateway(IDataverseClient dataverseClient, IRib
     public async Task WriteTableRibbonAsync(Uri environmentUrl, string accessToken, LiveTableRibbon table, XElement mergedDiff, Guid importJobId, CancellationToken cancellationToken)
     {
         var package = RibbonSolutionPackage.BuildImportPackage(table.ExportedSolutionZip, new Dictionary<string, XElement>(StringComparer.Ordinal) { [table.Table.SchemaName] = mergedDiff });
-        var temporaryName = SolutionUniqueNameOf(package);
+        var temporaryName = RibbonSolutionPackage.SolutionUniqueNameOf(package);
         try
         {
             try
@@ -185,14 +184,4 @@ public sealed class RibbonSolutionGateway(IDataverseClient dataverseClient, IRib
     }
 
     private static string NewTemporarySolutionName() => TemporarySolutionPrefix + Guid.NewGuid().ToString("N")[..8];
-
-    /// <summary>The <c>SolutionManifest/UniqueName</c> in a package's <c>solution.xml</c>: the solution an import of it creates.</summary>
-    private static string SolutionUniqueNameOf(byte[] solutionZip)
-    {
-        using var archive = new ZipArchive(new MemoryStream(solutionZip), ZipArchiveMode.Read);
-        var entry = archive.GetEntry("solution.xml") ?? throw new InvalidDataException("The ribbon import package has no solution.xml.");
-        using var stream = entry.Open();
-        var manifest = XDocument.Load(stream).Root?.Element("SolutionManifest");
-        return (string?)manifest?.Element("UniqueName") ?? throw new InvalidDataException("The ribbon import package's solution.xml names no solution.");
-    }
 }

@@ -169,9 +169,12 @@ public sealed class RibbonImportService(IRibbonSolutionGateway gateway, IRibbonD
             if (unconfirmedImportJobId is { } importJobId
                 && !await gateway.WaitForImportJobToFinishAsync(environmentUrl, accessToken, importJobId, ImportJobWaitLimit, resetTimeLimit.Token))
             {
+                // The write deleted the temporary solution the import creates, but an import still running can create it again afterwards.
+                var temporarySolution = RibbonSolutionPackage.SolutionUniqueNameOf(preview.Live.ExportedSolutionZip);
                 warnings.Warn(
                     $"Nothing was published, but the import into '{table}' could not be confirmed as finished, so it may still change the table's unpublished ribbon layer, and the layer was not reset. " +
-                    $"Before publishing anything, run 'ribbon import' again to overwrite that layer; 'ribbon export' shows the published ribbon to compare with.");
+                    $"Before publishing anything, run 'ribbon import' again to overwrite that layer; 'ribbon export' shows the published ribbon to compare with. " +
+                    $"If the temporary solution '{temporarySolution}' is still there once the import has finished, delete it by hand; deleting it doesn't change the table.");
                 return;
             }
 

@@ -169,6 +169,20 @@ public static class RibbonSolutionPackage
             : (false, $"The import job reported succeeded=\"{succeeded ?? "(missing)"}\" with no error text.");
     }
 
+    /// <summary>
+    /// The <c>SolutionManifest/UniqueName</c> in a solution zip's <c>solution.xml</c>. For an export and the package
+    /// <see cref="BuildImportPackage"/> builds from it (which keeps its <c>solution.xml</c>), that is the temporary solution the import creates.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The zip has no solution.xml, or it names no solution.</exception>
+    public static string SolutionUniqueNameOf(byte[] solutionZip)
+    {
+        using var archive = OpenZip(solutionZip);
+        var entry = archive.GetEntry(SolutionPart) ?? throw new InvalidDataException("The ribbon import package has no solution.xml.");
+        using var stream = entry.Open();
+        var manifest = XDocument.Load(stream).Root?.Element("SolutionManifest");
+        return (string?)manifest?.Element("UniqueName") ?? throw new InvalidDataException("The ribbon import package's solution.xml names no solution.");
+    }
+
     private static XDocument ReadCustomizations(byte[] solutionZip)
     {
         using var archive = OpenZip(solutionZip);

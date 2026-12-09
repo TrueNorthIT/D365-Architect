@@ -901,7 +901,9 @@ published. The table's unpublished layer is then reset to the published diff
 read at preview. If the import timed out or was cancelled and its job can't be
 confirmed as finished within 5 minutes, there is no reset: a warning says the
 unpublished layer may have changed, and to run `ribbon import` again before
-publishing anything.
+publishing anything. It also names the import's temporary solution
+(`tn_ribbon_<hex>`), which the import may leave behind: delete it if it is
+still there once the import has finished.
 
 Ctrl+C during the import cancels it the same way: the layer is reset, the
 temporary solution is deleted, nothing is published, and the command ends with
