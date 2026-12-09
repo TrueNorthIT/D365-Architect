@@ -890,6 +890,12 @@ With `--no-publish` the command warns that later reads and imports see only
 the published diff: importing the table's ribbon again before publishing
 merges against the older published diff and overwrites the pending change.
 
+After a publish, the form's command bar can take up to 15 minutes to show
+ribbon changes. If it hasn't by then, run `ribbon regenerate-metadata`, then
+clear the browser's site data for the environment and reload the form.
+`ribbon export` shows what is published straight away. `ribbon import` and
+`solution import` print a one-line reminder of this after they publish.
+
 ### `solution`
 
 Work with a whole D365 solution — every table, view, form, and global
