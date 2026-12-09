@@ -355,6 +355,53 @@ public sealed class ImportRibbonCommandTests : IDisposable
         var exitCode = await Run(host, console, ExtendOnly(), "--yes");
 
         Expect.Equal(1, exitCode, $"REQ-18: an import that changed nothing live must not report success. Output: <{console.Output}>");
+        Expect.Contains("not applied", console.Output, $"REQ-18: the failure should say the import was accepted but not applied, which is why nothing changed. Output: <{console.Output}>");
+        Expect.Contains(Extend, console.Output, $"REQ-18: the failure should name what is missing after the publish. Output: <{console.Output}>");
+    }
+
+    // The write worked, so the ribbon is in the table's unpublished layer; when a step after it fails the command still exits 1 with the real error, and says plainly that
+    // the ribbon was written but not published (and not rolled back), so the user knows to import again or publish.
+    // Code path: RibbonImportService.ApplyAsync, then ImportRunner's error report.
+    [Fact]
+    [Trait("Requirement", "REQ-19")]
+    public async Task RibbonImport_WhenAStepAfterTheWriteFails_ReportsTheErrorAndWarnsThatTheRibbonWasWrittenButNotPublished()
+    {
+        using var console = new ConsoleHarness();
+        var (host, gateway) = Create(fake =>
+        {
+            fake.Membership = new SolutionEntityMembership(false, null);
+            fake.EnsureFailure = new HttpRequestException("Dataverse request failed (503 ServiceUnavailable): try again");
+        });
+
+        var exitCode = await Run(host, console, ExtendOnly(), "--solution", "qadsolution", "--yes");
+
+        var output = System.Text.RegularExpressions.Regex.Replace(console.Output, @"\s+", " ");
+        Expect.Equal(1, exitCode, $"REQ-19: the failed step fails the command. Output: <{console.Output}>");
+        Expect.Contains("503", output, $"REQ-19: the original error is still reported. Output: <{console.Output}>");
+        Expect.Equal(1, gateway.Written.Count, "REQ-19: the ribbon was written.");
+        Expect.True(output.Contains("written", StringComparison.OrdinalIgnoreCase) && output.Contains("not published", StringComparison.OrdinalIgnoreCase),
+            $"REQ-19: the output should warn that the ribbon was written but not published. Output: <{console.Output}>");
+        PublishAssertions.NothingPublished(host.Client, "REQ-19: nothing is published after a failed step.");
+    }
+
+    // ---- A file without table: ----
+
+    // A file with no `table:` can't be imported: it is a reported validation error naming the missing key (exit code 1, nothing written), not a NullReferenceException.
+    // Code path: ImportRibbonCommand reading the file (RibbonYamlDeserializer leaves RibbonDefinition.Table null), before RibbonImportService.PreviewAsync uses it.
+    [Fact]
+    [Trait("Requirement", "REQ-17")]
+    public async Task RibbonImport_AFileWithoutATable_IsRefusedNamingTheMissingTableAndWritesNothing()
+    {
+        using var console = new ConsoleHarness();
+        var (host, gateway) = Create();
+        var path = _directory.File("no_table.ribbon.yml");
+        File.WriteAllText(path, "ribbons:\n  - ribbon: form\n    hide:\n      - Mscrm.Form.tn_example.Deactivate\n");
+
+        var exitCode = await host.RunAsync(console, "ribbon", "import", "--input", path, "--yes");
+
+        Expect.Equal(1, exitCode, $"REQ-17: a file without a table should be refused. Output: <{console.Output}>");
+        Expect.True(console.Output.Contains("table", StringComparison.OrdinalIgnoreCase), $"REQ-17: the output should say the file has no table. Output: <{console.Output}>");
+        Expect.True(gateway.Written.Count == 0, "REQ-17: nothing is written.");
     }
 
     // ---- --solution (REQ-19) ----
@@ -384,6 +431,8 @@ public sealed class ImportRibbonCommandTests : IDisposable
         var exitCode = await Run(host, console, ExtendOnly(), "--solution", "qadsolution", "--yes");
 
         Expect.Equal(1, exitCode, $"REQ-17: a shell membership is refused. Output: <{console.Output}>");
+        Expect.Contains("shell", console.Output, $"REQ-17 (28): the refusal should say the table is in the solution as a shell. Output: <{console.Output}>");
+        Expect.Contains("qadsolution", console.Output, $"REQ-17 (28): and name the solution. Output: <{console.Output}>");
         Expect.True(gateway.Written.Count == 0, "REQ-17: nothing is written.");
     }
 }

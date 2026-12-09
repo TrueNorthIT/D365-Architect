@@ -508,6 +508,124 @@ public sealed class RibbonDiffMergerMappingTests
         Expect.True(result.MergedDiff.Element("CommandDefinitions")!.Elements().Any(c => Attr(c, "Id") == "Mscrm.AddConnectionForm"), "REQ-9: the override is still written.");
     }
 
+    // ---- Shared command and rule warnings (decision 3): they fire when the import adds or changes a shared command or rule, and name the CONTROLS that use it ----
+
+    private const string SharedCommand = "Mscrm.AddConnectionForm";
+    private const string SharedRule = "Mscrm.FormStateExistingOrReadOnlyOrDisabled";
+
+    private static RibbonDefinition OverridingTheSharedCommand(string function) => new()
+    {
+        Table = Table,
+        Ribbons = [Form()],
+        Commands = [new RibbonCommand { Id = SharedCommand, Function = function, Library = Library, Parameters = [Crm("PrimaryControl")] }],
+    };
+
+    private static RibbonDefinition OverridingTheSharedRule(string formState) => new()
+    {
+        Table = Table,
+        Ribbons = [Form()],
+        Rules = new RibbonRuleDefinitions { Enable = [new RibbonRule { Id = SharedRule, FormState = formState }] },
+    };
+
+    private static string WarningsAbout(RibbonMergeResult result, string id) =>
+        string.Join(" | ", result.Warnings.Where(warning => warning.Contains(id, StringComparison.Ordinal)));
+
+    // REQ-9: "The same applies to `rules:` entries with an existing rule id": the warning lists every other CONTROL in the effective ribbons that ends up using the rule
+    // (through a command that lists it), as the command warning does, so a user can see what the override changes on screen. Mscrm.AddConnectionForm lists the rule, and
+    // the Add connection split button and its menu item use that command.
+    // Code path: RibbonDiffBuilder.BuildTopLevelRules (the warning today names the commands that use the rule).
+    [Fact]
+    [Trait("Requirement", "REQ-9")]
+    public void Merge_OverridingARuleOtherCommandsShare_WarnsNamingTheControlsThatUseIt()
+    {
+        var result = Merge(OverridingTheSharedRule("Existing"));
+
+        Expect.True(result.Errors.Count == 0, $"REQ-9: sharing is a warning, not an error. Errors: <{Describe(result.Errors)}>.");
+        var warning = WarningsAbout(result, SharedRule);
+        Expect.True(warning.Length > 0, $"REQ-9: expected a warning naming the shared rule {SharedRule}. Warnings: <{string.Join(" | ", result.Warnings)}>.");
+        Expect.Contains("Mscrm.Form.tn_example.AddConnection", warning, "REQ-9: the rule warning should list the split button whose command uses the rule.");
+        Expect.Contains("Mscrm.Form.tn_example.AddConnectionNew", warning, "REQ-9: the rule warning should list the menu item whose command uses the rule.");
+    }
+
+    // The warning is about what the import adds or changes: changing an override that is already live (published) warns again.
+    // Code path: RibbonDiffBuilder.BuildTopLevelCommand (the warning is suppressed when the live diff already holds the command).
+    [Fact]
+    [Trait("Requirement", "REQ-9")]
+    public void Merge_ChangingAnAlreadyLiveOverrideOfASharedCommand_WarnsAgainWithEachControl()
+    {
+        var live = MergeOk(OverridingTheSharedCommand("TnExample.addConnection"));
+
+        var result = Merge(OverridingTheSharedCommand("TnExample.addConnectionDifferently"), live);
+
+        Expect.True(result.Errors.Count == 0 && result.HasChanges, $"REQ-9: the changed override is an ordinary change. Errors: <{Describe(result.Errors)}>. HasChanges: <{result.HasChanges}>.");
+        var warning = WarningsAbout(result, SharedCommand);
+        Expect.True(warning.Length > 0, $"REQ-9: changing an already-live override of a shared command should warn again. Warnings: <{string.Join(" | ", result.Warnings)}>.");
+        Expect.Contains("Mscrm.Form.tn_example.AddConnectionNew", warning, "REQ-9: and list the controls that use the command.");
+    }
+
+    [Fact]
+    [Trait("Requirement", "REQ-9")]
+    public void Merge_ChangingAnAlreadyLiveOverrideOfASharedRule_WarnsAgain()
+    {
+        var live = MergeOk(OverridingTheSharedRule("Existing"));
+
+        var result = Merge(OverridingTheSharedRule("ReadOnly"), live);
+
+        Expect.True(result.Errors.Count == 0 && result.HasChanges, $"REQ-9: the changed override is an ordinary change. Errors: <{Describe(result.Errors)}>. HasChanges: <{result.HasChanges}>.");
+        Expect.True(WarningsAbout(result, SharedRule).Length > 0, $"REQ-9: changing an already-live override of a shared rule should warn again. Warnings: <{string.Join(" | ", result.Warnings)}>.");
+    }
+
+    // Importing the same file again changes nothing, so it warns about nothing (REQ-16: a second import reports "No changes").
+    [Fact]
+    [Trait("Requirement", "REQ-16")]
+    public void Merge_ReimportingAnUnchangedOverrideOfASharedCommand_DoesNotWarn()
+    {
+        var yaml = OverridingTheSharedCommand("TnExample.addConnection");
+        var live = MergeOk(yaml);
+
+        var result = Merge(yaml, live);
+
+        Expect.True(result.Errors.Count == 0 && !result.HasChanges, $"REQ-16: the same file again is no change. Errors: <{Describe(result.Errors)}>. Plan: <{string.Join(" | ", result.Plan.Select(item => $"{item.Action} {item.FragmentKey}"))}>.");
+        Expect.True(result.Warnings.Count == 0, $"REQ-16: an unchanged shared command override should not warn again. Warnings: <{string.Join(" | ", result.Warnings)}>.");
+    }
+
+    [Fact]
+    [Trait("Requirement", "REQ-16")]
+    public void Merge_ReimportingAnUnchangedOverrideOfASharedRule_DoesNotWarn()
+    {
+        var yaml = OverridingTheSharedRule("Existing");
+        var live = MergeOk(yaml);
+
+        var result = Merge(yaml, live);
+
+        Expect.True(result.Errors.Count == 0 && !result.HasChanges, $"REQ-16: the same file again is no change. Errors: <{Describe(result.Errors)}>. Plan: <{string.Join(" | ", result.Plan.Select(item => $"{item.Action} {item.FragmentKey}"))}>.");
+        Expect.True(result.Warnings.Count == 0, $"REQ-16: an unchanged shared rule override should not warn again. Warnings: <{string.Join(" | ", result.Warnings)}>.");
+    }
+
+    // Microsoft Learn (define-ribbon-display-rules): a value rule in a subGrid display rule doesn't work for updated subgrids, so the import warns. Regression guard.
+    // Code path: RibbonDiffBuilder.BuildCondition (the isSubGrid branch for a Value condition in a display rule).
+    [Fact]
+    [Trait("Requirement", "REQ-6")]
+    public void Merge_AValueRuleInASubGridDisplayRule_WarnsThatItDoesNotWorkForUpdatedSubgrids()
+    {
+        var command = new RibbonCommand
+        {
+            Function = "TnExample.extend",
+            Library = Library,
+            Parameters = [Crm("PrimaryControl")],
+            DisplayRules = [new RibbonRule { Value = new RibbonValueCondition { Field = "statecode", Value = "0" } }],
+        };
+        var subGridButton = new RibbonButton { Id = "tn.tn_example.SubGrid.Extend", Label = Label("Extend"), Group = "Mscrm.SubGrid.tn_example.MainTab.Management", Sequence = 5, Command = command };
+        var yaml = Definition(new RibbonLocationDefinition { Ribbon = RibbonLocations.SubGrid, Buttons = [subGridButton] });
+
+        var result = Merge(yaml);
+
+        Expect.True(result.Errors.Count == 0, $"REQ-6: the value rule is allowed in a display rule. Errors: <{Describe(result.Errors)}>.");
+        var warning = result.Warnings.FirstOrDefault(text => text.Contains("subGrid", StringComparison.Ordinal));
+        Expect.True(warning is not null, $"REQ-6: expected a warning about a value rule in a subGrid display rule. Warnings: <{string.Join(" | ", result.Warnings)}>.");
+        Expect.Contains("value rule", warning, "REQ-6: the warning names the value rule.");
+    }
+
     // REQ-9 for one button: `modify: [{id, command}]` points that control at another command, in place (an override at the control's own Location). The
     // replacement command is defined in the same file under the top-level `commands:`, as docs/examples/tn_example.ribbon.yml does; a reference to a command
     // defined nowhere is refused (Merge_ACommandReferenceThatDoesNotExist_IsRefused).

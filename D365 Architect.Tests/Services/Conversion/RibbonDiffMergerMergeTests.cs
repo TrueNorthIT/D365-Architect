@@ -313,4 +313,36 @@ public sealed class RibbonDiffMergerMergeTests
     }
 
     private static string DescribePlan(RibbonMergeResult result) => string.Join(" | ", result.Plan.Select(item => $"{item.Action} {item.FragmentKey}"));
+
+    // ---- The committed example (docs/examples/tn_example.ribbon.yml) ----
+
+    private static RibbonDefinition CommittedExample() =>
+        RibbonYamlDeserializer.FromYaml(File.ReadAllText(Path.Combine(RepositoryRoot.Path, "docs", "examples", "tn_example.ribbon.yml")));
+
+    // The example file is the user's starting point, so it has to import: against the fixture table (the form and home grid ribbons it names) it merges with no errors.
+    // Code path: RibbonDiffMerger.Merge over docs/examples/tn_example.ribbon.yml; either the file or the sequence rules (RibbonSequenceCalculator) must change.
+    [Fact]
+    [Trait("Requirement", "REQ-17")]
+    public void Merge_TheCommittedExample_MergesAgainstTheFixtureTableWithoutErrors()
+    {
+        var result = Merge(CommittedExample());
+
+        Expect.True(result.Errors.Count == 0, $"REQ-17: docs/examples/tn_example.ribbon.yml should merge into an empty live diff against the fixtures without errors. Errors: <{Describe(result.Errors)}>.");
+    }
+
+    // REQ-16: importing the example, then importing it again once published, reports no changes. The second merge sees the first one's result as the live diff, and the
+    // effective ribbons with that diff applied (what the platform returns after the publish).
+    [Fact]
+    [Trait("Requirement", "REQ-16")]
+    public void Merge_TheCommittedExampleTwice_TheSecondMergeReportsNoChanges()
+    {
+        var example = CommittedExample();
+        var firstResult = Merge(example);
+        Expect.True(firstResult.Errors.Count == 0, $"REQ-16: the example should merge the first time. Errors: <{Describe(firstResult.Errors)}>.");
+
+        var second = Merge(example, firstResult.MergedDiff, effectives: EffectivesAfter(example, firstResult.MergedDiff));
+
+        Expect.True(second.Errors.Count == 0, $"REQ-16: the example should merge a second time. Errors: <{Describe(second.Errors)}>.");
+        Expect.True(!second.HasChanges, $"REQ-16: importing the example again should report no changes. Plan: <{DescribePlan(second)}>.");
+    }
 }

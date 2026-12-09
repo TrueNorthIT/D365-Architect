@@ -36,6 +36,12 @@ internal sealed class FakeRibbonSolutionGateway : IRibbonSolutionGateway
     /// <summary>When true a write is accepted but not applied: later reads still return the old diff.</summary>
     public bool WritesAreIgnored { get; set; }
 
+    /// <summary>When set, <see cref="GetSolutionMembershipAsync"/> throws this once a write has been attempted (the check after the write), as a failing Dataverse call does. The check in preview, before any write, still answers.</summary>
+    public Exception? MembershipCheckAfterWriteFailure { get; set; }
+
+    /// <summary>When set, <see cref="EnsureTableRibbonInSolutionAsync"/> throws this instead of adding the table to the solution.</summary>
+    public Exception? EnsureFailure { get; set; }
+
     /// <summary>What <see cref="WaitForImportJobToFinishAsync"/> answers: whether the import job reports finished in time.</summary>
     public bool ImportJobFinishes { get; set; } = true;
 
@@ -109,12 +115,22 @@ internal sealed class FakeRibbonSolutionGateway : IRibbonSolutionGateway
     public Task<SolutionEntityMembership> GetSolutionMembershipAsync(Uri environmentUrl, string accessToken, EntitySolutionIdentity table, string solutionUniqueName, CancellationToken cancellationToken)
     {
         MembershipCalls.Add((table.LogicalName, solutionUniqueName));
+        if (MembershipCheckAfterWriteFailure is not null && WriteAttempts.Count > 0)
+        {
+            throw MembershipCheckAfterWriteFailure;
+        }
+
         return Task.FromResult(Membership);
     }
 
     public Task EnsureTableRibbonInSolutionAsync(Uri environmentUrl, string accessToken, EntitySolutionIdentity table, string solutionUniqueName, CancellationToken cancellationToken)
     {
         EnsureCalls.Add((table.LogicalName, solutionUniqueName));
+        if (EnsureFailure is not null)
+        {
+            throw EnsureFailure;
+        }
+
         return Task.CompletedTask;
     }
 

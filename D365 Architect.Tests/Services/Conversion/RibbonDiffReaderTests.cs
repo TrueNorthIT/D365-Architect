@@ -269,7 +269,7 @@ public sealed class RibbonDiffReaderTests
 
         Expect.True(result.Errors.Count == 0, $"REQ-2: the exported YAML should import cleanly. Errors: <{Describe(result.Errors)}>.");
         Expect.True(!result.HasChanges, $"REQ-2/REQ-16: importing what was just exported should change nothing. Plan: <{string.Join(" | ", result.Plan.Select(i => $"{i.Action} {i.FragmentKey}"))}>.");
-        Expect.True(result.Plan.All(item => item.Action == RibbonPlanAction.KeptNotInYaml) && result.Plan.Count == 0, $"REQ-2: every live fragment should be claimed by an exported entry, so nothing is 'would remove'. Plan: <{string.Join(" | ", result.Plan.Select(i => $"{i.Action} {i.FragmentKey}"))}>.");
+        Expect.True(result.Plan.Count == 0, $"REQ-2: every live fragment should be claimed by an exported entry, so nothing is 'would remove'. Plan: <{string.Join(" | ", result.Plan.Select(i => $"{i.Action} {i.FragmentKey}"))}>.");
     }
 
     // The same property for a diff made by the merge itself, so what import writes can always be exported.
@@ -301,5 +301,181 @@ public sealed class RibbonDiffReaderTests
 
         Expect.True(result.Errors.Count == 0, $"REQ-2: raw content should import cleanly. Errors: <{Describe(result.Errors)}>.");
         Expect.True(!result.HasChanges, $"REQ-2: a raw fragment written back as it was should be no change. Plan: <{string.Join(" | ", result.Plan.Select(i => $"{i.Action} {i.FragmentKey}"))}>.");
+    }
+
+    // ---- Export must keep everything of a control the live diff changes more than once, and everything an override changes ----
+
+    private const string OverrideLabel = "Allocate here";
+
+    /// <summary>The effective form ribbon's own copy of <paramref name="controlId"/> as the builder copies it for the diff (no SolutionUniqueName), then changed by <paramref name="change"/>.</summary>
+    private static XElement ButtonCopyOf(string controlId, Action<XElement> change)
+    {
+        var copy = new XElement(Effective().FindControl(controlId)!.Value.Control.Element);
+        copy.SetAttributeValue("SolutionUniqueName", null);
+        change(copy);
+        return copy;
+    }
+
+    /// <summary>An in-place override of a control: a CustomAction at the control's own Location, as <c>modify</c> without a move writes it.</summary>
+    private static XElement OverrideOf(XElement button) =>
+        new("CustomAction",
+            new XAttribute("Id", $"{Attr(button, "Id")}.Override.CustomAction"),
+            new XAttribute("Location", Attr(button, "Id")!),
+            new XAttribute("Sequence", Attr(button, "Sequence")!),
+            new XElement("CommandUIDefinition", button));
+
+    /// <summary>A moved copy of a control: a CustomAction in a group's Controls, as <c>modify</c> with a placement writes it (the hide is separate).</summary>
+    private static XElement MovedCopyOf(XElement button) =>
+        new("CustomAction",
+            new XAttribute("Id", $"{Attr(button, "Id")}.Moved.CustomAction"),
+            new XAttribute("Location", SaveControlsLocation),
+            new XAttribute("Sequence", Attr(button, "Sequence")!),
+            new XElement("CommandUIDefinition", button));
+
+    private static XElement HideElementFor(string controlId) =>
+        new("HideCustomAction", new XAttribute("HideActionId", $"{controlId}.Hide"), new XAttribute("Location", controlId));
+
+    private static XElement DiffOf(params XElement[] customActions)
+    {
+        var diff = EmptyDiff();
+        diff.Element("CustomActions")!.Add(customActions);
+        return diff;
+    }
+
+    private static string DescribeFragments(IEnumerable<XElement> fragments) =>
+        string.Join(" | ", fragments.Select(fragment => fragment.ToString(SaveOptions.DisableFormatting)));
+
+    private static string DescribePlan(RibbonMergeResult result) => string.Join(" | ", result.Plan.Select(item => $"{item.Action} {item.FragmentKey}"));
+
+    /// <summary>
+    /// Merges the exported file into an EMPTY live diff, against the effective ribbons the file's own entries name (the table as it is
+    /// before D was imported), and fails unless every CustomAction and hide of <paramref name="original"/> comes back equivalent.
+    /// This is what a second environment sees when the exported YAML is imported there.
+    /// </summary>
+    private static void ExpectEveryCustomActionRebuiltFromAnEmptyDiff(XElement original, RibbonDefinition exported, string requirement)
+    {
+        var result = Merge(exported, EmptyDiff());
+
+        Expect.True(result.Errors.Count == 0, $"{requirement}: the exported YAML should import cleanly into an empty diff. Errors: <{Describe(result.Errors)}>.");
+        var rebuilt = result.MergedDiff.Element("CustomActions")!.Elements().ToList();
+        var different = original.Element("CustomActions")!.Elements()
+            .Where(fragment => !rebuilt.Any(candidate => RibbonDiffFragments.AreEquivalent(fragment, candidate)))
+            .ToList();
+        Expect.True(different.Count == 0, $"{requirement}: importing Read(D) into an empty diff should rebuild every fragment of D. Missing or different: <{DescribeFragments(different)}>. Rebuilt: <{DescribeFragments(rebuilt)}>.");
+    }
+
+    // The live diff holds, for Assign, a hide, a moved copy (optionally also relabelled) and an in-place override. The moved copy and the override share the key CustomAction:<Assign>.
+    private static XElement AssignHiddenMovedAndOverridden(bool movedCopyAlsoRelabelled) => DiffOf(
+        OverrideOf(ButtonCopyOf(Assign, button =>
+        {
+            button.SetAttributeValue("LabelText", "Reassign");
+            button.SetAttributeValue("Image16by16", "$webresource:tn_/icons/reassign16.png");
+            button.SetAttributeValue("Command", "Mscrm.SavePrimary");
+        })),
+        HideElementFor(Assign),
+        MovedCopyOf(ButtonCopyOf(Assign, button =>
+        {
+            if (movedCopyAlsoRelabelled)
+            {
+                button.SetAttributeValue("LabelText", OverrideLabel);
+            }
+
+            button.SetAttributeValue("Sequence", "25");
+        })));
+
+    // REQ-2 + REQ-16: "for any live diff D, merging Read(D) into D gives back D with no changes", and with nothing listed as 'would remove', even when D holds
+    // two CustomActions that share a key (a moved copy of Assign and an override of Assign) beside the hide.
+    // Code path: RibbonDiffReading (fragmentsByKey.TryAdd, the claimed-key check in ReadCustomAction, ReadRaw's key filter) via RibbonDiffReader.Read.
+    [Theory]
+    [Trait("Requirement", "REQ-2")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Read_ThenMerge_AControlHiddenMovedAndOverriddenInTheLiveDiff_ReportsNoChangesAndRemovesNothing(bool movedCopyAlsoRelabelled)
+    {
+        var live = AssignHiddenMovedAndOverridden(movedCopyAlsoRelabelled);
+
+        var result = Merge(Read(live), live, liveDiffApplied: true);
+
+        Expect.True(result.Errors.Count == 0, $"REQ-2: the exported YAML should import cleanly. Errors: <{Describe(result.Errors)}>.");
+        Expect.True(!result.HasChanges, $"REQ-2/REQ-16: importing what was just exported should change nothing. Plan: <{DescribePlan(result)}>.");
+        Expect.True(result.Plan.Count == 0, $"REQ-2: every live fragment (the hide, the moved copy and the override of Assign) should be claimed by an exported entry, so nothing is 'would remove'. Plan: <{DescribePlan(result)}>.");
+    }
+
+    // REQ-2: "A fragment becomes structured YAML only if Build(Read(fragment)) is XML-equivalent; otherwise it goes verbatim to raw": nothing of D may be left out.
+    // Code path: RibbonDiffReading.Read: a fragment that shares a key with one already claimed must still be exported, as an entry or in raw.
+    [Theory]
+    [Trait("Requirement", "REQ-2")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Read_AControlHiddenMovedAndOverriddenInTheLiveDiff_LeavesNothingOfTheDiffOutOfTheYaml(bool movedCopyAlsoRelabelled)
+    {
+        var live = AssignHiddenMovedAndOverridden(movedCopyAlsoRelabelled);
+
+        var exported = Read(live);
+
+        ExpectEveryCustomActionRebuiltFromAnEmptyDiff(live, exported, "REQ-2");
+    }
+
+    // REQ-10: an in-place override of an existing control carries every attribute the override sets, not only its label.
+    // Code path: RibbonDiffReading.ReadCustomAction (the in-place override branch builds RibbonElementChange from Id and Label only).
+    [Fact]
+    [Trait("Requirement", "REQ-10")]
+    public void Read_AnInPlaceOverrideThatChangesCommandAndIcons_ExportsEveryChangeSoImportingItElsewhereRebuildsTheOverride()
+    {
+        var live = DiffOf(OverrideOf(ButtonCopyOf(Assign, button =>
+        {
+            button.SetAttributeValue("LabelText", "Allocate");
+            button.SetAttributeValue("ToolTipTitle", "Allocate this record");
+            button.SetAttributeValue("ToolTipDescription", "Allocate the record to someone else");
+            button.SetAttributeValue("Alt", "Allocate");
+            button.SetAttributeValue("Command", "Mscrm.SavePrimary");
+            button.SetAttributeValue("Image16by16", "$webresource:tn_/icons/allocate16.png");
+            button.SetAttributeValue("Image32by32", "$webresource:tn_/icons/allocate32.png");
+            button.SetAttributeValue("ModernImage", "Refresh");
+        })));
+
+        var exported = Read(live);
+
+        ExpectEveryCustomActionRebuiltFromAnEmptyDiff(live, exported, "REQ-10");
+    }
+
+    // REQ-10: a label-only override (what Read exported before) still rebuilds from the effective ribbon. Regression guard.
+    [Fact]
+    [Trait("Requirement", "REQ-10")]
+    public void Read_AnInPlaceOverrideThatOnlyRelabels_StillRebuildsFromAnEmptyDiff()
+    {
+        var live = DiffOf(OverrideOf(ButtonCopyOf(Assign, button => button.SetAttributeValue("LabelText", "Allocate"))));
+
+        ExpectEveryCustomActionRebuiltFromAnEmptyDiff(live, Read(live), "REQ-10");
+    }
+
+    // REQ-11: a move whose copy also changes the control (here its label and command) exports those changes with the group and sequence.
+    // Code path: RibbonDiffReading.ReadCustomAction (the move branch builds RibbonElementChange from Id, Group and Sequence only).
+    [Fact]
+    [Trait("Requirement", "REQ-11")]
+    public void Read_AMoveThatAlsoChangesLabelAndCommand_ExportsEveryChangeSoImportingItElsewhereRebuildsTheMove()
+    {
+        var live = DiffOf(
+            HideElementFor(Delete),
+            MovedCopyOf(ButtonCopyOf(Delete, button =>
+            {
+                button.SetAttributeValue("Sequence", "25");
+                button.SetAttributeValue("LabelText", "Remove record");
+                button.SetAttributeValue("Command", "Mscrm.SavePrimary");
+            })));
+
+        var exported = Read(live);
+
+        ExpectEveryCustomActionRebuiltFromAnEmptyDiff(live, exported, "REQ-11");
+    }
+
+    // REQ-11: a plain move (hide + same-id copy, nothing else changed) rebuilds from the effective ribbon. Regression guard.
+    [Fact]
+    [Trait("Requirement", "REQ-11")]
+    public void Read_APlainMove_StillRebuildsFromAnEmptyDiff()
+    {
+        var live = DiffOf(HideElementFor(Delete), MovedCopyOf(ButtonCopyOf(Delete, button => button.SetAttributeValue("Sequence", "25"))));
+
+        ExpectEveryCustomActionRebuiltFromAnEmptyDiff(live, Read(live), "REQ-11");
     }
 }

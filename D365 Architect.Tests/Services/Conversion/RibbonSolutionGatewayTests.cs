@@ -339,6 +339,24 @@ public sealed class RibbonSolutionGatewayTests
         Expect.True(client.ImportJobStatusCalls.Count >= 1, $"REQ-18: the job is checked at least once ({state}).");
     }
 
+    // A status the client can't parse (a malformed response: FormatException or JsonException) is "status unknown", like one that can't be read: the job is not confirmed
+    // finished, so the answer is false, and the caller (which is handling the import's own error) is not handed a parse failure.
+    // Code path: RibbonSolutionGateway.WaitForImportJobToFinishAsync (the catch around TryGetImportJobStatusAsync).
+    [Theory]
+    [InlineData("format")]
+    [InlineData("json")]
+    [Trait("Requirement", "REQ-18")]
+    public async Task WaitForImportJobToFinishAsync_AStatusThatCannotBeParsed_IsNotConfirmedFinishedAndDoesNotThrow(string kind)
+    {
+        var client = ClientWithTable();
+        client.ImportJobStatusOf = _ => throw (kind == "format" ? new FormatException("The status could not be parsed.") : new System.Text.Json.JsonException("The status could not be parsed."));
+
+        var finished = await QuicklyPollingGatewayOver(client).WaitForImportJobToFinishAsync(EnvironmentUrl, "token", Guid.NewGuid(), TimeSpan.FromMilliseconds(50), CancellationToken.None);
+
+        Expect.True(!finished, $"REQ-18 ({kind}): a status that can't be parsed can't confirm the job finished.");
+        Expect.True(client.ImportJobStatusCalls.Count >= 1, $"REQ-18 ({kind}): the job is checked at least once.");
+    }
+
     // ---- Clean-up failures: never replace the real outcome ----
 
     private static string TemporarySolutionOf(FakeDataverseClient client) =>

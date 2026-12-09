@@ -125,6 +125,26 @@ public sealed class RibbonDiffMergerValidationTests
         AssertError(ErrorsOf(Buttons(Button(after: null, group: SaveGroup, sequence: sequence))), $"7 sequence {sequence}", "sequence", "positive");
     }
 
+    // REQ-17 error 7 applies to a flyout's or split button's menu items as much as to a button: "`sequence` not positive".
+    // Given a menu item with sequence 0 or -5, the merge reports an error at that item's `sequence`, saying it must be positive.
+    // Code path: RibbonDiffBuilder.RibbonScope (the menu item branch of the button build, RibbonDiffBuilder.Scope.cs) must check item.Sequence as it checks a button's.
+    [Theory]
+    [Trait("Requirement", "REQ-17")]
+    [InlineData("flyout", 0)]
+    [InlineData("flyout", -5)]
+    [InlineData("split", 0)]
+    [InlineData("split", -5)]
+    public void Merge_AMenuItemWithASequenceThatIsNotPositive_IsRefused(string type, int sequence)
+    {
+        const string itemId = "tn.tn_example.Form.Extend.One";
+        var items = new[] { new RibbonMenuItem { Id = itemId, Label = Label("One"), Sequence = sequence, Command = Reference("Mscrm.SavePrimary") } };
+        var menuButton = Button(after: null, group: SaveGroup, sequence: 55, type: type, items: items, command: Reference("Mscrm.SavePrimary"));
+
+        var errors = ErrorsOf(Buttons(menuButton));
+
+        AssertError(errors, $"7 {type} menu item sequence {sequence}", $"{itemId}].sequence", "positive");
+    }
+
     // REQ-17 error 8.
     [Fact]
     [Trait("Requirement", "REQ-17")]
@@ -321,7 +341,46 @@ public sealed class RibbonDiffMergerValidationTests
     {
         var yaml = Definition(Form(modify: [new RibbonElementChange { Id = Assign, Group = "Mscrm.HomepageGrid.tn_example.MainTab.Management", Sequence = 5 }]));
 
-        AssertError(ErrorsOf(yaml), "24 move to another ribbon", Assign, "not found");
+        var errors = ErrorsOf(yaml);
+
+        // Error 24 has its own message ("a modify moving a control to another ribbon"), so it can't be mistaken for error 5, "group not found on that ribbon".
+        AssertError(errors, "24 move to another ribbon", Assign, "another ribbon", "Mscrm.HomepageGrid.tn_example.MainTab.Management");
+        var moveError = errors.First(error => error.Path.Contains(Assign, StringComparison.Ordinal));
+        Expect.True(!moveError.Message.Contains("not found", StringComparison.OrdinalIgnoreCase), $"REQ-17 (24): the message should say the move crosses to another ribbon, not that the group was 'not found' (that is error 5). Message: <{moveError.Message}>.");
+    }
+
+    // REQ-17: a control the table's own diff hides is absent from RetrieveEntityRibbon (hidden controls are not in the effective ribbon), so it can't be an anchor or a
+    // modify target. The refusal says it is hidden and what to do, rather than the misleading "not found" (error 3 / error 10).
+    // Code path: RibbonDiffBuilder.RibbonScope anchor resolution (after/before) and BuildModify must consult the live diff's hides before reporting "not found".
+    [Theory]
+    [Trait("Requirement", "REQ-17")]
+    [InlineData("after")]
+    [InlineData("before")]
+    public void Merge_APlacementRelativeToAButtonTheTableHides_IsRefusedSayingItIsHidden(string anchorKey)
+    {
+        var button = new RibbonButton
+        {
+            Id = Extend,
+            Label = Label("Extend"),
+            After = anchorKey == "after" ? Deactivate : null,
+            Before = anchorKey == "before" ? Deactivate : null,
+            Command = Js("TnExample.extend", Library, Crm("PrimaryControl")),
+        };
+
+        var errors = ErrorsOf(Buttons(button), LiveDiffBasic(), liveDiffApplied: true);
+
+        AssertError(errors, $"3 {anchorKey} a hidden button", anchorKey, Deactivate, "hidden", "visible");
+    }
+
+    [Fact]
+    [Trait("Requirement", "REQ-17")]
+    public void Merge_AModifyOfAButtonTheTableHides_IsRefusedSayingItIsHidden()
+    {
+        var yaml = Definition(Form(modify: [new RibbonElementChange { Id = Deactivate, Label = Label("Close") }]));
+
+        var errors = ErrorsOf(yaml, LiveDiffBasic(), liveDiffApplied: true);
+
+        AssertError(errors, "10 modify of a hidden button", Deactivate, "hidden");
     }
 
     // REQ-17: "All are collected, and the import is refused with every reason listed."
