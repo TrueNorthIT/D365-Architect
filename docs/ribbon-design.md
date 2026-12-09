@@ -712,7 +712,9 @@ export rather than writing table XML from scratch.
    successful write. If either fails, the ribbon has been written but not published, and it
    is not rolled back: a warning says so (run `ribbon import` again, or publish the table to
    apply the ribbon without the solution step), the step's own error is what the command
-   reports, and the exit code is 1.
+   reports, and the exit code is 1. A cancellation (Ctrl+C) during either is not a failure
+   of the step: the warning says the step was cancelled, so the table may not be part of
+   the solution yet, and the command ends with "Cancelled." and exit code 1.
 4. Delete the temporary solution. The import re-creates it under the name in `solution.xml`
    even though the read deleted it (live). As for the read, a failed lookup or delete is a
    warning naming the solution: after a failed import the import's error is reported, and

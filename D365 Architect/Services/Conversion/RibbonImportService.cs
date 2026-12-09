@@ -114,6 +114,15 @@ public sealed class RibbonImportService(IRibbonSolutionGateway gateway, IRibbonD
                 await gateway.EnsureTableRibbonInSolutionAsync(environmentUrl, accessToken, preview.Live.Table, preview.Options.SolutionUniqueName, cancellationToken);
             }
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Ctrl+C during the solution step is not a failure of it ("Cancelled." follows, not an error), and whether the step went through is unknown.
+            var table = preview.Live.Table.LogicalName;
+            warnings.Warn(
+                $"The ribbon of '{table}' was written but not published, and not rolled back: making it part of solution '{preview.Options.SolutionUniqueName}' was cancelled, so it may not be part of it. " +
+                $"Run 'ribbon import' again, or publish '{table}' to apply the ribbon without the solution step.");
+            throw;
+        }
         catch (Exception)
         {
             // The write itself worked, so the table's unpublished layer holds the new ribbon: "import failed" alone would read as "nothing changed".

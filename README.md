@@ -937,7 +937,9 @@ import's read-back then reports that the published diff differs.
 With `--solution`, if adding the table to the solution fails after the
 ribbon was written, a warning says the ribbon was written but not published,
 the error is reported and the exit code is 1. Run `ribbon import` again, or
-publish the table.
+publish the table. Ctrl+C during that step gives the same warning, saying the
+step was cancelled rather than failed, and the command ends with "Cancelled."
+and exit code 1.
 
 | Option             | Description                                                                | Required |
 |--------------------|------------------------------------------------------------------------------|----------|
