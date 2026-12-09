@@ -143,17 +143,17 @@ public sealed class ImportRibbonCommand(IRibbonImportService ribbonImportService
             switch (item.Action)
             {
                 case RibbonPlanAction.Add:
-                    AnsiConsole.MarkupLine($"[green]{$"+ {item.FragmentKey}{owner}".EscapeMarkup()}[/]");
+                    AnsiConsole.MarkupLine($"[green]{$"+ {item.Identity}{owner}".EscapeMarkup()}[/]");
                     break;
                 case RibbonPlanAction.Change:
-                    AnsiConsole.MarkupLine($"[yellow]{$"* {item.FragmentKey}{owner}".EscapeMarkup()}[/]");
+                    AnsiConsole.MarkupLine($"[yellow]{$"* {item.Identity}{owner}".EscapeMarkup()}[/]");
                     break;
                 case RibbonPlanAction.Remove:
-                    AnsiConsole.MarkupLine($"[red]{$"- remove {item.FragmentKey}".EscapeMarkup()}[/] (live, not in the file)");
+                    AnsiConsole.MarkupLine($"[red]{$"- remove {item.Identity}".EscapeMarkup()}[/] (live, not in the file)");
                     break;
                 case RibbonPlanAction.KeptNotInYaml:
                     // Only without --allow-removals: with it, the merge plans every unclaimed live fragment as Remove.
-                    AnsiConsole.MarkupLine($"[yellow]{$"~ would remove {item.FragmentKey}".EscapeMarkup()}[/] (live, not in the file) — kept; pass --allow-removals to remove it");
+                    AnsiConsole.MarkupLine($"[yellow]{$"~ would remove {item.Identity}".EscapeMarkup()}[/] (live, not in the file) — kept; pass --allow-removals to remove it");
                     break;
             }
         }
@@ -180,7 +180,7 @@ public sealed class ImportRibbonCommand(IRibbonImportService ribbonImportService
     /// <summary>For a "No changes" line: how many live fragments the file doesn't mention were kept, or null when none.</summary>
     private static string? KeptSummary(RibbonImportPreview preview)
     {
-        var kept = preview.Merge.Plan.Where(item => item.Action == RibbonPlanAction.KeptNotInYaml).Select(item => item.FragmentKey).ToList();
+        var kept = preview.Merge.Plan.Where(item => item.Action == RibbonPlanAction.KeptNotInYaml).Select(item => item.Identity).ToList();
         return kept.Count == 0
             ? null
             : $"{kept.Count} live fragment(s) not in the file were kept: {string.Join(", ", kept).EscapeMarkup()}. Pass --allow-removals to remove them.";

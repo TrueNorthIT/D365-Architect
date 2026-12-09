@@ -585,7 +585,7 @@ public sealed class RibbonDiffMergerMappingTests
 
         var result = Merge(yaml, live);
 
-        Expect.True(result.Errors.Count == 0 && !result.HasChanges, $"REQ-16: the same file again is no change. Errors: <{Describe(result.Errors)}>. Plan: <{string.Join(" | ", result.Plan.Select(item => $"{item.Action} {item.FragmentKey}"))}>.");
+        Expect.True(result.Errors.Count == 0 && !result.HasChanges, $"REQ-16: the same file again is no change. Errors: <{Describe(result.Errors)}>. Plan: <{string.Join(" | ", result.Plan.Select(item => $"{item.Action} {item.Identity}"))}>.");
         Expect.True(result.Warnings.Count == 0, $"REQ-16: an unchanged shared command override should not warn again. Warnings: <{string.Join(" | ", result.Warnings)}>.");
     }
 
@@ -598,7 +598,7 @@ public sealed class RibbonDiffMergerMappingTests
 
         var result = Merge(yaml, live);
 
-        Expect.True(result.Errors.Count == 0 && !result.HasChanges, $"REQ-16: the same file again is no change. Errors: <{Describe(result.Errors)}>. Plan: <{string.Join(" | ", result.Plan.Select(item => $"{item.Action} {item.FragmentKey}"))}>.");
+        Expect.True(result.Errors.Count == 0 && !result.HasChanges, $"REQ-16: the same file again is no change. Errors: <{Describe(result.Errors)}>. Plan: <{string.Join(" | ", result.Plan.Select(item => $"{item.Action} {item.Identity}"))}>.");
         Expect.True(result.Warnings.Count == 0, $"REQ-16: an unchanged shared rule override should not warn again. Warnings: <{string.Join(" | ", result.Warnings)}>.");
     }
 
@@ -614,9 +614,9 @@ public sealed class RibbonDiffMergerMappingTests
     private static void ExpectTheSharedCommandWarning(RibbonMergeResult result, string requirement, string where)
     {
         Expect.True(result.Errors.Count == 0, $"{requirement} ({where}): an inline override of a shared command is a warning, not an error. Errors: <{Describe(result.Errors)}>.");
-        Expect.True(result.HasChanges, $"{requirement} ({where}): the import adds the command, so it has changes. Plan: <{string.Join(" | ", result.Plan.Select(item => $"{item.Action} {item.FragmentKey}"))}>.");
+        Expect.True(result.HasChanges, $"{requirement} ({where}): the import adds the command, so it has changes. Plan: <{string.Join(" | ", result.Plan.Select(item => $"{item.Action} {item.Identity}"))}>.");
         var warning = WarningsAbout(result, SharedSaveCommand);
-        Expect.True(warning.Length > 0, $"{requirement} ({where}): expected a warning naming the shared command {SharedSaveCommand}, as a top-level `commands:` entry gets. Plan: <{string.Join(" | ", result.Plan.Select(item => $"{item.Action} {item.FragmentKey}"))}>. Warnings: <{string.Join(" | ", result.Warnings)}>.");
+        Expect.True(warning.Length > 0, $"{requirement} ({where}): expected a warning naming the shared command {SharedSaveCommand}, as a top-level `commands:` entry gets. Plan: <{string.Join(" | ", result.Plan.Select(item => $"{item.Action} {item.Identity}"))}>. Warnings: <{string.Join(" | ", result.Warnings)}>.");
         Expect.Contains(ControlUsingTheSharedSaveCommand, warning, $"{requirement} ({where}): the warning should list the other control that uses the command.");
     }
 
@@ -672,7 +672,7 @@ public sealed class RibbonDiffMergerMappingTests
 
         var result = Merge(yaml, live, effectives: EffectivesAfter(yaml, live));
 
-        Expect.True(result.Errors.Count == 0 && !result.HasChanges, $"REQ-16: the same file again is no change. Errors: <{Describe(result.Errors)}>. Plan: <{string.Join(" | ", result.Plan.Select(item => $"{item.Action} {item.FragmentKey}"))}>.");
+        Expect.True(result.Errors.Count == 0 && !result.HasChanges, $"REQ-16: the same file again is no change. Errors: <{Describe(result.Errors)}>. Plan: <{string.Join(" | ", result.Plan.Select(item => $"{item.Action} {item.Identity}"))}>.");
         Expect.True(result.Warnings.Count == 0, $"REQ-16: an unchanged inline override of a shared command should not warn again. Warnings: <{string.Join(" | ", result.Warnings)}>.");
     }
 

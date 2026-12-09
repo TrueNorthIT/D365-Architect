@@ -268,8 +268,8 @@ public sealed class RibbonDiffReaderTests
         var result = Merge(definition, live, liveDiffApplied: true);
 
         Expect.True(result.Errors.Count == 0, $"REQ-2: the exported YAML should import cleanly. Errors: <{Describe(result.Errors)}>.");
-        Expect.True(!result.HasChanges, $"REQ-2/REQ-16: importing what was just exported should change nothing. Plan: <{string.Join(" | ", result.Plan.Select(planItem => $"{planItem.Action} {planItem.FragmentKey}"))}>.");
-        Expect.True(result.Plan.Count == 0, $"REQ-2: every live fragment should be claimed by an exported entry, so nothing is 'would remove'. Plan: <{string.Join(" | ", result.Plan.Select(planItem => $"{planItem.Action} {planItem.FragmentKey}"))}>.");
+        Expect.True(!result.HasChanges, $"REQ-2/REQ-16: importing what was just exported should change nothing. Plan: <{string.Join(" | ", result.Plan.Select(planItem => $"{planItem.Action} {planItem.Identity}"))}>.");
+        Expect.True(result.Plan.Count == 0, $"REQ-2: every live fragment should be claimed by an exported entry, so nothing is 'would remove'. Plan: <{string.Join(" | ", result.Plan.Select(planItem => $"{planItem.Action} {planItem.Identity}"))}>.");
     }
 
     // The same property for a diff made by the merge itself, so what import writes can always be exported.
@@ -285,7 +285,7 @@ public sealed class RibbonDiffReaderTests
 
         var result = Merge(Read(built), built, effectives: EffectivesAfter(yaml, built));
 
-        Expect.True(result.Errors.Count == 0 && !result.HasChanges, $"REQ-2: Read then Merge of an imported diff should change nothing. Errors: <{Describe(result.Errors)}>. Plan: <{string.Join(" | ", result.Plan.Select(planItem => $"{planItem.Action} {planItem.FragmentKey}"))}>.");
+        Expect.True(result.Errors.Count == 0 && !result.HasChanges, $"REQ-2: Read then Merge of an imported diff should change nothing. Errors: <{Describe(result.Errors)}>. Plan: <{string.Join(" | ", result.Plan.Select(planItem => $"{planItem.Action} {planItem.Identity}"))}>.");
     }
 
     // The raw route round-trips too, including the fragment's own formatting differences (whitespace is not a change).
@@ -300,7 +300,7 @@ public sealed class RibbonDiffReaderTests
         var result = Merge(Read(live), live);
 
         Expect.True(result.Errors.Count == 0, $"REQ-2: raw content should import cleanly. Errors: <{Describe(result.Errors)}>.");
-        Expect.True(!result.HasChanges, $"REQ-2: a raw fragment written back as it was should be no change. Plan: <{string.Join(" | ", result.Plan.Select(planItem => $"{planItem.Action} {planItem.FragmentKey}"))}>.");
+        Expect.True(!result.HasChanges, $"REQ-2: a raw fragment written back as it was should be no change. Plan: <{string.Join(" | ", result.Plan.Select(planItem => $"{planItem.Action} {planItem.Identity}"))}>.");
     }
 
     // ---- Export must keep everything of a control the live diff changes more than once, and everything an override changes ----
@@ -345,7 +345,7 @@ public sealed class RibbonDiffReaderTests
     private static string DescribeFragments(IEnumerable<XElement> fragments) =>
         string.Join(" | ", fragments.Select(fragment => fragment.ToString(SaveOptions.DisableFormatting)));
 
-    private static string DescribePlan(RibbonMergeResult result) => string.Join(" | ", result.Plan.Select(item => $"{item.Action} {item.FragmentKey}"));
+    private static string DescribePlan(RibbonMergeResult result) => string.Join(" | ", result.Plan.Select(item => $"{item.Action} {item.Identity}"));
 
     /// <summary>
     /// Merges the exported file into an EMPTY live diff, against the effective ribbons the file's own entries name (the table as it is

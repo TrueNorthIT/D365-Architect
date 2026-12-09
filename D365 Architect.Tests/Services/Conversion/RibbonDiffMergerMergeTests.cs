@@ -58,8 +58,8 @@ public sealed class RibbonDiffMergerMergeTests
     {
         var result = Merge(ExtendOnly(), LiveDiffBasic(), liveDiffApplied: true);
 
-        Expect.True(result.Plan.Any(item => item.Action == RibbonPlanAction.Add && item.FragmentKey.Contains(Extend, StringComparison.Ordinal)), $"REQ-15: the new button should be planned as an Add. Plan: <{DescribePlan(result)}>.");
-        Expect.True(result.Plan.Any(item => item.Action == RibbonPlanAction.KeptNotInYaml && item.FragmentKey.Contains("tn.tn_example.Form.Sample", StringComparison.Ordinal)), $"REQ-14: the live Sample button, which no YAML entry claims, should be planned as KeptNotInYaml. Plan: <{DescribePlan(result)}>.");
+        Expect.True(result.Plan.Any(item => item.Action == RibbonPlanAction.Add && item.Identity.Contains(Extend, StringComparison.Ordinal)), $"REQ-15: the new button should be planned as an Add. Plan: <{DescribePlan(result)}>.");
+        Expect.True(result.Plan.Any(item => item.Action == RibbonPlanAction.KeptNotInYaml && item.Identity.Contains("tn.tn_example.Form.Sample", StringComparison.Ordinal)), $"REQ-14: the live Sample button, which no YAML entry claims, should be planned as KeptNotInYaml. Plan: <{DescribePlan(result)}>.");
         Expect.True(result.Plan.All(item => item.Action != RibbonPlanAction.Remove), $"REQ-14: nothing is removed without --allow-removals. Plan: <{DescribePlan(result)}>.");
         Expect.True(result.HasChanges, "REQ-15: adding a button is a change.");
     }
@@ -94,7 +94,7 @@ public sealed class RibbonDiffMergerMergeTests
         Expect.True(result.MergedDiff.Element("CommandDefinitions")!.Elements().All(command => AttributeOf(command, "Id") != "tn.tn_example.Form.Sample.Command"), "REQ-14: its command should be removed with it.");
         Expect.True(result.MergedDiff.Element("LocLabels")!.Elements().All(label => AttributeOf(label, "Id") != "tn.tn_example.Form.Sample.LabelText"), "REQ-14: and its LocLabel.");
         Expect.True(HideOf(result.MergedDiff, Deactivate) is null, "REQ-14: an unclaimed live hide is removed too.");
-        Expect.True(result.Plan.Any(item => item.Action == RibbonPlanAction.Remove && item.FragmentKey.Contains("tn.tn_example.Form.Sample", StringComparison.Ordinal)), $"REQ-14: the plan should list the Sample button as a Remove. Plan: <{DescribePlan(result)}>.");
+        Expect.True(result.Plan.Any(item => item.Action == RibbonPlanAction.Remove && item.Identity.Contains("tn.tn_example.Form.Sample", StringComparison.Ordinal)), $"REQ-14: the plan should list the Sample button as a Remove. Plan: <{DescribePlan(result)}>.");
         Expect.True(HasAction(result.MergedDiff, Extend + ".CustomAction"), "REQ-14: the YAML's own button is still added.");
     }
 
@@ -164,7 +164,7 @@ public sealed class RibbonDiffMergerMergeTests
         Expect.True(HasAction(result.MergedDiff, AssignMoveId), $"REQ-14: the moved copy, which no YAML entry replaces, must not disappear without --allow-removals. Merged: <{DescribeCustomActions(result.MergedDiff)}>.");
         Expect.True(Equivalent(CustomAction(result.MergedDiff, AssignMoveId), CustomAction(live, AssignMoveId)), "REQ-14: the kept copy is unchanged.");
         Expect.True(HasAction(result.MergedDiff, AssignOverrideId), "REQ-15: the override the YAML claims is still there.");
-        Expect.True(result.Plan.Any(item => item.Action == RibbonPlanAction.KeptNotInYaml && item.FragmentKey == $"CustomAction:{Assign}"), $"REQ-14: the moved copy should be planned as KeptNotInYaml. Plan: <{DescribePlan(result)}>.");
+        Expect.True(result.Plan.Any(item => item.Action == RibbonPlanAction.KeptNotInYaml && item.Identity == $"CustomAction:{Assign}"), $"REQ-14: the moved copy should be planned as KeptNotInYaml. Plan: <{DescribePlan(result)}>.");
     }
 
     // REQ-14: with --allow-removals the fragment the YAML doesn't replace is removed, and the plan says so.
@@ -179,7 +179,7 @@ public sealed class RibbonDiffMergerMergeTests
         Expect.True(result.Errors.Count == 0, $"REQ-14: no errors expected. Errors: <{Describe(result.Errors)}>.");
         Expect.True(!HasAction(result.MergedDiff, AssignMoveId), $"REQ-14: with --allow-removals the unclaimed copy is removed. Merged: <{DescribeCustomActions(result.MergedDiff)}>.");
         Expect.True(HasAction(result.MergedDiff, AssignOverrideId), "REQ-15: the override the YAML claims is kept.");
-        Expect.True(result.Plan.Any(item => item.Action == RibbonPlanAction.Remove && item.FragmentKey == $"CustomAction:{Assign}"), $"REQ-14: the removal must be in the plan. Plan: <{DescribePlan(result)}>.");
+        Expect.True(result.Plan.Any(item => item.Action == RibbonPlanAction.Remove && item.Identity == $"CustomAction:{Assign}"), $"REQ-14: the removal must be in the plan. Plan: <{DescribePlan(result)}>.");
     }
 
     // ---- REQ-16: idempotence ----
@@ -251,7 +251,7 @@ public sealed class RibbonDiffMergerMergeTests
 
         Expect.True(second.HasChanges, "REQ-16: a different label is a change.");
         var changes = second.Plan.Where(item => item.Action is not RibbonPlanAction.KeptNotInYaml).ToList();
-        Expect.True(changes.Count == 1 && changes[0].Action == RibbonPlanAction.Change && changes[0].FragmentKey.Contains(Extend, StringComparison.Ordinal), $"REQ-16: exactly the button's fragment should be planned as a Change. Plan: <{DescribePlan(second)}>.");
+        Expect.True(changes.Count == 1 && changes[0].Action == RibbonPlanAction.Change && changes[0].Identity.Contains(Extend, StringComparison.Ordinal), $"REQ-16: exactly the button's fragment should be planned as a Change. Plan: <{DescribePlan(second)}>.");
     }
 
     // ---- Shape of the merged diff (live findings) ----
@@ -312,7 +312,7 @@ public sealed class RibbonDiffMergerMergeTests
         Expect.True(Equivalent(CustomAction(result.MergedDiff, "tn.tn_example.Form.Legacy.CustomAction"), XElement.Parse(raw)), "REQ-15: the raw fragment should be written as given.");
     }
 
-    private static string DescribePlan(RibbonMergeResult result) => string.Join(" | ", result.Plan.Select(item => $"{item.Action} {item.FragmentKey}"));
+    private static string DescribePlan(RibbonMergeResult result) => string.Join(" | ", result.Plan.Select(item => $"{item.Action} {item.Identity}"));
 
     // ---- The committed example (docs/examples/tn_example.ribbon.yml) ----
 

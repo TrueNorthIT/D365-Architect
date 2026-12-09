@@ -606,7 +606,7 @@ public sealed class ImportRibbonCommandTests : IDisposable
     // REQ-14: a live diff that holds an in-place override of Assign (relabelled) and a moved copy of Assign has two different fragments with the merge key CustomAction:<Assign>.
     // A file that changes the override and (with --allow-removals) drops the move changes one and removes the other; the printed plan must tell the two lines apart by what they name,
     // not only by their "*" and "- remove" prefixes, or the user can't tell which Assign fragment is going.
-    // Code path: ImportRibbonCommand.PrintChanges printing RibbonPlanItem.FragmentKey, which RibbonMergeEngine sets from RibbonFragment.Key (not RibbonFragment.Identity).
+    // Code path: ImportRibbonCommand.PrintChanges printing RibbonPlanItem.Identity, which RibbonMergeEngine sets from RibbonFragment.Key (not RibbonFragment.Identity).
     [Fact]
     [Trait("Requirement", "REQ-14")]
     public async Task RibbonImport_ChangingAnOverrideAndRemovingAMovedCopyOfOneControl_PrintsDistinguishableLinesForTheTwoFragments()

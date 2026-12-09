@@ -140,7 +140,7 @@ public sealed class RibbonImportLiveTests : IAsyncLifetime
         Expect.True(exported?.Ribbons?.SingleOrDefault(ribbon => ribbon.Ribbon == RibbonLocations.Form)?.Buttons?.Any(button => button.Id == buttonId) == true, "REQ-2: the imported button should be exported from the table's own diff.");
 
         var second = await importService.PreviewAsync(_live.EnvironmentUrl, _live.AccessToken, yaml, options, cancellationToken);
-        Expect.True(second.Merge.Errors.Count == 0 && !second.Merge.HasChanges, $"REQ-16: importing the same file again should report no changes. Errors: <{string.Join(" | ", second.Merge.Errors.Select(error => error.Message))}>. Plan: <{string.Join(" | ", second.Merge.Plan.Select(planItem => $"{planItem.Action} {planItem.FragmentKey}"))}>.");
+        Expect.True(second.Merge.Errors.Count == 0 && !second.Merge.HasChanges, $"REQ-16: importing the same file again should report no changes. Errors: <{string.Join(" | ", second.Merge.Errors.Select(error => error.Message))}>. Plan: <{string.Join(" | ", second.Merge.Plan.Select(planItem => $"{planItem.Action} {planItem.Identity}"))}>.");
     }
 
     private EntityDefinition LiveTable(string logicalName) => new()

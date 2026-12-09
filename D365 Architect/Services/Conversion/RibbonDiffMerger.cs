@@ -28,13 +28,13 @@ public enum RibbonPlanAction
 
 /// <summary>One line of the import plan, e.g. "+ CustomAction:tn.tn_example.Form.Extend (button tn.tn_example.Form.Extend)".</summary>
 /// <param name="Action">What the import does with the fragment.</param>
-/// <param name="FragmentKey">
+/// <param name="Identity">
 /// The fragment's identity (<see cref="RibbonDiffFragments.IdentityOf"/>, <c>docs/ribbon-design.md</c> "Merge algorithm" step 2), e.g.
 /// "CommandDefinition:Mscrm.SavePrimary", or "CustomAction:Mscrm.Form.tn_example.Assign (in place)" for an in-place override, so it can be
 /// told from a moved copy of the same control, which has the same merge key.
 /// </param>
 /// <param name="Owner">The YAML entry the fragment belongs to (e.g. "button tn.tn_example.Form.Extend"), or null for one no entry claims.</param>
-public sealed record RibbonPlanItem(RibbonPlanAction Action, string FragmentKey, string? Owner);
+public sealed record RibbonPlanItem(RibbonPlanAction Action, string Identity, string? Owner);
 
 /// <summary>A reason the YAML can't be imported (REQ-17). <paramref name="Path"/> locates it in the file, e.g. "ribbons[form].buttons[tn.tn_example.Form.Extend].after".</summary>
 public sealed record RibbonValidationError(string Path, string Message);

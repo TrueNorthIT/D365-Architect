@@ -682,7 +682,7 @@ public sealed class RibbonImportServiceTests
         var second = await Preview(service, yaml);
 
         Expect.True(second.Merge.Errors.Count == 0, $"REQ-16: the second preview should merge. Errors: <{Describe(second.Merge.Errors)}>.");
-        Expect.True(!second.Merge.HasChanges, $"REQ-16: importing the same file again should be 'No changes'. Plan: <{string.Join(" | ", second.Merge.Plan.Select(planItem => $"{planItem.Action} {planItem.FragmentKey}"))}>.");
+        Expect.True(!second.Merge.HasChanges, $"REQ-16: importing the same file again should be 'No changes'. Plan: <{string.Join(" | ", second.Merge.Plan.Select(planItem => $"{planItem.Action} {planItem.Identity}"))}>.");
         Expect.Equal(1, gateway.Written.Count, "REQ-16: nothing more was written.");
     }
 }

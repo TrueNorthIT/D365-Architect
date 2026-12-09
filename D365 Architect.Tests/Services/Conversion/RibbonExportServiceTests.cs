@@ -44,7 +44,7 @@ public sealed class RibbonExportServiceTests
     private static RibbonButton? ExportedButton(RibbonDefinition exported, string id) =>
         exported.Ribbons?.SelectMany(ribbon => ribbon.Buttons ?? []).FirstOrDefault(button => button.Id == id);
 
-    private static string DescribePlan(RibbonMergeResult result) => string.Join(" | ", result.Plan.Select(item => $"{item.Action} {item.FragmentKey}"));
+    private static string DescribePlan(RibbonMergeResult result) => string.Join(" | ", result.Plan.Select(item => $"{item.Action} {item.Identity}"));
 
     /// <summary>REQ-2 + REQ-16: merging the export back into the diff it came from changes nothing.</summary>
     private static void ExpectMergingBackChangesNothing(RibbonDefinition exported, XElement live, IReadOnlyDictionary<string, EffectiveRibbon> effectives, string requirement)
