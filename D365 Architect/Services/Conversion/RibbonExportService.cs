@@ -7,14 +7,16 @@ namespace D365Architect.Services.Conversion;
 /// <see cref="IRibbonExportService"/>: reads each table's own diff through one temporary solution
 /// (<see cref="IRibbonSolutionGateway.ReadTableRibbonsAsync"/>) and turns it into a
 /// <see cref="RibbonDefinition"/> with <see cref="IRibbonDiffReader"/>. A table whose diff holds no
-/// fragment (the default empty diff) gives null (REQ-2).
+/// fragment (the default empty diff) gives null (REQ-2). When the diff adds controls to a container, the
+/// table's three effective ribbons are read too, as import reads them (one <c>RetrieveEntityRibbon</c> per
+/// ribbon), so the reader can tell which containers are groups.
 /// </summary>
 public sealed class RibbonExportService(IRibbonSolutionGateway gateway, IRibbonDiffReader reader) : IRibbonExportService
 {
     public async Task<RibbonDefinition?> ExportAsync(Uri environmentUrl, string accessToken, string tableLogicalName, CancellationToken cancellationToken)
     {
         var tables = await gateway.ReadTableRibbonsAsync(environmentUrl, accessToken, [tableLogicalName], cancellationToken);
-        return ToDefinition(tableLogicalName, tables[tableLogicalName].RibbonDiffXml);
+        return await ToDefinitionAsync(environmentUrl, accessToken, tableLogicalName, tables[tableLogicalName].RibbonDiffXml, cancellationToken);
     }
 
     public async Task<IReadOnlyDictionary<string, RibbonDefinition?>> ExportManyAsync(Uri environmentUrl, string accessToken, IReadOnlyList<string> tableLogicalNames, CancellationToken cancellationToken)
@@ -28,14 +30,30 @@ public sealed class RibbonExportService(IRibbonSolutionGateway gateway, IRibbonD
         var tables = await gateway.ReadTableRibbonsAsync(environmentUrl, accessToken, tableLogicalNames, cancellationToken);
         foreach (var tableLogicalName in tableLogicalNames)
         {
-            result[tableLogicalName] = ToDefinition(tableLogicalName, tables[tableLogicalName].RibbonDiffXml);
+            result[tableLogicalName] = await ToDefinitionAsync(environmentUrl, accessToken, tableLogicalName, tables[tableLogicalName].RibbonDiffXml, cancellationToken);
         }
 
         return result;
     }
 
-    private RibbonDefinition? ToDefinition(string tableLogicalName, XElement ribbonDiffXml) =>
-        IsEmptyDiff(ribbonDiffXml) ? null : reader.Read(tableLogicalName, ribbonDiffXml);
+    private async Task<RibbonDefinition?> ToDefinitionAsync(Uri environmentUrl, string accessToken, string tableLogicalName, XElement ribbonDiffXml, CancellationToken cancellationToken)
+    {
+        if (IsEmptyDiff(ribbonDiffXml))
+        {
+            return null;
+        }
+
+        var effectiveRibbons = new Dictionary<string, EffectiveRibbon>(StringComparer.Ordinal);
+        if (RibbonDiffReader.AddsControlsToAContainer(ribbonDiffXml))
+        {
+            foreach (var location in RibbonLocations.Names)
+            {
+                effectiveRibbons[location] = await gateway.GetEffectiveRibbonAsync(environmentUrl, accessToken, tableLogicalName, location, cancellationToken);
+            }
+        }
+
+        return reader.Read(tableLogicalName, ribbonDiffXml, effectiveRibbons);
+    }
 
     /// <summary>
     /// True when the diff holds no fragment: no custom action, command, rule or label, and only the default empty

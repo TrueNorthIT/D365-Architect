@@ -416,7 +416,9 @@ Whitespace-normalised, order-insensitive equivalence is therefore enough.
 
 ## Export and round-trip
 
-`IRibbonDiffReader.Read(table, diff)` needs only the diff. It never needs the effective ribbon.
+`IRibbonDiffReader.Read(table, diff, effectiveRibbons)` reads the diff. It uses the table's
+effective ribbons (as published with that diff) only to tell which containers are groups;
+a diff that adds nothing at a `*.Controls._children` location needs none.
 
 - A fragment becomes structured YAML only if `Build(Read(fragment))` is XML-equivalent to
   the fragment. Otherwise it goes verbatim to `raw` (raw passthrough). Each live fragment is
@@ -426,21 +428,29 @@ Whitespace-normalised, order-insensitive equivalence is therefore enough.
   written and the import refuses the file as a duplicate id.
 - Placement is exported as `group` + `sequence`, never `before`/`after`. The diff stores
   only sequences. A control added to (or moved into) a container is exported with `group:`
-  only when the container can be shown to be a group without the effective ribbon: a group
-  the diff itself adds, or a platform group id, which has two parts after the table
-  (`Mscrm.Form.tn_example.MainTab.Save`: tab, then group). Anything else, such as a button
-  added to the menu of a platform flyout or split button
-  (`Mscrm.Form.tn_example.AddConnection.Controls._children`), goes to `raw`.
+  only when the container is the `Controls` of a real group, whatever its id looks like: a
+  group of the table's effective ribbons that the diff doesn't add itself (live, platform
+  groups such as `Mscrm.SubGrid.account.FolderTracking` don't have the usual
+  tab-then-group shape), or a group the diff adds that is exported as a structured `groups:`
+  entry. Anything else goes to `raw`: the menu of a flyout or split button
+  (`Mscrm.Form.tn_example.AddConnection.Controls._children`), and a group the diff adds that
+  is itself kept in `raw` (its controls inline, for example), which an import can't place
+  into. So `ribbon export` and `solution export` read the table's three effective ribbons
+  (`RetrieveEntityRibbon`, one call per ribbon, as import does) when the diff adds anything
+  at a `*.Controls._children` location; `IRibbonDiffReader.Read` takes them.
 - An in-place override is exported as `modify` only when it overrides a control (an element
   a group's `Controls` can hold). An in-place override of a group or a tab goes to `raw`.
-- Added elements (new controls and groups, and moved copies) are read before in-place
-  overrides, so the result doesn't depend on the order the diff lists them in. When a
+- Added groups are read first (so a control added to one knows whether the group is
+  structured), then the other added elements (new controls and moved copies), then in-place
+  overrides. So which entry each fragment becomes, and what goes to `raw`, doesn't depend on
+  the order the diff lists them in. The order of the entries within each list does: it
+  follows the diff, which Dataverse returns with each section sorted by id. When a
   control has both a moved copy and an override, the move becomes the `modify` and the
   override goes to `raw` (a `modify` edits the move; see REQ-10 and REQ-11).
 - A `modify` entry for an in-place override or a moved copy exports every modelled attribute
   the copy has: `label`, `toolTipTitle`, `toolTip`, `alt`, `icon`, `largeIcon`, `modernImage`
-  and `command`. The reader has no effective ribbon to compare against, so unchanged
-  attributes appear too. On import, the base element for a `modify` is the live diff's copy if
+  and `command`. The reader doesn't compare the copy with the effective ribbon's element (it
+  uses the effective ribbons only to recognise groups), so unchanged attributes appear too. On import, the base element for a `modify` is the live diff's copy if
   there is one, else the effective ribbon's element. So in an environment whose diff has no
   copy yet, the entry rebuilds the copy from that environment's element plus the exported
   attributes: an attribute the model doesn't cover, or a modelled attribute the copy removed,

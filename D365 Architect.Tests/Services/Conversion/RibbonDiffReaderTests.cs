@@ -9,7 +9,7 @@ namespace D365Architect.Tests.Services.Conversion;
 
 /// <summary>
 /// REQ-2 "<c>ribbon export</c> writes only what the table's own unmanaged diff contains" (<c>docs/ribbon-design.md</c>, "Export and round-trip"): the
-/// live diff -> YAML direction, <see cref="RibbonDiffReader.Read"/>. It needs only the diff, exports placement as <c>group</c> + <c>sequence</c>, keeps a
+/// live diff -> YAML direction, <see cref="RibbonDiffReader.Read"/>, given the effective ribbons as published with the diff applied (which say which containers are groups). It exports placement as <c>group</c> + <c>sequence</c>, keeps a
 /// label in the form the diff has, and sends any fragment it can't model faithfully to <c>raw</c>. The property that matters is the round trip: for any live
 /// diff D, merging Read(D) back into D reports no changes (REQ-16), so export then import never alters a table. Diffs are the real ones from the
 /// 2026-12-07 spike (<c>Fixtures/Ribbon</c>).
@@ -17,7 +17,7 @@ namespace D365Architect.Tests.Services.Conversion;
 [Trait("Feature", "ribbons")]
 public sealed class RibbonDiffReaderTests
 {
-    private static RibbonDefinition Read(XElement diff) => new RibbonDiffReader().Read(Table, diff);
+    private static RibbonDefinition Read(XElement diff) => new RibbonDiffReader().Read(Table, diff, AllEffectivesAfter(diff));
 
     private static RibbonLocationDefinition RibbonOf(RibbonDefinition definition, string location) =>
         definition.Ribbons?.SingleOrDefault(ribbon => ribbon.Ribbon == location) ?? throw Failure($"REQ-2: expected a '{location}' ribbon entry. Ribbons: <{string.Join(", ", definition.Ribbons?.Select(ribbon => ribbon.Ribbon) ?? [])}>.");

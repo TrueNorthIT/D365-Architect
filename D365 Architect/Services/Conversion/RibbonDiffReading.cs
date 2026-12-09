@@ -25,23 +25,33 @@ internal sealed class RibbonDiffReading
     private readonly HashSet<RibbonFragment> claimed = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, RibbonEntries> ribbons = new(StringComparer.Ordinal);
 
-    public RibbonDiffReading(string table, XElement diff)
+    public RibbonDiffReading(string table, XElement diff, IReadOnlyDictionary<string, EffectiveRibbon> effectiveRibbons)
     {
         this.table = table;
         this.diff = diff;
         fragments = RibbonDiffFragments.Read(diff);
         fragmentsByIdentity = fragments.ToLookup(fragment => fragment.Identity, StringComparer.Ordinal);
-        addedGroupIds = fragments
+
+        // A group this diff adds is in the effective ribbons too, but another environment has it only if the file adds it: as a
+        // structured group (added to the map once claimed), not one kept in raw, which the import can't place into.
+        var idsThisDiffAdds = fragments
             .Where(fragment => fragment.Element.Name.LocalName == "CustomAction" && !RibbonDiffFragments.IsInPlaceOverride(fragment.Element))
-            .Select(fragment => RibbonDiffFragments.PayloadOf(fragment.Element))
-            .Where(payload => payload?.Name.LocalName == "Group")
-            .Select(payload => (string?)payload!.Attribute("Id"))
-            .OfType<string>()
+            .SelectMany(fragment => RibbonDiffFragments.DefinedIdsOf(fragment.Element))
             .ToHashSet(StringComparer.Ordinal);
+        foreach (var group in effectiveRibbons.Values.SelectMany(effective => effective.Tabs).SelectMany(tab => tab.Groups))
+        {
+            if (group.ControlsId is { } controlsId && !idsThisDiffAdds.Contains(group.Id))
+            {
+                groupIdsByControlsId.TryAdd(controlsId, group.Id);
+            }
+        }
     }
 
-    /// <summary>The ids of the groups this diff adds (a CustomAction whose payload is a Group).</summary>
-    private readonly HashSet<string> addedGroupIds;
+    /// <summary>
+    /// The groups a control can be exported into with <c>group:</c>, by the id of their <c>Controls</c>: every group of the table's effective
+    /// ribbons that this diff doesn't add, and every group this diff adds that is exported as a structured entry.
+    /// </summary>
+    private readonly Dictionary<string, string> groupIdsByControlsId = new(StringComparer.Ordinal);
 
     /// <summary>The first live fragment with this identity that no entry has claimed yet, or null.</summary>
     private RibbonFragment? Unclaimed(string identity) => fragmentsByIdentity[identity].FirstOrDefault(fragment => !claimed.Contains(fragment));
@@ -63,11 +73,14 @@ internal sealed class RibbonDiffReading
             .Select(fragment => (string?)fragment.Element.Attribute("Location") ?? "")
             .ToHashSet(StringComparer.Ordinal);
 
-        // Added elements (new controls, groups and moved copies) before in-place overrides, so the result doesn't depend on the order
-        // the diff lists them in: a modify read from an override of a control the diff also moves would build the move (a modify
-        // edits the move when both are live) and claim it, and the move would then be lost from the export.
+        // Added groups first, so a control added to one knows whether the group is exported as a structured entry. Then the other added
+        // elements (new controls and moved copies) before in-place overrides, so what is exported doesn't depend on the order the diff lists
+        // them in: a modify read from an override of a control the diff also moves would build the move (a modify edits the move when both
+        // are live) and claim it, and the move would then be lost from the export.
         var customActions = fragments.Where(fragment => fragment.Element.Name.LocalName == "CustomAction").ToList();
-        foreach (var fragment in customActions.Where(fragment => !RibbonDiffFragments.IsInPlaceOverride(fragment.Element))
+        var added = customActions.Where(fragment => !RibbonDiffFragments.IsInPlaceOverride(fragment.Element)).ToList();
+        foreach (var fragment in added.Where(AddsAGroup)
+                     .Concat(added.Where(fragment => !AddsAGroup(fragment)))
                      .Concat(customActions.Where(fragment => RibbonDiffFragments.IsInPlaceOverride(fragment.Element))))
         {
             ReadCustomAction(fragment, hiddenIds);
@@ -113,6 +126,8 @@ internal sealed class RibbonDiffReading
     }
 
     private static List<TItem>? NullIfEmpty<TItem>(List<TItem> items) => items.Count == 0 ? null : items;
+
+    private static bool AddsAGroup(RibbonFragment fragment) => RibbonDiffFragments.PayloadOf(fragment.Element)?.Name.LocalName == "Group";
 
     // ---- Verification ----
 
@@ -206,11 +221,19 @@ internal sealed class RibbonDiffReading
                     Size = size == "LargeMedium" ? null : size,
                     CustomActionId = customActionId == $"{payloadId}.CustomAction" ? null : customActionId,
                 };
-                TryClaim(ribbon, new RibbonLocationDefinition { Ribbon = ribbon, Groups = [group] }, entries => entries.Groups.Add(group));
+                TryClaim(ribbon, new RibbonLocationDefinition { Ribbon = ribbon, Groups = [group] }, entries =>
+                {
+                    entries.Groups.Add(group);
+
+                    // Verified, so its Controls is "<id>.Controls", as the import builds it.
+                    groupIdsByControlsId[$"{group.Id}.Controls"] = group.Id;
+                });
                 break;
 
-            case "Button" or "FlyoutAnchor" or "SplitButton" when container.EndsWith(".Controls", StringComparison.Ordinal) && IsKnownGroup(container[..^".Controls".Length]):
-                var groupId = container[..^".Controls".Length];
+            // Only into a group (see groupIdsByControlsId): a container that isn't one, such as the menu of a flyout or split button, can't
+            // be named by group:, so the control stays in raw.
+            case "Button" or "FlyoutAnchor" or "SplitButton" when groupIdsByControlsId.ContainsKey(container):
+                var groupId = groupIdsByControlsId[container];
                 if (hiddenIds.Contains(payloadId))
                 {
                     var move = ReadElementChange(payload, payloadId, groupId, sequence, customActionId == $"{payloadId}.Moved.CustomAction" ? null : customActionId);
@@ -231,39 +254,9 @@ internal sealed class RibbonDiffReading
     };
 
     /// <summary>
-    /// Whether <paramref name="containerId"/> (a <c>Location</c> without its ".Controls._children") can be shown to be a group, so a control
-    /// added there can be written with <c>group:</c>. The reader has no effective ribbon, so that is: a group this diff adds, or a platform
-    /// group id, which has two parts after the table ("Mscrm.Form.tn_example.MainTab.Save": tab, then group). Anything else, such as the
-    /// menu of a platform flyout or split button ("Mscrm.Form.tn_example.AddConnection.Controls", one part after the table), isn't a group the
-    /// import can place into, so the control stays in raw.
-    /// </summary>
-    private bool IsKnownGroup(string containerId)
-    {
-        if (addedGroupIds.Contains(containerId))
-        {
-            return true;
-        }
-
-        var prefix = RibbonLocations.OfPlatformId(containerId) switch
-        {
-            RibbonLocations.Form => "Mscrm.Form.",
-            RibbonLocations.HomeGrid => "Mscrm.HomepageGrid.",
-            RibbonLocations.SubGrid => "Mscrm.SubGrid.",
-            _ => null,
-        };
-        var tablePrefix = $"{prefix}{table}.";
-        if (prefix is null || !containerId.StartsWith(tablePrefix, StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        var parts = containerId[tablePrefix.Length..].Split('.');
-        return parts.Length == 2 && parts.All(part => part.Length > 0);
-    }
-
-    /// <summary>
     /// A <c>modify</c> for an override or moved copy of <paramref name="controlId"/>, carrying every modelled attribute the copy sets.
-    /// The reader has no effective ribbon to tell which attributes the copy changed, so unchanged ones are written too; that is
+    /// The reader doesn't compare the copy with the effective ribbon's element (it uses the effective ribbons only to recognise
+    /// groups), so unchanged attributes are written too; that is
     /// what lets the entry rebuild the copy from the effective ribbon's element in another environment, where the live diff has
     /// no copy to start from. <paramref name="group"/> and <paramref name="sequence"/> are the placement of a moved copy, null for an override.
     /// </summary>

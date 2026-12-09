@@ -54,13 +54,21 @@ public sealed class RibbonExportServiceTests
         Expect.True(!result.HasChanges && result.Plan.Count == 0, $"{requirement}: and changes nothing. Plan: <{DescribePlan(result)}>.");
     }
 
-    /// <summary>REQ-2: importing the export into an environment without the table's diff rebuilds each of the diff's custom actions.</summary>
-    private static void ExpectRebuiltFromAnEmptyDiff(RibbonDefinition exported, XElement live, IReadOnlyDictionary<string, EffectiveRibbon> effectives, string requirement)
+    /// <summary>
+    /// REQ-2: importing the export into an environment without the table's diff rebuilds each of the diff's custom actions, or those of
+    /// <paramref name="customActionIds"/> when given (a modify of a platform control carries only the attributes the model has, so a diff
+    /// with one isn't rebuilt byte for byte; see docs/ribbon-design.md, "Export and round-trip").
+    /// </summary>
+    private static void ExpectRebuiltFromAnEmptyDiff(RibbonDefinition exported, XElement live, IReadOnlyDictionary<string, EffectiveRibbon> effectives, string requirement, params string[] customActionIds)
     {
         var result = Merge(exported, EmptyDiff(), effectives: effectives);
         Expect.True(result.Errors.Count == 0, $"{requirement}: the export imports into an empty diff without errors. Errors: <{Describe(result.Errors)}>. Exported: <{RibbonYamlSerializer.ToYaml(exported)}>.");
         var rebuilt = CustomActions(result.MergedDiff);
-        var missing = CustomActions(live).Where(original => !rebuilt.Any(candidate => Equivalent(candidate, original))).Select(original => AttributeOf(original, "Id")).ToList();
+        var missing = CustomActions(live)
+            .Where(original => customActionIds.Length == 0 || customActionIds.Contains(AttributeOf(original, "Id")))
+            .Where(original => !rebuilt.Any(candidate => Equivalent(candidate, original)))
+            .Select(original => AttributeOf(original, "Id"))
+            .ToList();
         Expect.True(missing.Count == 0, $"{requirement}: every custom action of the diff is rebuilt. Missing or different: <{string.Join(", ", missing)}>. Rebuilt: <{DescribeCustomActions(result.MergedDiff)}>.");
     }
 
@@ -130,6 +138,6 @@ public sealed class RibbonExportServiceTests
 
         Expect.True(ExportedButton(exported, InSampleGroup)?.Group is null, $"REQ-2: a button in a group kept in raw is not written with group:. Exported: <{RibbonYamlSerializer.ToYaml(exported)}>.");
         ExpectMergingBackChangesNothing(exported, live, EffectivesWith(live), "REQ-2");
-        ExpectRebuiltFromAnEmptyDiff(exported, live, EffectivesWith(), "REQ-2");
+        ExpectRebuiltFromAnEmptyDiff(exported, live, EffectivesWith(), "REQ-2", "tn.tn_example.Form.SampleGroup.CustomAction", $"{InSampleGroup}.CustomAction");
     }
 }

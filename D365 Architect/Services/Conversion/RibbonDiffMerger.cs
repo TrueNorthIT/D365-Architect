@@ -87,14 +87,29 @@ public sealed class RibbonDiffMerger : IRibbonDiffMerger
 /// </summary>
 public interface IRibbonDiffReader
 {
-    /// <summary>Reads <paramref name="ribbonDiffXml"/> (the table's <c>&lt;RibbonDiffXml&gt;</c> element) into a file for <paramref name="tableLogicalName"/>. Never needs the effective ribbon.</summary>
-    RibbonDefinition Read(string tableLogicalName, XElement ribbonDiffXml);
+    /// <summary>
+    /// Reads <paramref name="ribbonDiffXml"/> (the table's <c>&lt;RibbonDiffXml&gt;</c> element) into a file for <paramref name="tableLogicalName"/>.
+    /// <paramref name="effectiveRibbons"/> (key: "form", "homeGrid", "subGrid"; the table's ribbons with this diff published) say which containers
+    /// are groups: a control added to one is written with <c>group:</c>. A diff that adds no control to a "*.Controls" container
+    /// (<see cref="RibbonDiffReader.AddsControlsToAContainer"/>) needs none.
+    /// </summary>
+    RibbonDefinition Read(string tableLogicalName, XElement ribbonDiffXml, IReadOnlyDictionary<string, EffectiveRibbon> effectiveRibbons);
 }
 
 /// <inheritdoc cref="IRibbonDiffReader"/>
 public sealed class RibbonDiffReader : IRibbonDiffReader
 {
-    public RibbonDefinition Read(string tableLogicalName, XElement ribbonDiffXml) => new RibbonDiffReading(tableLogicalName, ribbonDiffXml).Read();
+    public RibbonDefinition Read(string tableLogicalName, XElement ribbonDiffXml, IReadOnlyDictionary<string, EffectiveRibbon> effectiveRibbons) =>
+        new RibbonDiffReading(tableLogicalName, ribbonDiffXml, effectiveRibbons).Read();
+
+    /// <summary>
+    /// Whether the diff adds an element at a "*.Controls._children" location: the only case in which <see cref="Read"/> looks at the effective
+    /// ribbons, so export can skip reading them (<c>RetrieveEntityRibbon</c> is slow) for any other diff.
+    /// </summary>
+    public static bool AddsControlsToAContainer(XElement ribbonDiffXml) =>
+        RibbonDiffFragments.Read(ribbonDiffXml).Any(fragment =>
+            fragment.Element.Name.LocalName == "CustomAction"
+            && ((string?)fragment.Element.Attribute("Location") ?? "").EndsWith(".Controls" + RibbonDiffFragments.ChildrenSuffix, StringComparison.Ordinal));
 }
 
 /// <summary>
