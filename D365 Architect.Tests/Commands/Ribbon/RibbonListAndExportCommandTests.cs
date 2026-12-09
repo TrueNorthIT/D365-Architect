@@ -141,7 +141,7 @@ public sealed class RibbonListAndExportCommandTests : IDisposable
 
         var result = Merge(RibbonYamlDeserializer.FromYaml(File.ReadAllText(ExportedFile)), LiveDiffFull(), liveDiffApplied: true);
 
-        Expect.True(result.Errors.Count == 0 && !result.HasChanges, $"REQ-2/REQ-16: exporting then importing should change nothing. Errors: <{Describe(result.Errors)}>. Plan: <{string.Join(" | ", result.Plan.Select(i => $"{i.Action} {i.FragmentKey}"))}>.");
+        Expect.True(result.Errors.Count == 0 && !result.HasChanges, $"REQ-2/REQ-16: exporting then importing should change nothing. Errors: <{Describe(result.Errors)}>. Plan: <{string.Join(" | ", result.Plan.Select(planItem => $"{planItem.Action} {planItem.FragmentKey}"))}>.");
     }
 
     // REQ-2: "An empty diff writes no file." and the command says so.

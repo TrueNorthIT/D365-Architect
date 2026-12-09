@@ -587,11 +587,12 @@ internal sealed partial class RibbonDiffBuilder
                 return;
             }
 
+            // A label on a modify replaces the attribute; a per-language label there uses a LocLabel named after the control.
             var copy = StripForDiff(baseElement);
-            ApplyLabelChange(copy, "LabelText", change.Label, change.Id, modifyPath, owner);
-            ApplyLabelChange(copy, "ToolTipTitle", change.ToolTipTitle, change.Id, modifyPath, owner);
-            ApplyLabelChange(copy, "ToolTipDescription", change.ToolTip, change.Id, modifyPath, owner);
-            ApplyLabelChange(copy, "Alt", change.Alt, change.Id, modifyPath, owner);
+            builder.ApplyLabel(copy, "LabelText", change.Label, change.Id, modifyPath, owner);
+            builder.ApplyLabel(copy, "ToolTipTitle", change.ToolTipTitle, change.Id, modifyPath, owner);
+            builder.ApplyLabel(copy, "ToolTipDescription", change.ToolTip, change.Id, modifyPath, owner);
+            builder.ApplyLabel(copy, "Alt", change.Alt, change.Id, modifyPath, owner);
             SetIfGiven(copy, "Image16by16", change.Icon is null ? null : WithWebResourcePrefix(change.Icon));
             SetIfGiven(copy, "Image32by32", change.LargeIcon is null ? null : WithWebResourcePrefix(change.LargeIcon));
             SetIfGiven(copy, "ModernImage", change.ModernImage);
@@ -620,9 +621,5 @@ internal sealed partial class RibbonDiffBuilder
                 modifyPath);
             builder.AddFragment(RibbonDiffSection.CustomActions, CustomAction(change.CustomActionId ?? $"{change.Id}.Moved.CustomAction", ControlsLocationOf(placement.ContainerId), placement.Sequence, copy), owner, modifyPath);
         }
-
-        /// <summary>A label on a modify replaces the attribute; a per-language label there uses a LocLabel named after the control.</summary>
-        private void ApplyLabelChange(XElement copy, string attribute, RibbonLabel? label, string id, string entryPath, string owner) =>
-            builder.ApplyLabel(copy, attribute, label, id, entryPath, owner);
     }
 }

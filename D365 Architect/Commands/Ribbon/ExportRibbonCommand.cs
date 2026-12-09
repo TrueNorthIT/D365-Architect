@@ -50,14 +50,14 @@ public sealed class ExportRibbonCommand(IAuthenticationService authenticationSer
             AnsiConsole.MarkupLine($"[green]Exported.[/] Wrote {outputPath.EscapeMarkup()}");
             return 0;
         }
-        catch (AuthenticationRequiredException ex)
+        catch (AuthenticationRequiredException exception)
         {
-            ErrorConsole.Print(ex);
+            ErrorConsole.Print(exception);
             return 1;
         }
-        catch (Exception ex) when (ex is SolutionNotFoundException or InvalidDataException or InvalidOperationException or HttpRequestException or TimeoutException)
+        catch (Exception exception) when (exception is SolutionNotFoundException or InvalidDataException or InvalidOperationException or HttpRequestException or TimeoutException)
         {
-            ErrorConsole.Print($"Couldn't export the ribbon of '{settings.Table}': {ex.Message}");
+            ErrorConsole.Print($"Couldn't export the ribbon of '{settings.Table}': {exception.Message}");
             return 1;
         }
     }

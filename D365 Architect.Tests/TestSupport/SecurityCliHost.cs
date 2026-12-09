@@ -38,6 +38,8 @@ internal sealed class SecurityCliHost
         services.AddSingleton<IViewImportService>(new ViewImportService(client));
         services.AddSingleton<IFormImportService>(new FormImportService(client, new FormJsonDefinitionReader()));
         services.AddSingleton<IGlobalChoiceImportService>(new GlobalChoiceImportService(client));
+        var ribbonWarnings = new RecordingRibbonWarningReporter();
+        services.AddSingleton<IRibbonImportService>(new RibbonImportService(new RibbonSolutionGateway(client, ribbonWarnings), new RibbonDiffMerger(), client, ribbonWarnings));
 
         if (SolutionExport is not null)
         {

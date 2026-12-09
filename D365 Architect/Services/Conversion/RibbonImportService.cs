@@ -173,7 +173,9 @@ public sealed class RibbonImportService(IRibbonSolutionGateway gateway, IRibbonD
 /// <summary>
 /// Compares two <c>&lt;RibbonDiffXml&gt;</c> documents the way Dataverse stores them (live, docs/ribbon-design.md open
 /// question 9): whitespace and empty-element form don't count, and neither does the order of a section's children,
-/// since Dataverse sorts each section by id. Order inside a fragment (parameters, rules) does count.
+/// since Dataverse sorts each section by id. Order inside a fragment (a function's parameters, for example) does count,
+/// except for the rule references inside a command: rules in a list are ANDed, so their order doesn't change what the
+/// command does, and it is ignored (those lists share the <c>EnableRules</c>/<c>DisplayRules</c> names with the rule sections).
 /// </summary>
 internal static class RibbonDiffComparison
 {

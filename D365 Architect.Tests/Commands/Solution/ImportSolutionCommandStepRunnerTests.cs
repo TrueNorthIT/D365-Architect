@@ -62,7 +62,8 @@ public sealed class ImportSolutionCommandStepRunnerTests : IDisposable
             new FormImportService(client, new FormJsonDefinitionReader()),
             new GlobalChoiceImportService(client),
             new SecurityImportService(client),
-            new ImportRunner(new FakeAuthenticationService()));
+            new ImportRunner(new FakeAuthenticationService()),
+            new RibbonImportService(new FakeRibbonSolutionGateway(), new RibbonDiffMerger(), client, new RecordingRibbonWarningReporter()));
 
     private static ImportSolutionCommand.Settings Settings(string input, bool yes, bool whatIf) =>
         new() { Input = input, Solution = "TNCore", Yes = yes, WhatIf = whatIf };

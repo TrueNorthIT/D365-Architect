@@ -430,7 +430,7 @@ public sealed class RibbonDiffMergerValidationTests
     {
         var messages = RibbonDiffValidator.Validate(LiveDiffFull());
 
-        Expect.True(messages.Count == 0, $"REQ-17: a diff Dataverse stored should validate against RibbonEntityDiffXmlType. Messages: <{string.Join(" | ", messages.Select(m => m.ToString()))}>.");
+        Expect.True(messages.Count == 0, $"REQ-17: a diff Dataverse stored should validate against RibbonEntityDiffXmlType. Messages: <{string.Join(" | ", messages.Select(message => message.ToString()))}>.");
     }
 
     [Fact]
@@ -439,7 +439,7 @@ public sealed class RibbonDiffMergerValidationTests
     {
         var messages = RibbonDiffValidator.Validate(EmptyDiff());
 
-        Expect.True(messages.Count == 0, $"REQ-17: the empty default diff is schema-valid. Messages: <{string.Join(" | ", messages.Select(m => m.ToString()))}>.");
+        Expect.True(messages.Count == 0, $"REQ-17: the empty default diff is schema-valid. Messages: <{string.Join(" | ", messages.Select(message => message.ToString()))}>.");
     }
 
     [Fact]
@@ -449,6 +449,6 @@ public sealed class RibbonDiffMergerValidationTests
         var messages = RibbonDiffValidator.Validate(Xml("diff_invalid_schema.xml"));
 
         Expect.True(messages.Count > 0, "REQ-17: the diff with <Buttonz> must fail the schema.");
-        Expect.True(messages.Any(message => message.ToString().Contains("Buttonz", StringComparison.Ordinal)), $"REQ-17: the message should name the unknown element. Messages: <{string.Join(" | ", messages.Select(m => m.ToString()))}>.");
+        Expect.True(messages.Any(message => message.ToString().Contains("Buttonz", StringComparison.Ordinal)), $"REQ-17: the message should name the unknown element. Messages: <{string.Join(" | ", messages.Select(message => message.ToString()))}>.");
     }
 }

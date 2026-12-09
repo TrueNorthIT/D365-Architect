@@ -41,9 +41,9 @@ public sealed class RibbonImportLiveTests : IAsyncLifetime
             {
                 await _live.DeleteTableAsync(_table, CancellationToken.None);
             }
-            catch (Exception ex)
+            catch (Exception exception)
             {
-                failures.Add(ex);
+                failures.Add(exception);
             }
         }
 
@@ -66,9 +66,9 @@ public sealed class RibbonImportLiveTests : IAsyncLifetime
             {
                 await _live.DeleteSolutionAsync(solutionId, CancellationToken.None);
             }
-            catch (Exception ex)
+            catch (Exception exception)
             {
-                failures.Add(ex);
+                failures.Add(exception);
             }
         }
 
@@ -86,21 +86,21 @@ public sealed class RibbonImportLiveTests : IAsyncLifetime
     public async Task RibbonImport_ANewButton_IsPublishedExportedAndASecondImportHasNoChanges()
     {
         using var timeout = new CancellationTokenSource(TestTimeout);
-        var ct = timeout.Token;
-        _live = await LiveDataverse.ConnectAsync(ct);
+        var cancellationToken = timeout.Token;
+        _live = await LiveDataverse.ConnectAsync(cancellationToken);
         var solution = _live.NewName();
-        _solutionId = await _live.CreateSolutionAsync(solution, ct);
+        _solutionId = await _live.CreateSolutionAsync(solution, cancellationToken);
         _table = _live.NewName("t");
         await new TableCreateService(_live.Client).ApplyAllAsync(
             _live.EnvironmentUrl,
             _live.AccessToken,
-            [await new TableCreateService(_live.Client).PreviewAsync(_live.EnvironmentUrl, _live.AccessToken, LiveTable(_table), ct)],
+            [await new TableCreateService(_live.Client).PreviewAsync(_live.EnvironmentUrl, _live.AccessToken, LiveTable(_table), cancellationToken)],
             solution,
-            ct);
+            cancellationToken);
 
         // The button's command library must exist, or Dataverse rejects the import ("is dependent on Web resource").
         var library = $"{_live.NewName()}/scripts/live_test.js";
-        _webResourceId = await _live.CreateScriptWebResourceAsync(library, "var LiveTest = { extend: function (primaryControl) { } };", ct);
+        _webResourceId = await _live.CreateScriptWebResourceAsync(library, "var LiveTest = { extend: function (primaryControl) { } };", cancellationToken);
 
         var gateway = new RibbonSolutionGateway(_live.Client, new RecordingRibbonWarningReporter());
         var importService = new RibbonImportService(gateway, new RibbonDiffMerger(), _live.Client, new RecordingRibbonWarningReporter());
@@ -130,17 +130,17 @@ public sealed class RibbonImportLiveTests : IAsyncLifetime
         };
         var options = new RibbonImportOptions(solution, AllowRemovals: false);
 
-        var preview = await importService.PreviewAsync(_live.EnvironmentUrl, _live.AccessToken, yaml, options, ct);
-        Expect.True(preview.Merge.Errors.Count == 0, $"REQ-17: the file should merge cleanly against the real effective ribbon. Errors: <{string.Join(" | ", preview.Merge.Errors.Select(e => $"{e.Path}: {e.Message}"))}>.");
+        var preview = await importService.PreviewAsync(_live.EnvironmentUrl, _live.AccessToken, yaml, options, cancellationToken);
+        Expect.True(preview.Merge.Errors.Count == 0, $"REQ-17: the file should merge cleanly against the real effective ribbon. Errors: <{string.Join(" | ", preview.Merge.Errors.Select(error => $"{error.Path}: {error.Message}"))}>.");
         Expect.True(preview.Merge.HasChanges, "REQ-15: the first import of a new button has changes.");
-        await importService.ApplyAsync(_live.EnvironmentUrl, _live.AccessToken, preview, ct);
-        await importService.PublishAsync(_live.EnvironmentUrl, _live.AccessToken, preview, ct);
+        await importService.ApplyAsync(_live.EnvironmentUrl, _live.AccessToken, preview, cancellationToken);
+        await importService.PublishAsync(_live.EnvironmentUrl, _live.AccessToken, preview, cancellationToken);
 
-        var exported = await exportService.ExportAsync(_live.EnvironmentUrl, _live.AccessToken, _table, ct);
-        Expect.True(exported?.Ribbons?.SingleOrDefault(r => r.Ribbon == RibbonLocations.Form)?.Buttons?.Any(b => b.Id == buttonId) == true, "REQ-2: the imported button should be exported from the table's own diff.");
+        var exported = await exportService.ExportAsync(_live.EnvironmentUrl, _live.AccessToken, _table, cancellationToken);
+        Expect.True(exported?.Ribbons?.SingleOrDefault(ribbon => ribbon.Ribbon == RibbonLocations.Form)?.Buttons?.Any(button => button.Id == buttonId) == true, "REQ-2: the imported button should be exported from the table's own diff.");
 
-        var second = await importService.PreviewAsync(_live.EnvironmentUrl, _live.AccessToken, yaml, options, ct);
-        Expect.True(second.Merge.Errors.Count == 0 && !second.Merge.HasChanges, $"REQ-16: importing the same file again should report no changes. Errors: <{string.Join(" | ", second.Merge.Errors.Select(e => e.Message))}>. Plan: <{string.Join(" | ", second.Merge.Plan.Select(i => $"{i.Action} {i.FragmentKey}"))}>.");
+        var second = await importService.PreviewAsync(_live.EnvironmentUrl, _live.AccessToken, yaml, options, cancellationToken);
+        Expect.True(second.Merge.Errors.Count == 0 && !second.Merge.HasChanges, $"REQ-16: importing the same file again should report no changes. Errors: <{string.Join(" | ", second.Merge.Errors.Select(error => error.Message))}>. Plan: <{string.Join(" | ", second.Merge.Plan.Select(planItem => $"{planItem.Action} {planItem.FragmentKey}"))}>.");
     }
 
     private EntityDefinition LiveTable(string logicalName) => new()

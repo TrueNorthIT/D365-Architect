@@ -102,16 +102,33 @@ public sealed record EffectiveRibbon(
     }
 }
 
+/// <summary>A tab of an <see cref="EffectiveRibbon"/>.</summary>
+/// <param name="Id">The tab's id.</param>
+/// <param name="Title">Its <c>Title</c> as found, or null.</param>
+/// <param name="Sequence">Its <c>Sequence</c>, or null.</param>
+/// <param name="GroupsId">The tab's <c>&lt;Groups&gt;</c> id (groups are added at "&lt;id&gt;._children").</param>
 /// <param name="ScalingId">The tab's <c>&lt;Scaling&gt;</c> id (MaxSize entries are added at "&lt;id&gt;._children").</param>
 /// <param name="MaxSizeSequences">The <c>Sequence</c> of each <c>&lt;MaxSize&gt;</c> in the tab's scaling, in document order.</param>
 /// <param name="ScaleSequences">The <c>Sequence</c> of each <c>&lt;Scale&gt;</c>, in document order.</param>
+/// <param name="Groups">The tab's groups, by sequence.</param>
 public sealed record EffectiveRibbonTab(string Id, string? Title, int? Sequence, string? GroupsId, string? ScalingId, IReadOnlyList<int> MaxSizeSequences, IReadOnlyList<int> ScaleSequences, IReadOnlyList<EffectiveRibbonGroup> Groups);
 
+/// <summary>A group of an <see cref="EffectiveRibbonTab"/>.</summary>
+/// <param name="Id">The group's id.</param>
+/// <param name="Title">Its <c>Title</c> as found, or null.</param>
+/// <param name="Sequence">Its <c>Sequence</c>, or null.</param>
+/// <param name="Template">Its <c>Template</c>, or null.</param>
 /// <param name="ControlsId">The group's <c>&lt;Controls&gt;</c> id (controls are added at "&lt;id&gt;._children").</param>
+/// <param name="Controls">The group's controls, by sequence.</param>
 public sealed record EffectiveRibbonGroup(string Id, string? Title, int? Sequence, string? Template, string? ControlsId, IReadOnlyList<EffectiveRibbonControl> Controls);
 
+/// <summary>A control of an <see cref="EffectiveRibbonGroup"/>, or a menu item of one.</summary>
+/// <param name="Id">The control's id.</param>
 /// <param name="ElementName">The XML element name: Button, FlyoutAnchor, SplitButton, ...</param>
 /// <param name="Label">The <c>LabelText</c> as found (a literal, a <c>$LocLabels:</c> or <c>$Resources:</c> token).</param>
+/// <param name="Sequence">Its <c>Sequence</c>, or null.</param>
+/// <param name="Command">The id of the command it runs, or null.</param>
+/// <param name="TemplateAlias">Its <c>TemplateAlias</c>, or null.</param>
 /// <param name="MenuItems">A flyout or split button's menu controls, in document order; empty otherwise.</param>
 /// <param name="Element">The control's own element, to copy for a modify.</param>
 public sealed record EffectiveRibbonControl(string Id, string ElementName, string? Label, int? Sequence, string? Command, string? TemplateAlias, IReadOnlyList<EffectiveRibbonControl> MenuItems, XElement Element);

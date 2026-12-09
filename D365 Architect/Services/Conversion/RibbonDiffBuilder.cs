@@ -7,7 +7,10 @@ using D365Architect.Services.Conversion.Models;
 namespace D365Architect.Services.Conversion;
 
 /// <summary>What <see cref="RibbonDiffBuilder.Build"/> produces: the fragments the YAML implies, and what is wrong with it.</summary>
+/// <param name="Fragments">Every fragment the YAML implies, in the order built.</param>
 /// <param name="Templates">The <c>raw.templates</c> element, when given.</param>
+/// <param name="Errors">Every validation error found (REQ-17).</param>
+/// <param name="Warnings">Non-blocking notes, such as a shared command being overridden.</param>
 internal sealed record RibbonBuildResult(IReadOnlyList<RibbonFragment> Fragments, XElement? Templates, IReadOnlyList<RibbonValidationError> Errors, IReadOnlyList<string> Warnings);
 
 /// <summary>

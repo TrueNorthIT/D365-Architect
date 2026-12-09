@@ -10,7 +10,7 @@ public sealed class SolutionExportService(
     IFormExportService formExportService,
     IGlobalChoiceExportService globalChoiceExportService,
     ISecurityExportService securityExportService,
-    IRibbonExportService? ribbonExportService = null) : ISolutionExportService
+    IRibbonExportService ribbonExportService) : ISolutionExportService
 {
     public async Task<SolutionExportResult> ExportSolutionAsync(Uri environmentUrl, string accessToken, string solutionUniqueName, CancellationToken cancellationToken, IReadOnlyCollection<string>? tables = null)
     {
@@ -27,7 +27,7 @@ public sealed class SolutionExportService(
         var securityByTable = security.Tables.ToDictionary(t => t.TableLogicalName, t => t.Yaml, StringComparer.OrdinalIgnoreCase);
 
         // Every table's ribbon through one temporary solution (REQ-19); null for an empty diff, so no file is written.
-        IReadOnlyDictionary<string, RibbonDefinition?> ribbonsByTable = ribbonExportService is null || entityLogicalNames.Count == 0
+        IReadOnlyDictionary<string, RibbonDefinition?> ribbonsByTable = entityLogicalNames.Count == 0
             ? new Dictionary<string, RibbonDefinition?>()
             : await ribbonExportService.ExportManyAsync(environmentUrl, accessToken, entityLogicalNames, cancellationToken);
 

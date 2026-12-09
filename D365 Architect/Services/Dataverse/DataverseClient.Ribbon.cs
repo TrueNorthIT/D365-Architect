@@ -8,16 +8,12 @@ namespace D365Architect.Services.Dataverse;
 /// <summary>
 /// The ribbon calls (see <see cref="IDataverseClient"/>'s "Ribbons" section and
 /// docs/ribbon-design.md, "Dataverse read and write"). Each goes through the private
-/// <c>SendAsync(request, timeout, ct)</c> so it keeps its timeout: the solution export and
+/// <c>SendAsync(request, timeout, cancellationToken)</c> so it keeps its timeout: the solution export and
 /// import use <see cref="TransactionTimeout"/>, because a synchronous <c>ImportSolution</c>
 /// took 20 to 40 seconds live and can take longer on a busy environment.
 /// </summary>
 public sealed partial class DataverseClient
 {
-    // componenttype 1 = Entity, per the solutioncomponent componenttype option set:
-    // https://learn.microsoft.com/power-apps/developer/data-platform/reference/entities/solutioncomponent
-    private const int EntityComponentType = 1;
-
     public async Task<byte[]> RetrieveEntityRibbonAsync(Uri environmentUrl, string accessToken, string entityLogicalName, string locationFilter, CancellationToken cancellationToken)
     {
         // The enum is an inline OData literal; a bare number is rejected with a 400 (live, docs/ribbon-design.md open question 3).
@@ -203,7 +199,7 @@ public sealed partial class DataverseClient
             return new SolutionEntityMembership(false, null);
         }
 
-        var relativePath = $"solutioncomponents?$filter=_solutionid_value eq {solutionId} and componenttype eq {EntityComponentType} and objectid eq {entityMetadataId}&$select=rootcomponentbehavior";
+        var relativePath = $"solutioncomponents?$filter=_solutionid_value eq {solutionId} and componenttype eq {SolutionComponentTypes.Entity} and objectid eq {entityMetadataId}&$select=rootcomponentbehavior";
 
         using var request = CreateRequest(environmentUrl, relativePath, accessToken);
         using var response = await SendAsync(request, RequestTimeout, cancellationToken);

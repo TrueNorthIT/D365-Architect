@@ -64,7 +64,8 @@ public sealed class ImportSolutionCommandViewFormCreateTests : IDisposable
             new FormImportService(client, new FormJsonDefinitionReader()),
             new GlobalChoiceImportService(client),
             new SecurityImportService(client),
-            new ImportRunner(new FakeAuthenticationService()));
+            new ImportRunner(new FakeAuthenticationService()),
+            new RibbonImportService(new FakeRibbonSolutionGateway(), new RibbonDiffMerger(), client, new RecordingRibbonWarningReporter()));
 
     private static ImportSolutionCommand.StepRunner CreateRunner(FakeDataverseClient client, bool noPublish = false) =>
         new(CreateCommand(client), new ImportSolutionCommand.Settings { Input = "unused", Solution = Solution, Yes = true, NoPublish = noPublish });

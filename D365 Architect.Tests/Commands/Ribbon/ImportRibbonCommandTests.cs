@@ -227,7 +227,7 @@ public sealed class ImportRibbonCommandTests : IDisposable
     public async Task RibbonImport_ALiveButtonNotInTheFile_IsKeptAndListedAsWouldRemove()
     {
         using var console = new ConsoleHarness();
-        var (host, gateway) = Create(g => { g.LiveDiff = LiveDiffBasic(); g.EffectiveIncludesLiveDiff = true; });
+        var (host, gateway) = Create(fakeGateway => { fakeGateway.LiveDiff = LiveDiffBasic(); fakeGateway.EffectiveIncludesLiveDiff = true; });
 
         var exitCode = await Run(host, console, ExtendOnly(), "--yes");
 
@@ -243,7 +243,7 @@ public sealed class ImportRibbonCommandTests : IDisposable
     public async Task RibbonImport_WithAllowRemovals_RemovesTheLiveButtonNotInTheFile()
     {
         using var console = new ConsoleHarness();
-        var (host, gateway) = Create(g => { g.LiveDiff = LiveDiffBasic(); g.EffectiveIncludesLiveDiff = true; });
+        var (host, gateway) = Create(fakeGateway => { fakeGateway.LiveDiff = LiveDiffBasic(); fakeGateway.EffectiveIncludesLiveDiff = true; });
 
         var exitCode = await Run(host, console, ExtendOnly(), "--yes", "--allow-removals");
 
@@ -281,7 +281,7 @@ public sealed class ImportRibbonCommandTests : IDisposable
     public async Task RibbonImport_ATableThatDoesNotExist_FailsNamingIt()
     {
         using var console = new ConsoleHarness();
-        var (host, gateway) = Create(g => g.TableExists = false);
+        var (host, gateway) = Create(fakeGateway => fakeGateway.TableExists = false);
 
         var exitCode = await Run(host, console, ExtendOnly(), "--yes");
 
@@ -335,7 +335,7 @@ public sealed class ImportRibbonCommandTests : IDisposable
     public async Task RibbonImport_WhenDataverseRejectsTheImport_ReportsItsReasonAndDoesNotPublish()
     {
         using var console = new ConsoleHarness();
-        var (host, _) = Create(g => g.WriteFailure = new RibbonImportFailedException("The ribbon item 'tn.tn_example.Form.Extend' is dependent on <CommandDefinition Id=\"tn.nonexistent.Command\" />."));
+        var (host, _) = Create(fakeGateway => fakeGateway.WriteFailure = new RibbonImportFailedException("The ribbon item 'tn.tn_example.Form.Extend' is dependent on <CommandDefinition Id=\"tn.nonexistent.Command\" />."));
 
         var exitCode = await Run(host, console, ExtendOnly(), "--yes");
 
@@ -350,7 +350,7 @@ public sealed class ImportRibbonCommandTests : IDisposable
     public async Task RibbonImport_WhenTheImportWasAcceptedButNotApplied_FailsAfterTheReadBack()
     {
         using var console = new ConsoleHarness();
-        var (host, _) = Create(g => g.WritesAreIgnored = true);
+        var (host, _) = Create(fakeGateway => fakeGateway.WritesAreIgnored = true);
 
         var exitCode = await Run(host, console, ExtendOnly(), "--yes");
 
@@ -426,7 +426,7 @@ public sealed class ImportRibbonCommandTests : IDisposable
     public async Task RibbonImport_WithASolutionHoldingTheTableAsAShell_IsRefusedBeforeWriting()
     {
         using var console = new ConsoleHarness();
-        var (host, gateway) = Create(g => g.Membership = new SolutionEntityMembership(true, 2));
+        var (host, gateway) = Create(fakeGateway => fakeGateway.Membership = new SolutionEntityMembership(true, 2));
 
         var exitCode = await Run(host, console, ExtendOnly(), "--solution", "qadsolution", "--yes");
 

@@ -19,10 +19,10 @@ public sealed record RibbonSequenceResult(int? Sequence, string? Error);
 /// the midpoint, the ±10 at the ends, 100 in an empty container, never renumbering
 /// siblings and keeping a still-valid current value are this tool's decisions.
 ///
-/// <paramref name="siblings"/> never contains the element being placed, and may be in
-/// any order. <paramref name="currentSequence"/> is the element's sequence in the live
-/// diff, when it has one: kept whenever it still satisfies the placement, so importing
-/// the same file twice gives the same value (REQ-16).
+/// In every method, <c>siblings</c> never contains the element being placed, and may be in
+/// any order. <c>currentSequence</c> is the element's sequence in the live diff, when it
+/// has one: kept whenever it still satisfies the placement, so importing the same file
+/// twice gives the same value (REQ-16).
 /// </summary>
 public static class RibbonSequenceCalculator
 {

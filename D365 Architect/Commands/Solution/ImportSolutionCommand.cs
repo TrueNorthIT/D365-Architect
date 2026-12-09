@@ -79,7 +79,7 @@ public sealed class ImportSolutionCommand(
     IGlobalChoiceImportService globalChoiceImportService,
     ISecurityImportService securityImportService,
     ImportRunner importRunner,
-    IRibbonImportService? ribbonImportService = null) : AsyncCommand<ImportSolutionCommand.Settings>
+    IRibbonImportService ribbonImportService) : AsyncCommand<ImportSolutionCommand.Settings>
 {
     public sealed class Settings : CommandSettings
     {
@@ -203,7 +203,7 @@ public sealed class ImportSolutionCommand(
             new ImportViewCommand.Settings { Input = assetPath, Yes = settings.Yes, WhatIf = settings.WhatIf, NoPublish = settings.NoPublish, Solution = settings.Solution }, printUnchanged, cancellationToken),
         SolutionImportStage.ImportForm => new ImportFormCommand(formImportService, importRunner).PreviewAsync(
             new ImportFormCommand.Settings { Input = assetPath, Yes = settings.Yes, WhatIf = settings.WhatIf, NoPublish = settings.NoPublish, Solution = settings.Solution, AllowSchemaViolations = settings.AllowSchemaViolations, AllowRemovals = settings.AllowRemovals, AllowUnexpected = settings.AllowUnexpected }, printUnchanged, cancellationToken),
-        SolutionImportStage.ImportRibbon => new ImportRibbonCommand(ribbonImportService ?? throw new InvalidOperationException("Ribbon import isn't registered."), importRunner).PreviewAsync(
+        SolutionImportStage.ImportRibbon => new ImportRibbonCommand(ribbonImportService, importRunner).PreviewAsync(
             new ImportRibbonCommand.Settings { Input = assetPath, Yes = settings.Yes, WhatIf = settings.WhatIf, NoPublish = settings.NoPublish, Solution = settings.Solution, AllowRemovals = settings.AllowRemovals }, printUnchanged, onRibbonPublished, cancellationToken),
         SolutionImportStage.ImportSecurity => new SecurityFilePreviewer(securityImportService, importRunner.GetContextAsync).PreviewAsync(
             assetPath, SecurityFileKind.TableSecurity, settings.Solution, settings.AllowRemovals, printUnchanged, cancellationToken, expectedTable: Path.GetFileName(Path.GetDirectoryName(assetPath)), batch: securityBatch),

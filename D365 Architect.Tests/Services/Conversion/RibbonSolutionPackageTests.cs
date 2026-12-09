@@ -28,8 +28,8 @@ public sealed class RibbonSolutionPackageTests
         var diff = RibbonSolutionPackage.EmptyDiff();
 
         Expect.Equal("RibbonDiffXml", diff.Name.LocalName, "the root is RibbonDiffXml.");
-        Expect.Sequence(["CustomActions", "Templates", "CommandDefinitions", "RuleDefinitions", "LocLabels"], diff.Elements().Select(e => e.Name.LocalName).ToList(), "the sections, in schema order.");
-        Expect.Sequence(["TabDisplayRules", "DisplayRules", "EnableRules"], diff.Element("RuleDefinitions")!.Elements().Select(e => e.Name.LocalName).ToList(), "RuleDefinitions holds all three rule lists.");
+        Expect.Sequence(["CustomActions", "Templates", "CommandDefinitions", "RuleDefinitions", "LocLabels"], diff.Elements().Select(element => element.Name.LocalName).ToList(), "the sections, in schema order.");
+        Expect.Sequence(["TabDisplayRules", "DisplayRules", "EnableRules"], diff.Element("RuleDefinitions")!.Elements().Select(element => element.Name.LocalName).ToList(), "RuleDefinitions holds all three rule lists.");
         Expect.Equal("Mscrm.Templates", (string?)diff.Element("Templates")!.Element("RibbonTemplates")!.Attribute("Id") ?? "<null>", "the empty template group.");
         Expect.True(Equivalent(diff, EmptyDiff()), "it should equal the empty diff Dataverse itself stores.");
     }
@@ -103,7 +103,7 @@ public sealed class RibbonSolutionPackageTests
 
         var entities = Customizations(package).Element("Entities")!.Elements("Entity").ToList();
         Expect.Equal(1, entities.Count, "REQ-18: the one table.");
-        Expect.Sequence(["Name", "RibbonDiffXml"], entities[0].Elements().Select(e => e.Name.LocalName).ToList(), "REQ-18: nothing but Name and RibbonDiffXml. Live, EntityInfo is left out, and forms and views are not part of a ribbon write.");
+        Expect.Sequence(["Name", "RibbonDiffXml"], entities[0].Elements().Select(element => element.Name.LocalName).ToList(), "REQ-18: nothing but Name and RibbonDiffXml. Live, EntityInfo is left out, and forms and views are not part of a ribbon write.");
         Expect.Equal(SchemaName, entities[0].Element("Name")!.Value, "REQ-18: <Name> is the SchemaName with its exact casing.");
         Expect.True(Equivalent(entities[0].Element("RibbonDiffXml")!, LiveDiffFull()), "REQ-18: the merged diff is written as given.");
     }
@@ -132,7 +132,7 @@ public sealed class RibbonSolutionPackageTests
 
         var package = RibbonSolutionPackage.BuildImportPackage(exported, new Dictionary<string, XElement> { [SchemaName] = LiveDiffBasic(), ["tn_Other"] = LiveDiffFull() });
 
-        var entities = Customizations(package).Element("Entities")!.Elements("Entity").ToDictionary(e => e.Element("Name")!.Value, e => e.Element("RibbonDiffXml")!);
+        var entities = Customizations(package).Element("Entities")!.Elements("Entity").ToDictionary(entity => entity.Element("Name")!.Value, entity => entity.Element("RibbonDiffXml")!);
         Expect.True(Equivalent(entities[SchemaName], LiveDiffBasic()) && Equivalent(entities["tn_Other"], LiveDiffFull()), "REQ-18: each table's own merged diff goes under its own name.");
     }
 
@@ -145,7 +145,7 @@ public sealed class RibbonSolutionPackageTests
 
         var package = RibbonSolutionPackage.BuildImportPackage(exported, new Dictionary<string, XElement> { [SchemaName] = LiveDiffBasic() });
 
-        Expect.Sequence([SchemaName], Customizations(package).Element("Entities")!.Elements("Entity").Select(e => e.Element("Name")!.Value).ToList(), "REQ-18: only the tables with a merged diff are written.");
+        Expect.Sequence([SchemaName], Customizations(package).Element("Entities")!.Elements("Entity").Select(entity => entity.Element("Name")!.Value).ToList(), "REQ-18: only the tables with a merged diff are written.");
     }
 
     // The package is a readable solution zip with the same three parts.

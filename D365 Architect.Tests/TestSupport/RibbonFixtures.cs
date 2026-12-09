@@ -50,7 +50,7 @@ internal static class RibbonFixtures
 
     /// <summary>The effective ribbons for every ribbon the YAML names (what <see cref="RibbonMergeInput.EffectiveRibbons"/> carries).</summary>
     public static IReadOnlyDictionary<string, EffectiveRibbon> EffectivesFor(RibbonDefinition yaml, bool liveDiffApplied = false) =>
-        (yaml.Ribbons ?? []).Select(r => r.Ribbon).Where(RibbonLocations.Names.Contains).Distinct().ToDictionary(location => location, location => Effective(location, liveDiffApplied));
+        (yaml.Ribbons ?? []).Select(ribbon => ribbon.Ribbon).Where(RibbonLocations.Names.Contains).Distinct().ToDictionary(location => location, location => Effective(location, liveDiffApplied));
 
     /// <summary>The compressed <c>CompressedEntityXml</c> a <c>RetrieveEntityRibbon</c> call returns for the fixture: a ZIP with the part <c>RibbonXml.xml</c>.</summary>
     public static byte[] CompressedRibbon(string location, bool liveDiffApplied = false, string partName = "RibbonXml.xml") =>
@@ -107,7 +107,7 @@ internal static class RibbonFixtures
     public static string ApplyDiff(string effectiveXml, XElement diff)
     {
         var root = XElement.Parse(effectiveXml);
-        XElement? Find(string id) => root.Descendants().FirstOrDefault(e => (string?)e.Attribute("Id") == id);
+        XElement? Find(string id) => root.Descendants().FirstOrDefault(element => (string?)element.Attribute("Id") == id);
 
         foreach (var hide in diff.Descendants("HideCustomAction"))
         {
@@ -118,14 +118,14 @@ internal static class RibbonFixtures
         {
             var location = (string)customAction.Attribute("Location")!;
             var payload = customAction.Element("CommandUIDefinition")!.Elements().ToList();
-            if (payload.Any(e => e.Name == "Tab"))
+            if (payload.Any(element => element.Name == "Tab"))
             {
                 continue;
             }
 
             if (location.EndsWith("._children", StringComparison.Ordinal))
             {
-                Find(location[..^"._children".Length])?.Add(payload.Select(e => new XElement(e)));
+                Find(location[..^"._children".Length])?.Add(payload.Select(element => new XElement(element)));
             }
             else if (Find(location) is { } target)
             {
@@ -136,7 +136,7 @@ internal static class RibbonFixtures
         var definition = root.Element("RibbonDefinition")!;
         foreach (var command in diff.Descendants("CommandDefinition"))
         {
-            definition.Element("CommandDefinitions")!.Elements().FirstOrDefault(e => (string?)e.Attribute("Id") == (string?)command.Attribute("Id"))?.Remove();
+            definition.Element("CommandDefinitions")!.Elements().FirstOrDefault(element => (string?)element.Attribute("Id") == (string?)command.Attribute("Id"))?.Remove();
             definition.Element("CommandDefinitions")!.Add(new XElement(command));
         }
 
@@ -145,7 +145,7 @@ internal static class RibbonFixtures
             var target = definition.Element("RuleDefinitions")!.Element(section)!;
             foreach (var rule in diff.Element("RuleDefinitions")?.Element(section)?.Elements(ruleName) ?? [])
             {
-                target.Elements().FirstOrDefault(e => (string?)e.Attribute("Id") == (string?)rule.Attribute("Id"))?.Remove();
+                target.Elements().FirstOrDefault(element => (string?)element.Attribute("Id") == (string?)rule.Attribute("Id"))?.Remove();
                 target.Add(new XElement(rule));
             }
         }
@@ -155,7 +155,7 @@ internal static class RibbonFixtures
 
     /// <summary>The effective ribbons after <paramref name="diff"/> has been imported and published: what the next import of the same file sees.</summary>
     public static IReadOnlyDictionary<string, EffectiveRibbon> EffectivesAfter(RibbonDefinition yaml, XElement diff, bool liveDiffApplied = false) =>
-        (yaml.Ribbons ?? []).Select(r => r.Ribbon).Distinct().ToDictionary(location => location, location => EffectiveRibbonParser.Parse(ApplyDiff(Text(EffectiveFileName(location, liveDiffApplied)), diff), location));
+        (yaml.Ribbons ?? []).Select(ribbon => ribbon.Ribbon).Distinct().ToDictionary(location => location, location => EffectiveRibbonParser.Parse(ApplyDiff(Text(EffectiveFileName(location, liveDiffApplied)), diff), location));
 
     // ---- Merge ----
 
@@ -170,7 +170,7 @@ internal static class RibbonFixtures
         return result.MergedDiff;
     }
 
-    public static string Describe(IEnumerable<RibbonValidationError> errors) => string.Join(" | ", errors.Select(e => $"{e.Path}: {e.Message}"));
+    public static string Describe(IEnumerable<RibbonValidationError> errors) => string.Join(" | ", errors.Select(error => $"{error.Path}: {error.Message}"));
 
     // ---- YAML model builders ----
 
@@ -186,7 +186,7 @@ internal static class RibbonFixtures
 
     public static RibbonLabel Label(string text) => new() { Text = text };
 
-    public static RibbonLabel Labels(params (int LanguageCode, string Text)[] translations) => new() { Translations = translations.ToDictionary(t => t.LanguageCode, t => t.Text) };
+    public static RibbonLabel Labels(params (int LanguageCode, string Text)[] translations) => new() { Translations = translations.ToDictionary(translation => translation.LanguageCode, translation => translation.Text) };
 
     public static RibbonParameter Crm(string name) => new() { Crm = name };
 
@@ -203,29 +203,29 @@ internal static class RibbonFixtures
     public static string? Attr(XElement element, string name) => (string?)element.Attribute(name);
 
     public static string DescribeCustomActions(XElement diff) =>
-        string.Join(", ", diff.Element("CustomActions")?.Elements().Select(e => e.Name.LocalName + ":" + (Attr(e, "Id") ?? Attr(e, "HideActionId"))) ?? []);
+        string.Join(", ", diff.Element("CustomActions")?.Elements().Select(element => element.Name.LocalName + ":" + (Attr(element, "Id") ?? Attr(element, "HideActionId"))) ?? []);
 
     /// <summary>The <c>CustomAction</c> with this id, failing the test with the ids that are there when it is missing.</summary>
     public static XElement CustomAction(XElement diff, string id) =>
-        CustomActions(diff).SingleOrDefault(a => Attr(a, "Id") == id) ?? throw Failure($"expected a CustomAction '{id}' in the diff. It has: <{DescribeCustomActions(diff)}>.");
+        CustomActions(diff).SingleOrDefault(action => Attr(action, "Id") == id) ?? throw Failure($"expected a CustomAction '{id}' in the diff. It has: <{DescribeCustomActions(diff)}>.");
 
     /// <summary>The one control (<c>Button</c>, <c>FlyoutAnchor</c>, <c>Group</c>, <c>MaxSize</c>...) a CustomAction adds.</summary>
     public static XElement Payload(XElement customAction) => customAction.Element("CommandUIDefinition")!.Elements().Single();
 
     public static IReadOnlyList<XElement> Hides(XElement diff) => diff.Element("CustomActions")?.Elements("HideCustomAction").ToList() ?? [];
 
-    public static XElement? HideOf(XElement diff, string location) => Hides(diff).SingleOrDefault(h => Attr(h, "Location") == location);
+    public static XElement? HideOf(XElement diff, string location) => Hides(diff).SingleOrDefault(hide => Attr(hide, "Location") == location);
 
     public static XElement Command(XElement diff, string id) =>
-        diff.Element("CommandDefinitions")?.Elements("CommandDefinition").SingleOrDefault(c => Attr(c, "Id") == id)
-        ?? throw Failure($"expected a CommandDefinition '{id}' in the diff. It has: <{string.Join(", ", diff.Element("CommandDefinitions")?.Elements().Select(c => Attr(c, "Id")) ?? [])}>.");
+        diff.Element("CommandDefinitions")?.Elements("CommandDefinition").SingleOrDefault(command => Attr(command, "Id") == id)
+        ?? throw Failure($"expected a CommandDefinition '{id}' in the diff. It has: <{string.Join(", ", diff.Element("CommandDefinitions")?.Elements().Select(command => Attr(command, "Id")) ?? [])}>.");
 
     public static XElement? Rule(XElement diff, string section, string id) =>
-        diff.Element("RuleDefinitions")?.Element(section)?.Elements().SingleOrDefault(r => Attr(r, "Id") == id);
+        diff.Element("RuleDefinitions")?.Element(section)?.Elements().SingleOrDefault(rule => Attr(rule, "Id") == id);
 
     public static XElement LocLabel(XElement diff, string id) =>
-        diff.Element("LocLabels")?.Elements("LocLabel").SingleOrDefault(l => Attr(l, "Id") == id)
-        ?? throw Failure($"expected a LocLabel '{id}' in the diff. It has: <{string.Join(", ", diff.Element("LocLabels")?.Elements().Select(l => Attr(l, "Id")) ?? [])}>.");
+        diff.Element("LocLabels")?.Elements("LocLabel").SingleOrDefault(label => Attr(label, "Id") == id)
+        ?? throw Failure($"expected a LocLabel '{id}' in the diff. It has: <{string.Join(", ", diff.Element("LocLabels")?.Elements().Select(label => Attr(label, "Id")) ?? [])}>.");
 
     /// <summary>A fragment's identity as the merge keys it (<c>docs/ribbon-design.md</c>, "Merge algorithm"): its inner control id for a CustomAction, its Location for a hide, else its Id.</summary>
     public static IReadOnlyList<string> FragmentKeys(XElement diff)
@@ -236,8 +236,8 @@ internal static class RibbonFixtures
             keys.Add(action.Name == "HideCustomAction" ? $"hide:{Attr(action, "Location")}" : $"action:{Attr(action, "Id")}");
         }
 
-        keys.AddRange((diff.Element("CommandDefinitions")?.Elements() ?? []).Select(c => $"command:{Attr(c, "Id")}"));
-        keys.AddRange((diff.Element("LocLabels")?.Elements() ?? []).Select(c => $"label:{Attr(c, "Id")}"));
+        keys.AddRange((diff.Element("CommandDefinitions")?.Elements() ?? []).Select(command => $"command:{Attr(command, "Id")}"));
+        keys.AddRange((diff.Element("LocLabels")?.Elements() ?? []).Select(label => $"label:{Attr(label, "Id")}"));
         return keys;
     }
 
@@ -275,7 +275,7 @@ internal static class RibbonFixtures
     public static string ReadZipEntry(byte[] zip, string name)
     {
         using var archive = new ZipArchive(new MemoryStream(zip), ZipArchiveMode.Read);
-        var entry = archive.GetEntry(name) ?? throw Failure($"the package should hold '{name}'. It holds: <{string.Join(", ", archive.Entries.Select(e => e.FullName))}>.");
+        var entry = archive.GetEntry(name) ?? throw Failure($"the package should hold '{name}'. It holds: <{string.Join(", ", archive.Entries.Select(entry => entry.FullName))}>.");
         using var reader = new StreamReader(entry.Open(), Encoding.UTF8);
         return reader.ReadToEnd();
     }
@@ -283,7 +283,7 @@ internal static class RibbonFixtures
     public static IReadOnlyList<string> ZipEntryNames(byte[] zip)
     {
         using var archive = new ZipArchive(new MemoryStream(zip), ZipArchiveMode.Read);
-        return archive.Entries.Select(e => e.FullName).ToList();
+        return archive.Entries.Select(entry => entry.FullName).ToList();
     }
 
     public static string SolutionUniqueNameOf(byte[] zip) =>
@@ -307,7 +307,7 @@ internal static class RibbonFixtures
     /// <summary>An unmanaged solution export (<c>solution.xml</c>, <c>customizations.xml</c>, <c>[Content_Types].xml</c>) holding each table with its <c>EntityInfo</c>, a form, a view and its ribbon diff (the empty diff when null).</summary>
     public static byte[] ExportedSolutionZip(string solutionUniqueName, params (string SchemaName, XElement? Diff)[] tables)
     {
-        var roots = string.Concat(tables.Select(t => $"""<RootComponent type="1" schemaName="{t.SchemaName.ToLowerInvariant()}" behavior="1" />"""));
+        var roots = string.Concat(tables.Select(table => $"""<RootComponent type="1" schemaName="{table.SchemaName.ToLowerInvariant()}" behavior="1" />"""));
         var solution = $"""
             <ImportExportXml version="9.2.26112.154" SolutionPackageVersion="9.2" languagecode="1033" generatedBy="CrmLive" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" OrganizationVersion="9.2.26112.154" OrganizationSchemaType="Standard" CRMServerServiceabilityVersion="9.2.26112.00154">
               <SolutionManifest>
@@ -329,13 +329,13 @@ internal static class RibbonFixtures
             </ImportExportXml>
             """;
 
-        var entities = string.Concat(tables.Select(t => $"""
+        var entities = string.Concat(tables.Select(table => $"""
             <Entity>
-              <Name LocalizedName="Example" OriginalName="Example">{t.SchemaName}</Name>
-              {EntityInfo(t.SchemaName).ToString(SaveOptions.DisableFormatting)}
+              <Name LocalizedName="Example" OriginalName="Example">{table.SchemaName}</Name>
+              {EntityInfo(table.SchemaName).ToString(SaveOptions.DisableFormatting)}
               <FormXml><forms type="main" /></FormXml>
               <SavedQueries />
-              {(t.Diff ?? EmptyDiff()).ToString(SaveOptions.DisableFormatting)}
+              {(table.Diff ?? EmptyDiff()).ToString(SaveOptions.DisableFormatting)}
             </Entity>
             """));
         var customizations = $"""

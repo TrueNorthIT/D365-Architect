@@ -605,7 +605,7 @@ public sealed class FakeDataverseClient : IDataverseClient
             throw DeleteSolutionFailure;
         }
 
-        var name = CreatedSolutions.FirstOrDefault(s => s.Value == solutionId).Key;
+        var name = CreatedSolutions.FirstOrDefault(created => created.Value == solutionId).Key;
         if (name is not null)
         {
             CreatedSolutions.Remove(name);

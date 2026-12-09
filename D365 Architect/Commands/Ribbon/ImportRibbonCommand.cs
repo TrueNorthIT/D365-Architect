@@ -78,7 +78,7 @@ public sealed class ImportRibbonCommand(IRibbonImportService ribbonImportService
                 ? $"the table's ribbon already matches the file. Nothing to import. {kept}"
                 : "the table's ribbon already matches the file. Nothing to import.",
 
-        PrintChanges = preview => PrintChanges(preview, settings.AllowRemovals),
+        PrintChanges = PrintChanges,
 
         BlockReason = (_, preview) => preview.Merge.Errors.Count > 0
             ? $"{preview.Merge.Errors.Count} error(s) above. Nothing was written."
@@ -86,7 +86,7 @@ public sealed class ImportRibbonCommand(IRibbonImportService ribbonImportService
 
         ApplyStatusMessage = "Importing the ribbon through a temporary solution...",
 
-        ApplyAsync = (auth, preview, ct) => ribbonImportService.ApplyAsync(auth.EnvironmentUrl, auth.AccessToken, preview, ct),
+        ApplyAsync = (auth, preview, cancellationToken) => ribbonImportService.ApplyAsync(auth.EnvironmentUrl, auth.AccessToken, preview, cancellationToken),
 
         PrintSuccess = (ribbon, preview) =>
         {
@@ -97,7 +97,7 @@ public sealed class ImportRibbonCommand(IRibbonImportService ribbonImportService
             }
         },
 
-        PublishAsync = (auth, preview, ct) => ribbonImportService.PublishAsync(auth.EnvironmentUrl, auth.AccessToken, preview, ct),
+        PublishAsync = (auth, preview, cancellationToken) => ribbonImportService.PublishAsync(auth.EnvironmentUrl, auth.AccessToken, preview, cancellationToken),
 
         PrintPublished = (_, _) => onPublished(),
 
@@ -123,7 +123,7 @@ public sealed class ImportRibbonCommand(IRibbonImportService ribbonImportService
     }
 
     /// <summary>The plan, the warnings and the diff, or only the errors when the file can't be imported.</summary>
-    private static void PrintChanges(RibbonImportPreview preview, bool allowRemovals)
+    private static void PrintChanges(RibbonImportPreview preview)
     {
         var merge = preview.Merge;
         if (merge.Errors.Count > 0)
@@ -152,9 +152,8 @@ public sealed class ImportRibbonCommand(IRibbonImportService ribbonImportService
                     AnsiConsole.MarkupLine($"[red]{$"- remove {item.FragmentKey}".EscapeMarkup()}[/] (live, not in the file)");
                     break;
                 case RibbonPlanAction.KeptNotInYaml:
-                    AnsiConsole.MarkupLine(allowRemovals
-                        ? $"[red]{$"- remove {item.FragmentKey}".EscapeMarkup()}[/] (live, not in the file)"
-                        : $"[yellow]{$"~ would remove {item.FragmentKey}".EscapeMarkup()}[/] (live, not in the file) — kept; pass --allow-removals to remove it");
+                    // Only without --allow-removals: with it, the merge plans every unclaimed live fragment as Remove.
+                    AnsiConsole.MarkupLine($"[yellow]{$"~ would remove {item.FragmentKey}".EscapeMarkup()}[/] (live, not in the file) — kept; pass --allow-removals to remove it");
                     break;
             }
         }

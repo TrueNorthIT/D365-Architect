@@ -41,7 +41,7 @@ public sealed class RibbonImportServiceTests
     [Trait("Requirement", "REQ-15")]
     public async Task PreviewAsync_ReadsTheLiveDiffOnceAndMergesTheYamlIntoIt()
     {
-        var (service, gateway, _) = Create(g => { g.LiveDiff = LiveDiffBasic(); g.EffectiveIncludesLiveDiff = true; });
+        var (service, gateway, _) = Create(fakeGateway => { fakeGateway.LiveDiff = LiveDiffBasic(); fakeGateway.EffectiveIncludesLiveDiff = true; });
 
         var preview = await Preview(service, ExtendOnly());
 
@@ -49,7 +49,7 @@ public sealed class RibbonImportServiceTests
         Expect.True(Equivalent(preview.Live.RibbonDiffXml, LiveDiffBasic()), "REQ-15: the preview carries the live diff it merged into.");
         Expect.True(preview.Merge.Errors.Count == 0, $"REQ-15: no errors expected. Errors: <{Describe(preview.Merge.Errors)}>.");
         Expect.True(preview.Merge.HasChanges, "REQ-15: a new button is a change.");
-        Expect.True(CustomActions(preview.Merge.MergedDiff).Any(a => Attr(a, "Id") == Extend + ".CustomAction") && CustomActions(preview.Merge.MergedDiff).Any(a => Attr(a, "Id") == "tn.tn_example.Form.Sample.CustomAction"), "REQ-15: the merged diff holds the new button and the live one the YAML didn't mention.");
+        Expect.True(CustomActions(preview.Merge.MergedDiff).Any(action => Attr(action, "Id") == Extend + ".CustomAction") && CustomActions(preview.Merge.MergedDiff).Any(action => Attr(action, "Id") == "tn.tn_example.Form.Sample.CustomAction"), "REQ-15: the merged diff holds the new button and the live one the YAML didn't mention.");
     }
 
     // Only the ribbons the file names are read (RetrieveEntityRibbon is slow).
@@ -107,7 +107,7 @@ public sealed class RibbonImportServiceTests
     [Trait("Requirement", "REQ-14")]
     public async Task PreviewAsync_WithAllowRemovals_PlansTheRemovalOfUnclaimedLiveFragments()
     {
-        var (service, _, _) = Create(g => { g.LiveDiff = LiveDiffBasic(); g.EffectiveIncludesLiveDiff = true; });
+        var (service, _, _) = Create(fakeGateway => { fakeGateway.LiveDiff = LiveDiffBasic(); fakeGateway.EffectiveIncludesLiveDiff = true; });
 
         var preview = await Preview(service, ExtendOnly(), new RibbonImportOptions(null, AllowRemovals: true));
 
@@ -200,7 +200,7 @@ public sealed class RibbonImportServiceTests
     [Trait("Requirement", "REQ-17")]
     public async Task PreviewAsync_ATableInTheSolutionAsAShell_IsRefusedWithAnError()
     {
-        var (service, _, _) = Create(g => g.Membership = new SolutionEntityMembership(true, 2));
+        var (service, _, _) = Create(fakeGateway => fakeGateway.Membership = new SolutionEntityMembership(true, 2));
 
         var preview = await Preview(service, ExtendOnly(), new RibbonImportOptions("qadsolution", false));
 
@@ -242,7 +242,7 @@ public sealed class RibbonImportServiceTests
     [Trait("Requirement", "REQ-19")]
     public async Task ApplyAsync_ATableAbsentFromTheSolution_IsAddedToItAfterTheWrite()
     {
-        var (service, gateway, _) = Create(g => g.Membership = new SolutionEntityMembership(false, null));
+        var (service, gateway, _) = Create(fakeGateway => fakeGateway.Membership = new SolutionEntityMembership(false, null));
         var preview = await Preview(service, ExtendOnly(), new RibbonImportOptions("qadsolution", false));
 
         await service.ApplyAsync(EnvironmentUrl, "token", preview, CancellationToken.None);
@@ -259,7 +259,7 @@ public sealed class RibbonImportServiceTests
     [InlineData(null)]
     public async Task ApplyAsync_ATableAlreadyInTheSolution_IsNotAddedAgain(int? behaviour)
     {
-        var (service, gateway, _) = Create(g => g.Membership = new SolutionEntityMembership(true, behaviour));
+        var (service, gateway, _) = Create(fakeGateway => fakeGateway.Membership = new SolutionEntityMembership(true, behaviour));
         var preview = await Preview(service, ExtendOnly(), new RibbonImportOptions("qadsolution", false));
 
         await service.ApplyAsync(EnvironmentUrl, "token", preview, CancellationToken.None);
@@ -273,7 +273,7 @@ public sealed class RibbonImportServiceTests
     [Trait("Requirement", "REQ-19")]
     public async Task ApplyAsync_WhenTheWriteFails_DoesNotAddTheTableToTheSolution()
     {
-        var (service, gateway, _) = Create(g => { g.Membership = new SolutionEntityMembership(false, null); g.WriteFailure = new RibbonImportFailedException("broken reference"); });
+        var (service, gateway, _) = Create(fakeGateway => { fakeGateway.Membership = new SolutionEntityMembership(false, null); fakeGateway.WriteFailure = new RibbonImportFailedException("broken reference"); });
         var preview = await Preview(service, ExtendOnly(), new RibbonImportOptions("qadsolution", false));
 
         await Assert.ThrowsAsync<RibbonImportFailedException>(() => service.ApplyAsync(EnvironmentUrl, "token", preview, CancellationToken.None));
@@ -506,7 +506,7 @@ public sealed class RibbonImportServiceTests
     [Trait("Requirement", "REQ-18")]
     public async Task PublishAsync_WhenTheLiveDiffIsNotTheMergedDiff_FailsBecauseTheImportWasIgnored()
     {
-        var (service, _, _) = Create(g => g.WritesAreIgnored = true);
+        var (service, _, _) = Create(fakeGateway => fakeGateway.WritesAreIgnored = true);
         var preview = await Preview(service, ExtendOnly());
         await service.ApplyAsync(EnvironmentUrl, "token", preview, CancellationToken.None);
 
@@ -538,10 +538,10 @@ public sealed class RibbonImportServiceTests
     public async Task Import_TheSameFileTwice_TheSecondPreviewHasNoChanges()
     {
         FakeRibbonSolutionGateway? holder = null;
-        var (service, gateway, _) = Create(g =>
+        var (service, gateway, _) = Create(fakeGateway =>
         {
-            holder = g;
-            g.Effective = location => EffectiveRibbonParser.Parse(ApplyDiff(Text(EffectiveFileName(location)), holder!.LiveDiff), location);
+            holder = fakeGateway;
+            fakeGateway.Effective = location => EffectiveRibbonParser.Parse(ApplyDiff(Text(EffectiveFileName(location)), holder!.LiveDiff), location);
         });
         var yaml = Definition(Form(
             buttons: [new RibbonButton { Id = Extend, Label = Labels((1033, "Extend"), (1036, "Prolonger")), After = SaveAndClose, Command = Js("TnExample.extend", "tn_/scripts/tn_example.js", Crm("PrimaryControl")) }],
@@ -555,7 +555,7 @@ public sealed class RibbonImportServiceTests
         var second = await Preview(service, yaml);
 
         Expect.True(second.Merge.Errors.Count == 0, $"REQ-16: the second preview should merge. Errors: <{Describe(second.Merge.Errors)}>.");
-        Expect.True(!second.Merge.HasChanges, $"REQ-16: importing the same file again should be 'No changes'. Plan: <{string.Join(" | ", second.Merge.Plan.Select(i => $"{i.Action} {i.FragmentKey}"))}>.");
+        Expect.True(!second.Merge.HasChanges, $"REQ-16: importing the same file again should be 'No changes'. Plan: <{string.Join(" | ", second.Merge.Plan.Select(planItem => $"{planItem.Action} {planItem.FragmentKey}"))}>.");
         Expect.Equal(1, gateway.Written.Count, "REQ-16: nothing more was written.");
     }
 }

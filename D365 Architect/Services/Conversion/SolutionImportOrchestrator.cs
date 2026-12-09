@@ -157,7 +157,7 @@ public sealed class SolutionImportOrchestrator
             steps.AddRange(Sorted(Directory.GetFiles(directory, "*.table.yml")).Select(p => (SolutionImportStage.ImportTable, p)));
             steps.AddRange(Sorted(Directory.GetFiles(directory, "*.view.yml")).Select(p => (SolutionImportStage.ImportView, p)));
             steps.AddRange(Sorted(Directory.GetFiles(directory, "*.form.yml")).Select(p => (SolutionImportStage.ImportForm, p)));
-            steps.AddRange(Sorted(Directory.GetFiles(directory, "*.ribbon.yml")).Select(p => (SolutionImportStage.ImportRibbon, p)));
+            steps.AddRange(Sorted(Directory.GetFiles(directory, "*.ribbon.yml")).Select(path => (SolutionImportStage.ImportRibbon, path)));
             steps.AddRange(Sorted(Directory.GetFiles(directory, "*.security.yml")).Select(p => (SolutionImportStage.ImportSecurity, p)));
         }
 

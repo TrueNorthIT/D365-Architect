@@ -29,3 +29,13 @@ public sealed record ImportJobStatus(DateTimeOffset? CompletedOn)
 {
     public bool IsFinished => CompletedOn is not null;
 }
+
+/// <summary>
+/// <c>solutioncomponent.componenttype</c> values the ribbon flow uses, per the option set at
+/// https://learn.microsoft.com/power-apps/developer/data-platform/reference/entities/solutioncomponent .
+/// </summary>
+public static class SolutionComponentTypes
+{
+    /// <summary>Entity (a table).</summary>
+    public const int Entity = 1;
+}

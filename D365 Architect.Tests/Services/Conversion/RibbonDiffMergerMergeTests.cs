@@ -30,7 +30,7 @@ public sealed class RibbonDiffMergerMergeTests
 
     private static RibbonDefinition ExtendOnly(string? label = "Extend") => Definition(Form(buttons: [ExtendButton(label)]));
 
-    private static bool HasAction(XElement diff, string customActionId) => CustomActions(diff).Any(a => Attr(a, "Id") == customActionId);
+    private static bool HasAction(XElement diff, string customActionId) => CustomActions(diff).Any(action => Attr(action, "Id") == customActionId);
 
     // ---- REQ-15: merge, never overwrite ----
 
@@ -263,8 +263,8 @@ public sealed class RibbonDiffMergerMergeTests
     {
         var diff = MergeOk(ExtendOnly());
 
-        Expect.Sequence(["CustomActions", "Templates", "CommandDefinitions", "RuleDefinitions", "LocLabels"], diff.Elements().Select(e => e.Name.LocalName).ToList(), "the root's sections follow the XSD order, all present even when empty.");
-        Expect.Sequence(["TabDisplayRules", "DisplayRules", "EnableRules"], diff.Element("RuleDefinitions")!.Elements().Select(e => e.Name.LocalName).ToList(), "RuleDefinitions holds TabDisplayRules, DisplayRules and EnableRules, always all three.");
+        Expect.Sequence(["CustomActions", "Templates", "CommandDefinitions", "RuleDefinitions", "LocLabels"], diff.Elements().Select(element => element.Name.LocalName).ToList(), "the root's sections follow the XSD order, all present even when empty.");
+        Expect.Sequence(["TabDisplayRules", "DisplayRules", "EnableRules"], diff.Element("RuleDefinitions")!.Elements().Select(element => element.Name.LocalName).ToList(), "RuleDefinitions holds TabDisplayRules, DisplayRules and EnableRules, always all three.");
         Expect.Equal("Mscrm.Templates", Attr(diff.Element("Templates")!.Element("RibbonTemplates")!, "Id") ?? "<null>", "the empty template group is the default RibbonTemplates Id=\"Mscrm.Templates\".");
     }
 
@@ -277,11 +277,11 @@ public sealed class RibbonDiffMergerMergeTests
 
         var diff = MergeOk(yaml, LiveDiffBasic(), liveDiffApplied: true);
 
-        var actionIds = diff.Element("CustomActions")!.Elements().Select(e => Attr(e, "Id") ?? Attr(e, "HideActionId")!).ToList();
+        var actionIds = diff.Element("CustomActions")!.Elements().Select(element => Attr(element, "Id") ?? Attr(element, "HideActionId")!).ToList();
         Expect.Sequence(actionIds.OrderBy(id => id, StringComparer.Ordinal).ToList(), actionIds, "CustomActions should be sorted by Id (HideActionId for a hide), ordinal.");
-        var commandIds = diff.Element("CommandDefinitions")!.Elements().Select(e => Attr(e, "Id")!).ToList();
+        var commandIds = diff.Element("CommandDefinitions")!.Elements().Select(element => Attr(element, "Id")!).ToList();
         Expect.Sequence(commandIds.OrderBy(id => id, StringComparer.Ordinal).ToList(), commandIds, "CommandDefinitions should be sorted by Id, ordinal.");
-        var labelIds = diff.Element("LocLabels")!.Elements().Select(e => Attr(e, "Id")!).ToList();
+        var labelIds = diff.Element("LocLabels")!.Elements().Select(element => Attr(element, "Id")!).ToList();
         Expect.Sequence(labelIds.OrderBy(id => id, StringComparer.Ordinal).ToList(), labelIds, "LocLabels should be sorted by Id, ordinal.");
     }
 

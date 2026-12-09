@@ -21,10 +21,6 @@ public sealed class RibbonSolutionGateway(IDataverseClient dataverseClient, IRib
     /// <summary>The unique name of the solution every environment has; its publisher is the one every temporary solution is created under (open question 15).</summary>
     private const string DefaultSolutionUniqueName = "Default";
 
-    // componenttype 1 = Entity, per the solutioncomponent componenttype option set:
-    // https://learn.microsoft.com/power-apps/developer/data-platform/reference/entities/solutioncomponent
-    private const int EntityComponentType = 1;
-
     public async Task<IReadOnlyDictionary<string, LiveTableRibbon>> ReadTableRibbonsAsync(Uri environmentUrl, string accessToken, IReadOnlyList<string> tableLogicalNames, CancellationToken cancellationToken)
     {
         // Every table is resolved first, so a missing one is reported before anything is created.
@@ -47,7 +43,7 @@ public sealed class RibbonSolutionGateway(IDataverseClient dataverseClient, IRib
         {
             foreach (var identity in identities)
             {
-                await dataverseClient.AddSolutionComponentAsync(environmentUrl, accessToken, identity.MetadataId, EntityComponentType, temporaryName,
+                await dataverseClient.AddSolutionComponentAsync(environmentUrl, accessToken, identity.MetadataId, SolutionComponentTypes.Entity, temporaryName,
                     addRequiredComponents: false, doNotIncludeSubcomponents: true, cancellationToken);
             }
 
@@ -141,7 +137,7 @@ public sealed class RibbonSolutionGateway(IDataverseClient dataverseClient, IRib
 
     public Task EnsureTableRibbonInSolutionAsync(Uri environmentUrl, string accessToken, EntitySolutionIdentity table, string solutionUniqueName, CancellationToken cancellationToken) =>
         // Live (open question 1): the ribbon travels with the table component, and type 1 without subcomponents adds only Name, EntityInfo and RibbonDiffXml.
-        dataverseClient.AddSolutionComponentAsync(environmentUrl, accessToken, table.MetadataId, EntityComponentType, solutionUniqueName,
+        dataverseClient.AddSolutionComponentAsync(environmentUrl, accessToken, table.MetadataId, SolutionComponentTypes.Entity, solutionUniqueName,
             addRequiredComponents: false, doNotIncludeSubcomponents: true, cancellationToken);
 
     /// <summary>

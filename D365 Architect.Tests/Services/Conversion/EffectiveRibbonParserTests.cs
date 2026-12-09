@@ -56,7 +56,7 @@ public sealed class EffectiveRibbonParserTests
 
         Expect.Equal("form", ribbon.Location, "REQ-1: the location the ribbon was read for.");
         Expect.Equal("Mscrm.Tabs", ribbon.TabsContainerId ?? "<null>", "REQ-1: form tabs sit in Mscrm.Tabs.");
-        Expect.True(ribbon.Tabs.Any(tab => tab.Id == MainTab), $"REQ-1: the form's main tab should be listed. Tabs: <{string.Join(", ", ribbon.Tabs.Select(t => t.Id))}>.");
+        Expect.True(ribbon.Tabs.Any(tab => tab.Id == MainTab), $"REQ-1: the form's main tab should be listed. Tabs: <{string.Join(", ", ribbon.Tabs.Select(tab => tab.Id))}>.");
     }
 
     // Real data: groups Save 10, ModernClient 11, Management 20, Collaborate 40, listed by sequence.
@@ -64,14 +64,14 @@ public sealed class EffectiveRibbonParserTests
     [Trait("Requirement", "REQ-1")]
     public void Parse_TheMainTab_ListsItsGroupsWithTheirSequencesAndContainerIds()
     {
-        var tab = Effective(RibbonLocations.Form).Tabs.Single(t => t.Id == MainTab);
+        var tab = Effective(RibbonLocations.Form).Tabs.Single(tab => tab.Id == MainTab);
 
         Expect.Equal(10, tab.Sequence ?? -1, "REQ-1: the tab's sequence.");
         Expect.Equal(MainTab + ".Groups", tab.GroupsId ?? "<null>", "REQ-1: the container new groups are added to.");
         Expect.Equal(MainTab + ".Scaling", tab.ScalingId ?? "<null>", "REQ-12: the container a new group's MaxSize and Scale go to.");
         Expect.Sequence(
             ["Mscrm.Form.tn_example.MainTab.Save=10", "Mscrm.Form.tn_example.MainTab.ModernClient=11", "Mscrm.Form.tn_example.MainTab.Management=20", "Mscrm.Form.tn_example.MainTab.Collaborate=40"],
-            tab.Groups.Select(g => $"{g.Id}={g.Sequence}").ToList(),
+            tab.Groups.Select(group => $"{group.Id}={group.Sequence}").ToList(),
             "REQ-1: the groups, in order, with their sequences.");
     }
 
@@ -82,8 +82,8 @@ public sealed class EffectiveRibbonParserTests
         var group = Effective(RibbonLocations.Form).FindGroup(SaveGroup)!.Value.Group;
 
         Expect.Equal(SaveGroup + ".Controls", group.ControlsId ?? "<null>", "REQ-4: the container a new control is added to is the group's Controls.");
-        Expect.Sequence([10, 20, 30, 40, 45, 45, 50, 60, 70, 80], group.Controls.Select(c => c.Sequence ?? -1).ToList(), "REQ-1: the Save group's controls with their real sequences.");
-        var saveAndClose = group.Controls.Single(c => c.Id == SaveAndClose);
+        Expect.Sequence([10, 20, 30, 40, 45, 45, 50, 60, 70, 80], group.Controls.Select(control => control.Sequence ?? -1).ToList(), "REQ-1: the Save group's controls with their real sequences.");
+        var saveAndClose = group.Controls.Single(control => control.Id == SaveAndClose);
         Expect.Equal("Mscrm.SaveAndClosePrimary", saveAndClose.Command ?? "<null>", "REQ-1: the control's command id.");
         Expect.Equal("Button", saveAndClose.ElementName, "REQ-1: the element kind.");
         Expect.Equal("$Resources:Ribbon.Form.MainTab.Save.SaveAndClose", saveAndClose.Label ?? "<null>", "REQ-1: the label as given, a $Resources: token.");
@@ -98,7 +98,7 @@ public sealed class EffectiveRibbonParserTests
 
         Expect.True(found is not null, "REQ-1: the split button should be found.");
         var control = found!.Value.Control;
-        Expect.True(control.MenuItems.Any(item => item.Id == "Mscrm.Form.tn_example.AddConnectionNew"), $"REQ-1: the menu items belong to the control. Items: <{string.Join(", ", control.MenuItems.Select(i => i.Id))}>.");
+        Expect.True(control.MenuItems.Any(item => item.Id == "Mscrm.Form.tn_example.AddConnectionNew"), $"REQ-1: the menu items belong to the control. Items: <{string.Join(", ", control.MenuItems.Select(item => item.Id))}>.");
     }
 
     // ---- Find ----
@@ -152,7 +152,7 @@ public sealed class EffectiveRibbonParserTests
 
         Expect.Sequence(
             ["Mscrm.Form.tn_example.AddConnection", "Mscrm.Form.tn_example.AddConnectionNew"],
-            users.Select(c => c.Id).OrderBy(id => id, StringComparer.Ordinal).ToList(),
+            users.Select(control => control.Id).OrderBy(id => id, StringComparer.Ordinal).ToList(),
             "REQ-9: the split button and its menu item both use Mscrm.AddConnectionForm.");
     }
 
@@ -189,7 +189,7 @@ public sealed class EffectiveRibbonParserTests
 
         Expect.Equal("homeGrid", ribbon.Location, "REQ-1: the location.");
         Expect.Equal("Mscrm.Tabs", ribbon.TabsContainerId ?? "<null>", "REQ-1: home grid tabs sit in Mscrm.Tabs too.");
-        Expect.True(ribbon.Tabs.Any(tab => tab.Id == "Mscrm.HomepageGrid.tn_example.MainTab"), $"REQ-1: the grid's main tab. Tabs: <{string.Join(", ", ribbon.Tabs.Select(t => t.Id))}>.");
+        Expect.True(ribbon.Tabs.Any(tab => tab.Id == "Mscrm.HomepageGrid.tn_example.MainTab"), $"REQ-1: the grid's main tab. Tabs: <{string.Join(", ", ribbon.Tabs.Select(tab => tab.Id))}>.");
     }
 
     // Live: the subgrid ribbon has no Mscrm.Tabs entry: its tab sits in a ContextualGroup, so there is no tabs container.
@@ -201,7 +201,7 @@ public sealed class EffectiveRibbonParserTests
 
         Expect.Equal("subGrid", ribbon.Location, "REQ-1: the location.");
         Expect.True(ribbon.TabsContainerId is null, $"REQ-1: the subgrid ribbon has no Mscrm.Tabs container. Actual: <{ribbon.TabsContainerId}>.");
-        Expect.True(ribbon.Tabs.Any(tab => tab.Id == "Mscrm.SubGrid.tn_example.MainTab"), $"REQ-1: the subgrid's tab is still listed. Tabs: <{string.Join(", ", ribbon.Tabs.Select(t => t.Id))}>.");
+        Expect.True(ribbon.Tabs.Any(tab => tab.Id == "Mscrm.SubGrid.tn_example.MainTab"), $"REQ-1: the subgrid's tab is still listed. Tabs: <{string.Join(", ", ribbon.Tabs.Select(tab => tab.Id))}>.");
     }
 
     // The effective ribbon with the live diff applied shows the moved control where it now is (live: hidden originals are absent).

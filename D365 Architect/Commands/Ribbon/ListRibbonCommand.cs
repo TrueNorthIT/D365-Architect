@@ -51,14 +51,14 @@ public sealed class ListRibbonCommand(IAuthenticationService authenticationServi
 
             return 0;
         }
-        catch (AuthenticationRequiredException ex)
+        catch (AuthenticationRequiredException exception)
         {
-            ErrorConsole.Print(ex);
+            ErrorConsole.Print(exception);
             return 1;
         }
-        catch (Exception ex) when (ex is HttpRequestException or InvalidDataException or TimeoutException)
+        catch (Exception exception) when (exception is HttpRequestException or InvalidDataException or TimeoutException)
         {
-            ErrorConsole.Print($"Couldn't read the ribbons of '{settings.Table}': {ex.Message}");
+            ErrorConsole.Print($"Couldn't read the ribbons of '{settings.Table}': {exception.Message}");
             return 1;
         }
     }

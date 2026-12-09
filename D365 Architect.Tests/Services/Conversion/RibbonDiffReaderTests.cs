@@ -20,10 +20,10 @@ public sealed class RibbonDiffReaderTests
     private static RibbonDefinition Read(XElement diff) => new RibbonDiffReader().Read(Table, diff);
 
     private static RibbonLocationDefinition RibbonOf(RibbonDefinition definition, string location) =>
-        definition.Ribbons?.SingleOrDefault(r => r.Ribbon == location) ?? throw Failure($"REQ-2: expected a '{location}' ribbon entry. Ribbons: <{string.Join(", ", definition.Ribbons?.Select(r => r.Ribbon) ?? [])}>.");
+        definition.Ribbons?.SingleOrDefault(ribbon => ribbon.Ribbon == location) ?? throw Failure($"REQ-2: expected a '{location}' ribbon entry. Ribbons: <{string.Join(", ", definition.Ribbons?.Select(ribbon => ribbon.Ribbon) ?? [])}>.");
 
     private static RibbonButton ButtonOf(RibbonLocationDefinition ribbon, string id) =>
-        ribbon.Buttons?.SingleOrDefault(b => b.Id == id) ?? throw Failure($"REQ-2: expected a button '{id}' on the {ribbon.Ribbon} ribbon. Buttons: <{string.Join(", ", ribbon.Buttons?.Select(b => b.Id) ?? [])}>.");
+        ribbon.Buttons?.SingleOrDefault(button => button.Id == id) ?? throw Failure($"REQ-2: expected a button '{id}' on the {ribbon.Ribbon} ribbon. Buttons: <{string.Join(", ", ribbon.Buttons?.Select(button => button.Id) ?? [])}>.");
 
     // REQ-2: "A table with one custom button exports one `buttons:` entry and nothing out-of-the-box."
     [Fact]
@@ -36,7 +36,7 @@ public sealed class RibbonDiffReaderTests
 
         Expect.Equal(Table, definition.Table, "REQ-2: the file names the table.");
         var ribbon = RibbonOf(definition, RibbonLocations.Form);
-        Expect.Sequence([Extend], ribbon.Buttons!.Select(b => b.Id).ToList(), "REQ-2: exactly the one custom button.");
+        Expect.Sequence([Extend], ribbon.Buttons!.Select(button => button.Id).ToList(), "REQ-2: exactly the one custom button.");
         Expect.True(ribbon.Hide is null or { Count: 0 } && ribbon.Modify is null or { Count: 0 } && ribbon.Groups is null or { Count: 0 }, "REQ-2: nothing but the button belongs to the ribbon entry.");
         Expect.Equal(1, definition.Ribbons!.Count, "REQ-2: only the ribbon the diff touches is listed.");
         Expect.True(definition.Commands is null or { Count: 0 }, "REQ-2: the button's own command is written inline on the button, not as a top-level command.");
@@ -102,7 +102,7 @@ public sealed class RibbonDiffReaderTests
         Expect.Equal("tn_/example.js", button.Command?.Library ?? "<null>", "REQ-5: the library is exported without the $webresource: prefix, which import adds back.");
         Expect.Sequence(
             ["crm:PrimaryControl", "string:second-string", "crm:PrimaryEntityTypeName"],
-            button.Command!.Parameters!.Select(p => p.Crm is not null ? $"crm:{p.Crm}" : $"string:{p.String}").ToList(),
+            button.Command!.Parameters!.Select(parameter => parameter.Crm is not null ? $"crm:{parameter.Crm}" : $"string:{parameter.String}").ToList(),
             "REQ-5: parameters are exported in the order they are written.");
     }
 
@@ -121,7 +121,7 @@ public sealed class RibbonDiffReaderTests
     [Trait("Requirement", "REQ-10")]
     public void Read_AnInPlaceOverride_IsAModifyEntryWithItsLabel()
     {
-        var change = RibbonOf(Read(LiveDiffBasic()), RibbonLocations.Form).Modify?.SingleOrDefault(m => m.Id == Assign);
+        var change = RibbonOf(Read(LiveDiffBasic()), RibbonLocations.Form).Modify?.SingleOrDefault(change => change.Id == Assign);
 
         Expect.True(change is not null, "REQ-10: the Assign override should export as a modify entry.");
         Expect.Equal("Allocate", change!.Label?.Translations?[1033] ?? "<null>", "REQ-10: the new 1033 label.");
@@ -135,8 +135,8 @@ public sealed class RibbonDiffReaderTests
     {
         var ribbon = RibbonOf(Read(LiveDiffFull()), RibbonLocations.Form);
 
-        var change = ribbon.Modify?.SingleOrDefault(m => m.Id == Delete);
-        Expect.True(change is not null, $"REQ-11: the moved Delete should export as a modify entry. Modify: <{string.Join(", ", ribbon.Modify?.Select(m => m.Id) ?? [])}>.");
+        var change = ribbon.Modify?.SingleOrDefault(change => change.Id == Delete);
+        Expect.True(change is not null, $"REQ-11: the moved Delete should export as a modify entry. Modify: <{string.Join(", ", ribbon.Modify?.Select(change => change.Id) ?? [])}>.");
         Expect.Equal(SaveGroup, change!.Group ?? "<null>", "REQ-11: the group it was moved to.");
         Expect.Equal(25, change.Sequence ?? -1, "REQ-11: the sequence it was moved to.");
         Expect.True(ribbon.Hide?.Contains(Delete) != true, "REQ-11: the hide that belongs to a move must not also be listed under hide.");
@@ -214,7 +214,7 @@ public sealed class RibbonDiffReaderTests
     {
         var definition = Read(LiveDiffFull());
 
-        Expect.True(definition.Ribbons!.All(r => r.Tabs is null or { Count: 0 }), "REQ-12: tabs: is refused on import, so export must not write it.");
+        Expect.True(definition.Ribbons!.All(ribbon => ribbon.Tabs is null or { Count: 0 }), "REQ-12: tabs: is refused on import, so export must not write it.");
         Expect.True(definition.Raw?.CustomActions?.Any(xml => xml.Contains("tn.tn_example.Form.SampleTab.CustomAction", StringComparison.Ordinal)) == true, "REQ-2: the tab's CustomAction should be kept verbatim in raw.customActions.");
     }
 
@@ -230,7 +230,7 @@ public sealed class RibbonDiffReaderTests
         var definition = Read(diff);
 
         Expect.True(definition.Raw?.CustomActions?.Count == 1 && Equivalent(XElement.Parse(definition.Raw.CustomActions[0]), XElement.Parse(action)), "REQ-2: the fragment the model can't rebuild exactly should be in raw.customActions as it is.");
-        Expect.True(definition.Ribbons is null || definition.Ribbons.All(r => r.Buttons is null or { Count: 0 }), "REQ-2: and not also as a button.");
+        Expect.True(definition.Ribbons is null || definition.Ribbons.All(ribbon => ribbon.Buttons is null or { Count: 0 }), "REQ-2: and not also as a button.");
     }
 
     // REQ-2: the empty diff exports as a definition with nothing in it (the export service then writes no file).
@@ -268,8 +268,8 @@ public sealed class RibbonDiffReaderTests
         var result = Merge(definition, live, liveDiffApplied: true);
 
         Expect.True(result.Errors.Count == 0, $"REQ-2: the exported YAML should import cleanly. Errors: <{Describe(result.Errors)}>.");
-        Expect.True(!result.HasChanges, $"REQ-2/REQ-16: importing what was just exported should change nothing. Plan: <{string.Join(" | ", result.Plan.Select(i => $"{i.Action} {i.FragmentKey}"))}>.");
-        Expect.True(result.Plan.Count == 0, $"REQ-2: every live fragment should be claimed by an exported entry, so nothing is 'would remove'. Plan: <{string.Join(" | ", result.Plan.Select(i => $"{i.Action} {i.FragmentKey}"))}>.");
+        Expect.True(!result.HasChanges, $"REQ-2/REQ-16: importing what was just exported should change nothing. Plan: <{string.Join(" | ", result.Plan.Select(planItem => $"{planItem.Action} {planItem.FragmentKey}"))}>.");
+        Expect.True(result.Plan.Count == 0, $"REQ-2: every live fragment should be claimed by an exported entry, so nothing is 'would remove'. Plan: <{string.Join(" | ", result.Plan.Select(planItem => $"{planItem.Action} {planItem.FragmentKey}"))}>.");
     }
 
     // The same property for a diff made by the merge itself, so what import writes can always be exported.
@@ -285,7 +285,7 @@ public sealed class RibbonDiffReaderTests
 
         var result = Merge(Read(built), built, effectives: EffectivesAfter(yaml, built));
 
-        Expect.True(result.Errors.Count == 0 && !result.HasChanges, $"REQ-2: Read then Merge of an imported diff should change nothing. Errors: <{Describe(result.Errors)}>. Plan: <{string.Join(" | ", result.Plan.Select(i => $"{i.Action} {i.FragmentKey}"))}>.");
+        Expect.True(result.Errors.Count == 0 && !result.HasChanges, $"REQ-2: Read then Merge of an imported diff should change nothing. Errors: <{Describe(result.Errors)}>. Plan: <{string.Join(" | ", result.Plan.Select(planItem => $"{planItem.Action} {planItem.FragmentKey}"))}>.");
     }
 
     // The raw route round-trips too, including the fragment's own formatting differences (whitespace is not a change).
@@ -300,7 +300,7 @@ public sealed class RibbonDiffReaderTests
         var result = Merge(Read(live), live);
 
         Expect.True(result.Errors.Count == 0, $"REQ-2: raw content should import cleanly. Errors: <{Describe(result.Errors)}>.");
-        Expect.True(!result.HasChanges, $"REQ-2: a raw fragment written back as it was should be no change. Plan: <{string.Join(" | ", result.Plan.Select(i => $"{i.Action} {i.FragmentKey}"))}>.");
+        Expect.True(!result.HasChanges, $"REQ-2: a raw fragment written back as it was should be no change. Plan: <{string.Join(" | ", result.Plan.Select(planItem => $"{planItem.Action} {planItem.FragmentKey}"))}>.");
     }
 
     // ---- Export must keep everything of a control the live diff changes more than once, and everything an override changes ----

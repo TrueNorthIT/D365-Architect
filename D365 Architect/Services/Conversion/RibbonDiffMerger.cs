@@ -27,6 +27,7 @@ public enum RibbonPlanAction
 }
 
 /// <summary>One line of the import plan, e.g. "+ CustomAction tn.tn_example.Form.Extend.CustomAction (button tn.tn_example.Form.Extend, form)".</summary>
+/// <param name="Action">What the import does with the fragment.</param>
 /// <param name="FragmentKey">The fragment's identity, as in <c>docs/ribbon-design.md</c> ("Fragment keys"), e.g. "CommandDefinition:Mscrm.SavePrimary".</param>
 /// <param name="Owner">The YAML entry the fragment belongs to (e.g. "button tn.tn_example.Form.Extend (form)"), or null for one no entry claims.</param>
 public sealed record RibbonPlanItem(RibbonPlanAction Action, string FragmentKey, string? Owner);
@@ -40,9 +41,12 @@ public sealed record RibbonValidationError(string Path, string Message);
 /// equivalent to the live one (the comparison in <c>docs/ribbon-design.md</c>), which is
 /// what makes a second import of the same file report no changes.
 /// </summary>
-/// <param name="MergedDiff">The complete diff to import: every live fragment kept or replaced in its place, new fragments appended in their section.</param>
+/// <param name="MergedDiff">The complete diff to import: every live fragment kept or replaced, and the new fragments, each section sorted by id as Dataverse stores it.</param>
 /// <param name="ComparableLiveDiff">The live diff normalised the same way as <paramref name="MergedDiff"/>, for the printed diff.</param>
+/// <param name="HasChanges">False when <paramref name="MergedDiff"/> is equivalent to the live diff.</param>
+/// <param name="Plan">One line per fragment added, changed, removed or kept without a YAML entry; equivalent fragments are not listed.</param>
 /// <param name="Warnings">Non-blocking notes, e.g. a command override shared with other buttons, listing them.</param>
+/// <param name="Errors">The reasons the YAML can't be imported, each with its YAML path.</param>
 public sealed record RibbonMergeResult(
     XElement MergedDiff,
     XElement ComparableLiveDiff,
@@ -70,8 +74,12 @@ public sealed class RibbonDiffMerger : IRibbonDiffMerger
 /// <summary>
 /// The live diff → YAML direction used by export (REQ-2): every fragment either becomes a
 /// structured YAML entry, when building that entry back gives an equivalent fragment, or
-/// is kept verbatim in <see cref="RibbonDefinition.Raw"/>. So for any live diff D,
-/// merging Read(D) into D gives back D with no changes. Pure.
+/// is kept verbatim in <see cref="RibbonDefinition.Raw"/>, and each live fragment is claimed
+/// on its own, even where two share a key (an override and a moved copy of one control). So
+/// for any live diff D in which no two fragments have the same identity
+/// (<c>RibbonDiffFragments.IdentityOf</c>), merging Read(D) into D gives back D with no
+/// changes and lists nothing as "would remove". Two fragments with one identity both end
+/// up in the file, and the merge refuses them as a duplicate id. Pure.
 /// </summary>
 public interface IRibbonDiffReader
 {

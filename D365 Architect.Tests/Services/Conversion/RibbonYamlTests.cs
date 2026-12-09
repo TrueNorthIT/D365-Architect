@@ -43,15 +43,15 @@ public sealed class RibbonYamlTests
         var definition = FromYaml(ExampleYaml);
 
         Expect.Equal("tn_example", definition.Table, "the example is for the table tn_example.");
-        Expect.Sequence(["form", "homeGrid"], definition.Ribbons!.Select(r => r.Ribbon).ToList(), "the example touches the form and the home grid ribbons, in that order.");
+        Expect.Sequence(["form", "homeGrid"], definition.Ribbons!.Select(ribbon => ribbon.Ribbon).ToList(), "the example touches the form and the home grid ribbons, in that order.");
         var form = definition.Ribbons![0];
-        Expect.Sequence(["tn.tn_example.Form.Extend", "tn.tn_example.Form.SaveCopy", "tn.tn_example.Form.Actions", "tn.tn_example.Form.Decide"], form.Buttons!.Select(b => b.Id).ToList(), "REQ-3/4/12: the form's new buttons, flyout and split button.");
+        Expect.Sequence(["tn.tn_example.Form.Extend", "tn.tn_example.Form.SaveCopy", "tn.tn_example.Form.Actions", "tn.tn_example.Form.Decide"], form.Buttons!.Select(button => button.Id).ToList(), "REQ-3/4/12: the form's new buttons, flyout and split button.");
         Expect.Equal("flyout", form.Buttons![2].Type ?? "<null>", "REQ-12: Actions is a flyout.");
         Expect.Equal(2, form.Buttons![2].Items!.Count, "REQ-12: the flyout has two child buttons.");
         Expect.Equal("split", form.Buttons![3].Type ?? "<null>", "REQ-12: Decide is a split button.");
-        Expect.Sequence(["tn.tn_example.Form.Extensions"], form.Groups!.Select(g => g.Id).ToList(), "REQ-12: the new group.");
+        Expect.Sequence(["tn.tn_example.Form.Extensions"], form.Groups!.Select(group => group.Id).ToList(), "REQ-12: the new group.");
         Expect.Sequence(["Mscrm.Form.tn_example.Deactivate"], form.Hide!, "REQ-8: the hidden button.");
-        Expect.Sequence(["Mscrm.Form.tn_example.Assign", "Mscrm.Form.tn_example.Delete"], form.Modify!.Select(m => m.Id).ToList(), "REQ-9/10/11: the changed existing buttons.");
+        Expect.Sequence(["Mscrm.Form.tn_example.Assign", "Mscrm.Form.tn_example.Delete"], form.Modify!.Select(change => change.Id).ToList(), "REQ-9/10/11: the changed existing buttons.");
         Expect.Equal(6, definition.Commands!.Count, "REQ-9: the top-level commands.");
         Expect.Equal(1, definition.Raw!.CustomActions!.Count, "REQ-6: the raw CustomAction kept verbatim.");
     }
@@ -188,7 +188,7 @@ public sealed class RibbonYamlTests
         Expect.Equal("Mscrm.CanWritePrimary", enable[1].Ref ?? "<null>", "REQ-6: `ref:` names an existing rule.");
         Expect.Contains("<CustomRule", enable[2].Xml, "REQ-6: `xml:` holds one whole rule element, verbatim.");
         var display = command.DisplayRules!;
-        Expect.Sequence(["Existing", "ReadOnly"], display[0].Or!.Select(c => c.FormState!).ToList(), "REQ-6: `or:` lists conditions.");
+        Expect.Sequence(["Existing", "ReadOnly"], display[0].Or!.Select(condition => condition.FormState!).ToList(), "REQ-6: `or:` lists conditions.");
         Expect.Equal(1, display[1].SelectionCount!.Min!.Value, "REQ-6: selectionCount min.");
         Expect.Equal("SelectedEntity", display[1].SelectionCount!.AppliesTo ?? "<null>", "REQ-6: selectionCount appliesTo.");
         Expect.Equal("tn.tn_example.Form.Extend.Command.DisplayRule.9", display[2].Id ?? "<null>", "REQ-6: a rule may carry its own id.");
@@ -217,9 +217,9 @@ public sealed class RibbonYamlTests
 
         var again = FromYaml(RibbonYamlSerializer.ToYaml(original));
 
-        Expect.Equal(original.Ribbons!.Sum(r => r.Buttons?.Count ?? 0), again.Ribbons!.Sum(r => r.Buttons?.Count ?? 0), "the same buttons should come back.");
-        Expect.Sequence(original.Commands!.Select(c => c.Id!).ToList(), again.Commands!.Select(c => c.Id!).ToList(), "the same top-level commands should come back, in order.");
-        var withdraw = again.Ribbons![0].Buttons!.Single(b => b.Id == "tn.tn_example.Form.Actions").Items![1].Command!.Parameters!;
+        Expect.Equal(original.Ribbons!.Sum(ribbon => ribbon.Buttons?.Count ?? 0), again.Ribbons!.Sum(ribbon => ribbon.Buttons?.Count ?? 0), "the same buttons should come back.");
+        Expect.Sequence(original.Commands!.Select(command => command.Id!).ToList(), again.Commands!.Select(command => command.Id!).ToList(), "the same top-level commands should come back, in order.");
+        var withdraw = again.Ribbons![0].Buttons!.Single(button => button.Id == "tn.tn_example.Form.Actions").Items![1].Command!.Parameters!;
         Expect.Sequence(["crm:PrimaryControl", "string:PrimaryControl", "int:3", "bool:true"], withdraw.Select(Kind).ToList(), "the flyout item's mixed parameters should come back in order and kind.");
         Expect.Equal(original.Raw!.CustomActions![0].Trim(), again.Raw!.CustomActions![0].Trim(), "raw XML should come back verbatim.");
         Expect.Equal(original.Rules!.Display![0].Id ?? "<null>", again.Rules!.Display![0].Id ?? "<null>", "table-level rules should come back.");
