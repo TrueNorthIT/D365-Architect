@@ -209,6 +209,14 @@ internal sealed partial class RibbonDiffBuilder
                     return null;
                 }
 
+                // Placed against a control in a group this file hides, the control would land in that hidden group, as with group: below.
+                if (!request.IsGroup && hiddenByThisFile.Contains(anchor.ContainerId))
+                {
+                    Errors.Add(new($"{request.Path}.{anchorKey}", $"{kind} {anchorId} is in group {anchor.ContainerId}, which is hidden by this file (its hide entry), and a hidden group isn't on the {location.Ribbon} ribbon to place into. " +
+                        "Place it relative to a button in a visible group, or remove the hide."));
+                    return null;
+                }
+
                 if (request.Sequence is { } explicitSequence)
                 {
                     return anchor with { Sequence = explicitSequence };
@@ -254,10 +262,13 @@ internal sealed partial class RibbonDiffBuilder
             return Finish(request, containerId, RibbonSequenceCalculator.PlaceLast(SiblingsOf(containerId, request.IsGroup, request.Id), request.Current));
         }
 
-        /// <summary>Why a <c>group</c> or <c>tab</c> isn't on this ribbon: a group hidden by the table's own diff (error 5), on another ribbon for a move (error 24), or not there at all (error 5).</summary>
+        /// <summary>
+        /// Why a <c>group</c> or <c>tab</c> isn't on this ribbon: a group of this ribbon hidden by the table's own diff (error 5), on another ribbon for a move (error 24),
+        /// or not there at all (error 5).
+        /// </summary>
         private string ContainerNotFoundMessage(PlacementRequest request, string containerKind, string containerId)
         {
-            if (!request.IsGroup && Live.HiddenIds.Contains(containerId))
+            if (!request.IsGroup && IsHiddenOnThisRibbonByTheLiveDiff(containerId))
             {
                 return $"group {containerId} is hidden by this table's ribbon (a hide in its live diff), and a hidden group isn't on the {location.Ribbon} ribbon to place into. " +
                     "Place it in a visible group, or remove the hide first.";
@@ -271,13 +282,24 @@ internal sealed partial class RibbonDiffBuilder
             return $"{containerKind} {containerId} not found on the {location.Ribbon} ribbon.";
         }
 
-        /// <summary>Why an <c>after</c>/<c>before</c> anchor isn't on this ribbon: hidden by the table's own diff (error 3), on another ribbon for a move (error 24), or not there at all (error 3).</summary>
+        /// <summary>
+        /// Why an <c>after</c>/<c>before</c> anchor isn't on this ribbon: an anchor of this ribbon hidden by the table's own diff, or added by that diff to a group of this
+        /// ribbon it hides (error 3), on another ribbon for a move (error 24), or not there at all (error 3). The group of a platform control in a group the live diff
+        /// hides is unknown (the effective ribbon has neither), so that one is "not found".
+        /// </summary>
         private string AnchorNotFoundMessage(PlacementRequest request, string kind, string anchorId)
         {
-            if (Live.HidesWithoutMoving(anchorId))
+            if (Live.HidesWithoutMoving(anchorId) && IsOnThisRibbon(anchorId))
             {
                 return $"{kind} {anchorId} is hidden by this table's ribbon (a hide in its live diff), and a hidden control isn't on the {location.Ribbon} ribbon to place against. " +
                     "Place it relative to a visible button, or remove the hide first.";
+            }
+
+            if (!request.IsGroup && Live.AddedLocations.TryGetValue(anchorId, out var anchorLocation) && GroupOfControlsLocation(anchorLocation) is { } anchorGroup
+                && IsHiddenOnThisRibbonByTheLiveDiff(anchorGroup))
+            {
+                return $"{kind} {anchorId} is in group {anchorGroup}, which is hidden by this table's ribbon (a hide in its live diff), and a hidden group isn't on the {location.Ribbon} ribbon to place into. " +
+                    "Place it relative to a button in a visible group, or remove the hide first.";
             }
 
             if (request.IsMove && OtherRibbonOf(anchorId) is { } otherRibbon)
@@ -292,6 +314,14 @@ internal sealed partial class RibbonDiffBuilder
         private string MoveToAnotherRibbonMessage(string controlId, string targetKind, string targetId, string otherRibbon) =>
             $"a modify can't move {controlId} to another ribbon: {targetKind} {targetId} is on the {otherRibbon} ribbon, and {controlId} is on the {location.Ribbon} ribbon. " +
             $"Add a new button under the {otherRibbon} ribbon's buttons instead.";
+
+        /// <summary>
+        /// Whether an id is on this ribbon as far as can be told: on no other ribbon (<see cref="OtherRibbonOf"/>). The live diff's hides cover the whole table, so a
+        /// hide only makes an id "hidden" here when the id belongs to this ribbon.
+        /// </summary>
+        private bool IsOnThisRibbon(string id) => OtherRibbonOf(id) is null;
+
+        private bool IsHiddenOnThisRibbonByTheLiveDiff(string id) => Live.HiddenIds.Contains(id) && IsOnThisRibbon(id);
 
         /// <summary>The other ribbon an id belongs to: one whose effective ribbon has it, else the ribbon its platform prefix names. Null when it is on no other ribbon.</summary>
         private string? OtherRibbonOf(string id)
@@ -606,7 +636,7 @@ internal sealed partial class RibbonDiffBuilder
                 return;
             }
 
-            if (Live.HidesWithoutMoving(change.Id))
+            if (Live.HidesWithoutMoving(change.Id) && IsOnThisRibbon(change.Id))
             {
                 Errors.Add(new(modifyPath, $"control {change.Id} is hidden by this table's ribbon (a hide in its live diff), and a hidden control isn't on the {location.Ribbon} ribbon to modify. Remove the hide first."));
                 return;

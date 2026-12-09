@@ -488,13 +488,23 @@ listed and its YAML path.
    "control X is hidden by this table's ribbon (a hide in its live diff), and a hidden control
    isn't on the form ribbon to place against. Place it relative to a visible button, or remove
    the hide first." So is a target the same file hides: "control X is hidden by this file (its
-   hide entry), ...".
+   hide entry), ...". A target that is visible but sits in a group the same file hides would
+   put the control into that group, so it is refused naming the group: "control X is in group
+   G, which is hidden by this file (its hide entry), and a hidden group isn't on the form
+   ribbon to place into." So is a control the live diff added to a group it hides ("... which
+   is hidden by this table's ribbon (a hide in its live diff) ..."). A platform control in a
+   group the live diff hides is absent from the effective ribbon along with its group, so
+   nothing says which group it was in, and it is "not found".
 4. A new control does not have exactly one of `before`/`after`/`group`.
 5. `group`/`tab` not found on that ribbon. A group the same file hides, or the table's live
    diff hides, is refused with its own message when a new button's `group` or a `modify`'s
    move names it: "group X is hidden by this file (its hide entry), and a hidden group isn't
    on the form ribbon to place into. Place it in a visible group, or remove the hide." (for
    the live diff: "hidden by this table's ribbon (a hide in its live diff)").
+
+   The live diff's hides cover the whole table, so its "hidden" messages (errors 3, 5 and 10)
+   are given only for an id of the ribbon being built: a home grid entry naming a form group
+   or control the live diff hides gets the home grid's "not found" message.
 6. No sequence gap between the neighbours: give `sequence` explicitly.
 7. `sequence` not positive, on a button, a group or a flyout/split menu item.
 8. Duplicate id within the file: two entries giving fragments with one identity, or a
