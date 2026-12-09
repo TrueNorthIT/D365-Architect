@@ -8,8 +8,11 @@ internal sealed partial class RibbonDiffBuilder
     /// <summary>Where a new or moved element is placed: its container (a group id for a control, a tab id for a group) and its sequence.</summary>
     private sealed record Placement(string ContainerId, int Sequence);
 
-    /// <summary>What a YAML entry asks for its position. <paramref name="Current"/> is the live diff's sequence for it, kept while still valid.</summary>
-    private sealed record PlacementRequest(string Id, string Path, bool IsGroup, string? After, string? Before, string? Container, int? Sequence, int? Current);
+    /// <summary>
+    /// What a YAML entry asks for its position. <paramref name="IsMove"/> is true for a <c>modify</c> that moves an existing control.
+    /// <paramref name="Current"/> is the live diff's sequence for it, kept while still valid.
+    /// </summary>
+    private sealed record PlacementRequest(string Id, string Path, bool IsGroup, bool IsMove, string? After, string? Before, string? Container, int? Sequence, int? Current);
 
     /// <summary>Builds the entries of one ribbon (form, homeGrid or subGrid).</summary>
     private sealed class RibbonScope
@@ -77,7 +80,7 @@ internal sealed partial class RibbonDiffBuilder
             {
                 newGroups.TryAdd(group.Id, group);
                 excludedSiblings.Add(group.Id);
-                requests.TryAdd(group.Id, new PlacementRequest(group.Id, $"{path}.groups[{group.Id}]", true, group.After, group.Before, group.Tab, group.Sequence, SequenceAttribute(Live.Added.GetValueOrDefault(group.Id))));
+                requests.TryAdd(group.Id, new PlacementRequest(group.Id, $"{path}.groups[{group.Id}]", true, false, group.After, group.Before, group.Tab, group.Sequence, SequenceAttribute(Live.Added.GetValueOrDefault(group.Id))));
             }
 
             foreach (var button in location.Buttons ?? [])
@@ -89,7 +92,7 @@ internal sealed partial class RibbonDiffBuilder
                     ownControlIds.Add(item.Id);
                 }
 
-                requests.TryAdd(button.Id, new PlacementRequest(button.Id, $"{path}.buttons[{button.Id}]", false, button.After, button.Before, button.Group, button.Sequence, SequenceAttribute(Live.Added.GetValueOrDefault(button.Id))));
+                requests.TryAdd(button.Id, new PlacementRequest(button.Id, $"{path}.buttons[{button.Id}]", false, false, button.After, button.Before, button.Group, button.Sequence, SequenceAttribute(Live.Added.GetValueOrDefault(button.Id))));
             }
 
             foreach (var hiddenId in location.Hide ?? [])
@@ -119,7 +122,7 @@ internal sealed partial class RibbonDiffBuilder
 
                 var current = liveMoveGroup is null ? null : SequenceAttribute(Live.Added.GetValueOrDefault(change.Id));
                 excludedSiblings.Add(change.Id);
-                requests.TryAdd(change.Id, new PlacementRequest(change.Id, $"{path}.modify[{change.Id}]", false, change.After, change.Before, group, change.Sequence ?? (change.After is null && change.Before is null ? current : null), current));
+                requests.TryAdd(change.Id, new PlacementRequest(change.Id, $"{path}.modify[{change.Id}]", false, true, change.After, change.Before, group, change.Sequence ?? (change.After is null && change.Before is null ? current : null), current));
             }
         }
 
@@ -191,7 +194,7 @@ internal sealed partial class RibbonDiffBuilder
                 var anchor = FindAnchor(anchorId, request.IsGroup);
                 if (anchor is null)
                 {
-                    Errors.Add(new($"{request.Path}.{anchorKey}", $"{kind} {anchorId} not found on the {location.Ribbon} ribbon."));
+                    Errors.Add(new($"{request.Path}.{anchorKey}", AnchorNotFoundMessage(request, kind, anchorId)));
                     return null;
                 }
 
@@ -220,7 +223,10 @@ internal sealed partial class RibbonDiffBuilder
                 : effective is null || newGroups.ContainsKey(containerId) || effective.FindGroup(containerId) is not null;
             if (!exists)
             {
-                Errors.Add(new($"{request.Path}.{(request.IsGroup ? "tab" : "group")}", $"{(request.IsGroup ? "tab" : "group")} {containerId} not found on the {location.Ribbon} ribbon."));
+                var containerKind = request.IsGroup ? "tab" : "group";
+                Errors.Add(new($"{request.Path}.{containerKind}", request.IsMove && OtherRibbonOf(containerId) is { } otherRibbon
+                    ? MoveToAnotherRibbonMessage(request.Id, containerKind, containerId, otherRibbon)
+                    : $"{containerKind} {containerId} not found on the {location.Ribbon} ribbon."));
                 return null;
             }
 
@@ -230,6 +236,40 @@ internal sealed partial class RibbonDiffBuilder
             }
 
             return Finish(request, containerId, RibbonSequenceCalculator.PlaceLast(SiblingsOf(containerId, request.IsGroup, request.Id), request.Current));
+        }
+
+        /// <summary>Why an <c>after</c>/<c>before</c> anchor isn't on this ribbon: hidden by the table's own diff (error 3), on another ribbon for a move (error 24), or not there at all (error 3).</summary>
+        private string AnchorNotFoundMessage(PlacementRequest request, string kind, string anchorId)
+        {
+            if (Live.HidesWithoutMoving(anchorId))
+            {
+                return $"{kind} {anchorId} is hidden by this table's ribbon (a hide in its live diff), and a hidden control isn't on the {location.Ribbon} ribbon to place against. " +
+                    "Place it relative to a visible button, or remove the hide first.";
+            }
+
+            if (request.IsMove && OtherRibbonOf(anchorId) is { } otherRibbon)
+            {
+                return MoveToAnotherRibbonMessage(request.Id, kind, anchorId, otherRibbon);
+            }
+
+            return $"{kind} {anchorId} not found on the {location.Ribbon} ribbon.";
+        }
+
+        /// <summary>Error 24: a <c>modify</c> moves a control within its own ribbon only.</summary>
+        private string MoveToAnotherRibbonMessage(string controlId, string targetKind, string targetId, string otherRibbon) =>
+            $"a modify can't move {controlId} to another ribbon: {targetKind} {targetId} is on the {otherRibbon} ribbon, and {controlId} is on the {location.Ribbon} ribbon. " +
+            $"Add a new button under the {otherRibbon} ribbon's buttons instead.";
+
+        /// <summary>The other ribbon an id belongs to: one whose effective ribbon has it, else the ribbon its platform prefix names. Null when it is on no other ribbon.</summary>
+        private string? OtherRibbonOf(string id)
+        {
+            var fromEffective = builder.effectives.FirstOrDefault(entry => entry.Key != location.Ribbon && entry.Value.HasElement(id)).Key;
+            if (fromEffective is not null)
+            {
+                return fromEffective;
+            }
+
+            return RibbonLocations.OfPlatformId(id) is { } prefixRibbon && prefixRibbon != location.Ribbon ? prefixRibbon : null;
         }
 
         private Placement? Finish(PlacementRequest request, string containerId, RibbonSequenceResult result)
@@ -468,6 +508,11 @@ internal sealed partial class RibbonDiffBuilder
             {
                 var item = items[index];
                 var itemPath = $"{buttonPath}.items[{item.Id}]";
+                if (item.Sequence is <= 0)
+                {
+                    Errors.Add(new($"{itemPath}.sequence", $"sequence must be positive (got {item.Sequence})."));
+                }
+
                 string? commandId = null;
                 if (item.Command is null)
                 {
@@ -525,6 +570,12 @@ internal sealed partial class RibbonDiffBuilder
             if (ownControlIds.Contains(change.Id) || newGroups.ContainsKey(change.Id))
             {
                 Errors.Add(new(modifyPath, $"{change.Id} is defined by this file (under buttons or groups); change it in its own entry there, not with modify."));
+                return;
+            }
+
+            if (Live.HidesWithoutMoving(change.Id))
+            {
+                Errors.Add(new(modifyPath, $"control {change.Id} is hidden by this table's ribbon (a hide in its live diff), and a hidden control isn't on the {location.Ribbon} ribbon to modify. Remove the hide first."));
                 return;
             }
 

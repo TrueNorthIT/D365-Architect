@@ -552,22 +552,39 @@ internal sealed partial class RibbonDiffBuilder
         }
 
         var hasEffectiveScope = effectives.Count > 0;
+        var firstFragment = fragments.Count;
         if (BuildCommand(command, null, path, $"command {command.Id}", null, hasEffectiveScope, isSubGrid: false) is not { } commandId)
         {
             return;
         }
 
-        var users = effectives
-            .OrderBy(entry => RibbonLocations.Names.ToList().IndexOf(entry.Key))
-            .Where(entry => entry.Value.CommandIds.Contains(commandId))
-            .SelectMany(entry => entry.Value.ControlsUsingCommand(commandId).Select(control => $"{control.Id} ({entry.Key})"))
-            .Distinct(StringComparer.Ordinal)
-            .ToList();
-        if (users.Count > 0 && !live.CommandIds.Contains(commandId))
+        // Decision 3: warn when the import adds or changes a command other controls use; re-importing it unchanged is no change, so no warning.
+        if (!ChangesTheLiveDiff(firstFragment))
+        {
+            return;
+        }
+
+        var users = ControlsUsing([commandId]);
+        if (users.Count > 0)
         {
             warnings.Add($"{path} overrides the existing command {commandId}, which these controls also use: {string.Join(", ", users)}.");
         }
     }
+
+    /// <summary>Whether any fragment built since <paramref name="firstFragment"/> is new or differs from the live diff's fragment with its identity.</summary>
+    private bool ChangesTheLiveDiff(int firstFragment) =>
+        fragments.Skip(firstFragment).Any(fragment => !live.HasEquivalentOf(fragment));
+
+    /// <summary>Every control in the effective ribbons whose command is one of <paramref name="commandIds"/>, as "id (ribbon)", ribbons in their usual order.</summary>
+    private List<string> ControlsUsing(IReadOnlyCollection<string> commandIds) =>
+        effectives
+            .OrderBy(entry => RibbonLocations.Names.ToList().IndexOf(entry.Key))
+            .SelectMany(entry => commandIds
+                .Where(entry.Value.CommandIds.Contains)
+                .SelectMany(commandId => entry.Value.ControlsUsingCommand(commandId))
+                .Select(control => $"{control.Id} ({entry.Key})"))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
 
     private void BuildTopLevelRules(IReadOnlyList<RibbonRule>? rules, RuleKind kind)
     {
@@ -587,23 +604,36 @@ internal sealed partial class RibbonDiffBuilder
                 continue;
             }
 
+            var firstFragment = fragments.Count;
             if (BuildRule(rule, kind, rule.Id ?? "", path, $"rule {rule.Id}", isSubGrid: false) is not { } ruleId)
             {
                 continue;
             }
 
-            var users = effectives
-                .Where(entry => (kind == RuleKind.Enable ? entry.Value.EnableRuleIds : entry.Value.DisplayRuleIds).Contains(ruleId))
-                .SelectMany(entry => entry.Value.Source.Descendants("CommandDefinition")
-                    .Where(command => command.Descendants(kind == RuleKind.Enable ? "EnableRule" : "DisplayRule").Any(reference => (string?)reference.Attribute("Id") == ruleId))
+            // Decision 3, as for a command: warn when the import adds or changes a rule commands use, naming the controls that end up using it.
+            if (!ChangesTheLiveDiff(firstFragment))
+            {
+                continue;
+            }
+
+            var referenceName = kind == RuleKind.Enable ? "EnableRule" : "DisplayRule";
+            var commands = effectives.Values
+                .Where(effective => (kind == RuleKind.Enable ? effective.EnableRuleIds : effective.DisplayRuleIds).Contains(ruleId))
+                .SelectMany(effective => effective.Source.Descendants("CommandDefinition")
+                    .Where(command => command.Descendants(referenceName).Any(reference => (string?)reference.Attribute("Id") == ruleId))
                     .Select(command => (string?)command.Attribute("Id")))
                 .OfType<string>()
                 .Distinct(StringComparer.Ordinal)
                 .ToList();
-            if (users.Count > 0)
+            if (commands.Count == 0)
             {
-                warnings.Add($"{path} overrides the existing rule {ruleId}, which these commands also use: {string.Join(", ", users)}.");
+                continue;
             }
+
+            var controls = ControlsUsing(commands);
+            warnings.Add(controls.Count > 0
+                ? $"{path} overrides the existing rule {ruleId}, which these controls also use (through commands {string.Join(", ", commands)}): {string.Join(", ", controls)}."
+                : $"{path} overrides the existing rule {ruleId}, which these commands also use (no control in the effective ribbons uses them): {string.Join(", ", commands)}.");
         }
     }
 
@@ -768,7 +798,20 @@ internal sealed partial class RibbonDiffBuilder
 
             CommandIds = (diff.Element("CommandDefinitions")?.Elements() ?? []).Select(command => (string?)command.Attribute("Id")).OfType<string>().ToHashSet(StringComparer.Ordinal);
             RuleIds = (diff.Element("RuleDefinitions")?.Elements().SelectMany(section => section.Elements()) ?? []).Select(rule => (string?)rule.Attribute("Id")).OfType<string>().ToHashSet(StringComparer.Ordinal);
+            fragmentsByIdentity = RibbonDiffFragments.Read(diff).ToLookup(fragment => fragment.Identity, StringComparer.Ordinal);
         }
+
+        private readonly ILookup<string, RibbonFragment> fragmentsByIdentity;
+
+        /// <summary>Whether the live diff holds a fragment with <paramref name="fragment"/>'s identity that is equivalent to it.</summary>
+        public bool HasEquivalentOf(RibbonFragment fragment) =>
+            fragmentsByIdentity[fragment.Identity].Any(liveFragment => RibbonDiffFragments.AreEquivalent(liveFragment.Element, fragment.Element));
+
+        /// <summary>
+        /// Whether the live diff hides this id without moving it (a hide and no same-id copy in a group). Such a control is
+        /// absent from <c>RetrieveEntityRibbon</c> (live), so it can't be an anchor or a <c>modify</c> target.
+        /// </summary>
+        public bool HidesWithoutMoving(string id) => HiddenIds.Contains(id) && !AddedLocations.ContainsKey(id);
 
         public HashSet<string> HiddenIds { get; } = new(StringComparer.Ordinal);
 

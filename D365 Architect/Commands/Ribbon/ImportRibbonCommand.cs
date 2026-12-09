@@ -66,7 +66,7 @@ public sealed class ImportRibbonCommand(IRibbonImportService ribbonImportService
 
     private ImportFlowSpec<Settings, RibbonDefinition, RibbonImportPreview> BuildSpec(Settings settings, Action onPublished) => new()
     {
-        ReadInputAsync = (current, ct) => YamlFileReader.TryReadAsync(current.Input, "ribbon", RibbonYamlDeserializer.FromYaml, ct),
+        ReadInputAsync = ReadFileAsync,
 
         SubjectName = ribbon => $"{ribbon.Table} ribbon",
 
@@ -108,6 +108,19 @@ public sealed class ImportRibbonCommand(IRibbonImportService ribbonImportService
             _ => null,
         },
     };
+
+    /// <summary>Reads the file; null (reported, so the import fails before anything is read or written) when it can't be read or names no table.</summary>
+    private static async Task<RibbonDefinition?> ReadFileAsync(Settings settings, CancellationToken cancellationToken)
+    {
+        var ribbon = await YamlFileReader.TryReadAsync(settings.Input, "ribbon", RibbonYamlDeserializer.FromYaml, cancellationToken);
+        if (ribbon is not null && string.IsNullOrWhiteSpace(ribbon.Table))
+        {
+            ErrorConsole.Print($"'{settings.Input}' can't be imported. table: the file has no table; add 'table: <logical name>' at the top. Nothing was written.");
+            return null;
+        }
+
+        return ribbon;
+    }
 
     /// <summary>The plan, the warnings and the diff, or only the errors when the file can't be imported.</summary>
     private static void PrintChanges(RibbonImportPreview preview, bool allowRemovals)

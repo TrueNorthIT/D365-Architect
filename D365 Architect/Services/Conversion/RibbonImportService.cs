@@ -22,9 +22,8 @@ public sealed class RibbonImportService(IRibbonSolutionGateway gateway, IRibbonD
     {
         var live = (await gateway.ReadTableRibbonsAsync(environmentUrl, accessToken, [ribbon.Table], cancellationToken))[ribbon.Table];
 
-        // Only the ribbons the file names: RetrieveEntityRibbon is slow, and the merger reports an unknown name itself (error 1).
         var effectiveRibbons = new Dictionary<string, EffectiveRibbon>(StringComparer.Ordinal);
-        foreach (var location in (ribbon.Ribbons ?? []).Select(entry => entry.Ribbon).Where(RibbonLocations.Names.Contains).Distinct(StringComparer.Ordinal))
+        foreach (var location in EffectiveRibbonsNeeded(ribbon))
         {
             effectiveRibbons[location] = await gateway.GetEffectiveRibbonAsync(environmentUrl, accessToken, ribbon.Table, location, cancellationToken);
         }
@@ -49,6 +48,20 @@ public sealed class RibbonImportService(IRibbonSolutionGateway gateway, IRibbonD
         }
 
         return new RibbonImportPreview(live, merge, options);
+    }
+
+    /// <summary>
+    /// The ribbons whose effective ribbon the merge needs. Top-level <c>commands:</c> or <c>rules:</c> can be used by controls on any
+    /// ribbon, so a file with either needs all three, for the shared command and rule warnings (decision 3) and the reference checks
+    /// (errors 12 and 13). Otherwise only the ribbons the file names: <c>RetrieveEntityRibbon</c> is slow, and the merger reports an
+    /// unknown name itself (error 1).
+    /// </summary>
+    private static IEnumerable<string> EffectiveRibbonsNeeded(RibbonDefinition ribbon)
+    {
+        var hasTopLevelCommandsOrRules = ribbon.Commands is { Count: > 0 } || ribbon.Rules?.Enable is { Count: > 0 } || ribbon.Rules?.Display is { Count: > 0 };
+        return hasTopLevelCommandsOrRules
+            ? RibbonLocations.Names
+            : (ribbon.Ribbons ?? []).Select(entry => entry.Ribbon).Where(RibbonLocations.Names.Contains).Distinct(StringComparer.Ordinal);
     }
 
     public async Task ApplyAsync(Uri environmentUrl, string accessToken, RibbonImportPreview preview, CancellationToken cancellationToken)
