@@ -131,6 +131,76 @@ public sealed class SolutionRibbonCommandTests : IDisposable
         Expect.Empty(written, $"REQ-19: nothing is written, for any table. Written: <{string.Join(", ", written)}>.");
     }
 
+    /// <summary>Runs <c>solution export</c> of a solution holding tn_example over the real ribbon gateway on <paramref name="client"/>, returning the exit code and what escaped.</summary>
+    private async Task<(int ExitCode, Exception? Escaped)> ExportOverTheRealRibbonGateway(ConsoleHarness console, FakeDataverseClient client)
+    {
+        client.SolutionEntityLogicalNames = _ => ["tn_example"];
+        var ribbonExport = new RibbonExportService(new RibbonSolutionGateway(client, new RecordingRibbonWarningReporter()), new RibbonDiffReader());
+        var solutionExport = new SolutionExportService(client, new PlainTableExport(), new NoViewExport(), new NoFormExport(), new NoChoiceExport(), new FakeSecurityExportService(), ribbonExport);
+        var exitCode = -1;
+        var escaped = await Record.ExceptionAsync(async () => exitCode = await new RibbonCliHost { Client = client, SolutionExport = solutionExport }
+            .RunAsync(console, "solution", "export", "--solution", SolutionName, "--output", _directory.Path));
+        return (exitCode, escaped);
+    }
+
+    private void ExpectNothingWritten(string requirementNote)
+    {
+        var written = Directory.Exists(_directory.Path) ? Directory.GetFiles(_directory.Path, "*", SearchOption.AllDirectories) : [];
+        Expect.Empty(written, $"{requirementNote}: nothing is written, not even the table file read before the ribbon. Written: <{string.Join(", ", written)}>.");
+    }
+
+    private static byte[] Gzip(string text)
+    {
+        using var compressed = new MemoryStream();
+        using (var gzip = new System.IO.Compression.GZipStream(compressed, System.IO.Compression.CompressionMode.Compress))
+        {
+            var bytes = System.Text.Encoding.UTF8.GetBytes(text);
+            gzip.Write(bytes, 0, bytes.Length);
+        }
+
+        return compressed.ToArray();
+    }
+
+    // REQ-19 with REQ-2: an effective ribbon that isn't well-formed XML (EffectiveRibbonParser.Parse throws XmlException) is a failed read like any other: solution export
+    // stops with an error naming the cause and exit code 1, not an unhandled exception, and nothing is written.
+    // Code path: RibbonSolutionGateway.GetEffectiveRibbonAsync under SolutionExportService.ExportSolutionAsync, and ExportSolutionCommand's catch.
+    [Fact]
+    [Trait("Requirement", "REQ-19")]
+    public async Task SolutionExport_WhenOneTablesEffectiveRibbonIsNotWellFormedXml_FailsClearlyAndWritesNothing()
+    {
+        using var console = new ConsoleHarness();
+        var client = ClientServingTheFixtureTable();
+        client.RetrieveEntityRibbon = (_, _) => Gzip("<RibbonDefinition><UI><Ribbon>");
+
+        var (exitCode, escaped) = await ExportOverTheRealRibbonGateway(console, client);
+
+        Expect.True(escaped is null, $"REQ-19: the failure is reported by the command, not thrown. Escaped: <{escaped?.GetType().Name}: {escaped?.Message}>. Output: <{console.Output}>");
+        Expect.Equal(1, exitCode, $"REQ-19: an unreadable effective ribbon fails the export. Output: <{console.Output}>");
+        Expect.Contains($"Couldn't export solution '{SolutionName}'", console.Output, "REQ-19: the output says the export failed.");
+        Expect.Contains("Unexpected end of file", console.Output, "REQ-19: and why.");
+        ExpectNothingWritten("REQ-19");
+    }
+
+    // REQ-19: the ribbon read exports a temporary solution, which can take up to the transaction timeout. When it times out (TimeoutException), solution export stops
+    // with an error naming the cause and exit code 1, not an unhandled exception, and nothing is written.
+    // Code path: RibbonSolutionGateway.ReadTableRibbonsAsync (ExportSolutionAsync) under SolutionExportService.ExportSolutionAsync, and ExportSolutionCommand's catch.
+    [Fact]
+    [Trait("Requirement", "REQ-19")]
+    public async Task SolutionExport_WhenTheRibbonReadsTemporarySolutionExportTimesOut_FailsClearlyAndWritesNothing()
+    {
+        using var console = new ConsoleHarness();
+        var client = ClientServingTheFixtureTable();
+        client.ExportSolution = (_, _) => throw new TimeoutException("Dataverse didn't answer POST /api/data/v9.2/ExportSolution within 600 seconds.");
+
+        var (exitCode, escaped) = await ExportOverTheRealRibbonGateway(console, client);
+
+        Expect.True(escaped is null, $"REQ-19: the failure is reported by the command, not thrown. Escaped: <{escaped?.GetType().Name}: {escaped?.Message}>. Output: <{console.Output}>");
+        Expect.Equal(1, exitCode, $"REQ-19: a timed-out ribbon read fails the export. Output: <{console.Output}>");
+        Expect.Contains($"Couldn't export solution '{SolutionName}'", console.Output, "REQ-19: the output says the export failed.");
+        Expect.Contains("within 600 seconds", console.Output, "REQ-19: and why.");
+        ExpectNothingWritten("REQ-19");
+    }
+
     // ---- solution import ----
 
     private string WriteRibbonFolder(RibbonDefinition definition)
