@@ -831,6 +831,11 @@ Two imports of the same table at once: Dataverse refuses the second, which
 fails and resets as any failed import does. Imports one after another that
 were each previewed against an older published ribbon: the last one wins.
 
+New tabs aren't supported: a `tabs:` entry is refused. In testing, a tab
+added to a table's ribbon was stored but never appeared in the ribbon the
+platform renders, while a new group added in the same import did. Add new
+groups to an existing tab instead.
+
 #### `ribbon list`
 
 Shows a table's ribbons as the platform renders them, every layer applied:

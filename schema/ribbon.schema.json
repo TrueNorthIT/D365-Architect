@@ -24,7 +24,7 @@
             ]
           },
           "tabs": {
-            "description": "New tabs. Absent when none. Not supported on \"subGrid\".",
+            "description": "Not supported: any entry is refused (error 23), because a new tab never renders. Add a group to an existing tab instead.",
             "type": "array",
             "items": {
               "type": "object",
@@ -99,7 +99,7 @@
                   "type": "string"
                 },
                 "tab": {
-                  "description": "The tab to add the group to: an existing tab's id, or one of this ribbon's new tabs.",
+                  "description": "The id of the existing tab to add the group to.",
                   "type": "string"
                 },
                 "title": {

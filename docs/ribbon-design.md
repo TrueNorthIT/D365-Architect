@@ -62,7 +62,7 @@ A complete example covering every requirement is in
 table: tn_example            # required, logical name
 ribbons:                     # one entry per ribbon touched, each ribbon at most once
   - ribbon: form             # form | homeGrid | subGrid (enum, REQ-20)
-    tabs: [...]              # new tabs (REQ-12): rejected, see REQ-12
+    tabs: [...]              # rejected (error 23): new tabs aren't supported, see REQ-12
     groups: [...]            # new groups (REQ-12)
     buttons: [...]           # new controls: button | flyout | split (REQ-3/4/5/12)
     hide: [...]              # ids of existing elements to hide (REQ-8)
@@ -192,17 +192,15 @@ targeted separately, and is left as it is (kept, or removed with `--allow-remova
 ### REQ-12: groups, tabs, flyout and split
 
 `groups:` entries need `id`, `tab`, and a placement (`after`/`before` a group on that tab, or
-`sequence`; neither means last). `tabs:` entries need `id` and an optional placement among
-tabs. `buttons:` entries with `type: flyout` or `type: split` carry `items:` (child buttons
-with label, icons, sequence and command). Items cannot nest further; a deeper menu goes in
-`raw`.
+`sequence`; neither means last). `buttons:` entries with `type: flyout` or `type: split` carry
+`items:` (child buttons with label, icons, sequence and command). Items cannot nest further; a
+deeper menu goes in `raw`. A flyout or split with no `command` gets a generated no-op command
+(open question 10).
 
-**Live finding (2026-12-07), contract change proposed:** a new tab never appears, neither in
-`RetrieveEntityRibbon` output nor in the Unified Interface command bar (open question 11). A
-new group on an existing tab, and flyout and split buttons in it, do render. Until the user
-decides otherwise, `tabs:` is rejected with a validation error (see error 23) rather than
-imported, and the example file no longer uses it. A flyout or split with no `command` gets a
-generated no-op command (open question 10).
+**Limitation: no new tabs.** A new tab is stored but never reaches the effective ribbon, while
+a new group on an existing tab, and flyout and split buttons in it, do (open question 11). So
+`tabs:` is rejected with validation error 23 rather than imported, and the example file
+doesn't use it. Add new groups to an existing tab instead.
 
 ### REQ-13 to REQ-20
 
@@ -517,7 +515,7 @@ listed and its YAML path.
 20. `function` is not a valid JS identifier path, or `function` is given without `library`.
 21. A flyout/split without `items`, or `items` on a plain button.
 22. A reference to a fragment being removed.
-23. A `tabs:` entry on any ribbon (new tabs do not render, open question 11; was: on the subGrid ribbon only).
+23. A `tabs:` entry on any ribbon: new tabs aren't supported (REQ-12, open question 11).
 24. A `modify` moving a control to a group or `after`/`before` anchor on another ribbon. The
     message names the other ribbon and the group or anchor id, for example: "a modify can't
     move Mscrm.Form.tn_example.Assign to another ribbon: group G is on the homeGrid ribbon, and
@@ -952,8 +950,16 @@ import job).
     `Tab` added at `Mscrm.Tabs._children` (ids `rbs.….SpikeTab` and
     `Mscrm.Form.rbs_ribbontest.SpikeTab2`, the latter also with a `TabDisplayRule`) is stored
     (a `ribbondiffs` row with difftype 1), but `RetrieveEntityRibbon` (Form and All) lists
-    only the three out-of-the-box form tabs, and its button never showed in the browser. The
-    contract now rejects `tabs:` (error 23). This changes REQ-12 and needs the user's sign-off.
+    only the three out-of-the-box form tabs.
+
+    **Retested (live, 2026-12-09):** one import added a tab via `Mscrm.Tabs._children` for
+    the form, another for the home grid, and a new group on the existing form main tab as a
+    control. After `ribbon regenerate-metadata`, the group was in `RetrieveEntityRibbon` (Form)
+    within a minute and stayed; both tabs were stored (`ribbondiffs` rows with difftype 1) but
+    absent from Form, HomepageGrid, SubGrid and All in every sample over 11 minutes. The browser
+    was not checked. The tab XML was schema-valid but not taken from a Microsoft sample, so a
+    tab built differently is not ruled out. Recorded as a limitation: `tabs:` is rejected
+    (error 23).
 12. What is the `TabsContainerId` (`Mscrm.Tabs`?), and is it the same for all three ribbons?
 
     **Answered (live, 2026-12-07):** `Mscrm.Tabs` for form and homeGrid. The subGrid tab is

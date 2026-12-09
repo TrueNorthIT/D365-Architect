@@ -16,7 +16,7 @@ public sealed class RibbonGroup
     [YamlMember(Order = 0)]
     public required string Id { get; init; }
 
-    /// <summary>The tab to add the group to: an existing tab's id, or one of this ribbon's new tabs.</summary>
+    /// <summary>The id of the existing tab to add the group to.</summary>
     [YamlMember(Order = 1)]
     public required string Tab { get; init; }
 

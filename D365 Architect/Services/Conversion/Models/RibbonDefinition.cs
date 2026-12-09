@@ -70,7 +70,7 @@ public sealed class RibbonLocationDefinition
     [Schema.SchemaEnum(typeof(RibbonLocations), nameof(RibbonLocations.Names))]
     public required string Ribbon { get; init; }
 
-    /// <summary>New tabs. Absent when none. Not supported on "subGrid".</summary>
+    /// <summary>Not supported: any entry is refused (error 23), because a new tab never renders. Add a group to an existing tab instead.</summary>
     [YamlMember(Order = 1)]
     public IReadOnlyList<RibbonTab>? Tabs { get; init; }
 
