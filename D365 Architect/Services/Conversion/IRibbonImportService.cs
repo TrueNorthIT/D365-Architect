@@ -33,7 +33,9 @@ public interface IRibbonImportService : IImportService<RibbonDefinition, RibbonI
 /// <summary>
 /// Exports tables' own ribbon diffs as <see cref="RibbonDefinition"/>s (REQ-2). A table whose
 /// diff is empty (the default empty diff) gives null, so <c>ribbon export</c> says so and
-/// <c>solution export</c> writes no file for it.
+/// <c>solution export</c> writes no file for it. A timeout (<see cref="TimeoutException"/>) of a read, or an effective
+/// ribbon that isn't well-formed XML (<see cref="System.Xml.XmlException"/>), is thrown as
+/// <see cref="RibbonExportFailedException"/> naming the table(s); other failures are thrown as they are.
 /// </summary>
 public interface IRibbonExportService
 {
@@ -42,4 +44,15 @@ public interface IRibbonExportService
 
     /// <summary>Several tables through one temporary solution (what <c>solution export</c> uses), keyed by logical name; null values for empty diffs.</summary>
     Task<IReadOnlyDictionary<string, RibbonDefinition?>> ExportManyAsync(Uri environmentUrl, string accessToken, IReadOnlyList<string> tableLogicalNames, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// A ribbon export that a timeout or unparseable effective-ribbon XML stopped (the cause is <see cref="Exception.InnerException"/>).
+/// Its message names the table, or the tables of a temporary solution read together: "Couldn't export the ribbon of 'X': cause".
+/// </summary>
+public sealed class RibbonExportFailedException(IReadOnlyList<string> tableLogicalNames, Exception innerException)
+    : Exception($"Couldn't export the {(tableLogicalNames.Count == 1 ? "ribbon" : "ribbons")} of {string.Join(", ", tableLogicalNames.Select(table => $"'{table}'"))}: {innerException.Message}", innerException)
+{
+    /// <summary>The table(s) whose ribbon couldn't be exported.</summary>
+    public IReadOnlyList<string> TableLogicalNames { get; } = tableLogicalNames;
 }

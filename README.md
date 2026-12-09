@@ -1149,7 +1149,9 @@ every table's ribbon through one temporary solution. Every table's ribbon is
 read before any file is written, so if one table's ribbon can't be read (its
 diff, or a published ribbon export needs to place its controls: the read
 failed, timed out, or returned XML that can't be parsed) the whole export
-fails with that error and exit code 1, and writes nothing, for any table.
+fails with that error and exit code 1 ("Couldn't export the ribbon of
+'<table>': ..." for a timeout or unparseable XML), and writes nothing, for any
+table.
 
 ### `security`
 

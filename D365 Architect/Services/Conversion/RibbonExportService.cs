@@ -1,3 +1,4 @@
+using System.Xml;
 using System.Xml.Linq;
 using D365Architect.Services.Conversion.Models;
 
@@ -15,7 +16,7 @@ public sealed class RibbonExportService(IRibbonSolutionGateway gateway, IRibbonD
 {
     public async Task<RibbonDefinition?> ExportAsync(Uri environmentUrl, string accessToken, string tableLogicalName, CancellationToken cancellationToken)
     {
-        var tables = await gateway.ReadTableRibbonsAsync(environmentUrl, accessToken, [tableLogicalName], cancellationToken);
+        var tables = await ReadTableRibbonsAsync(environmentUrl, accessToken, [tableLogicalName], cancellationToken);
         return await ToDefinitionAsync(environmentUrl, accessToken, tableLogicalName, tables[tableLogicalName].RibbonDiffXml, cancellationToken);
     }
 
@@ -27,7 +28,7 @@ public sealed class RibbonExportService(IRibbonSolutionGateway gateway, IRibbonD
             return result;
         }
 
-        var tables = await gateway.ReadTableRibbonsAsync(environmentUrl, accessToken, tableLogicalNames, cancellationToken);
+        var tables = await ReadTableRibbonsAsync(environmentUrl, accessToken, tableLogicalNames, cancellationToken);
         foreach (var tableLogicalName in tableLogicalNames)
         {
             result[tableLogicalName] = await ToDefinitionAsync(environmentUrl, accessToken, tableLogicalName, tables[tableLogicalName].RibbonDiffXml, cancellationToken);
@@ -48,11 +49,31 @@ public sealed class RibbonExportService(IRibbonSolutionGateway gateway, IRibbonD
         {
             foreach (var location in RibbonLocations.Names)
             {
-                effectiveRibbons[location] = await gateway.GetEffectiveRibbonAsync(environmentUrl, accessToken, tableLogicalName, location, cancellationToken);
+                try
+                {
+                    effectiveRibbons[location] = await gateway.GetEffectiveRibbonAsync(environmentUrl, accessToken, tableLogicalName, location, cancellationToken);
+                }
+                catch (Exception failure) when (failure is TimeoutException or XmlException)
+                {
+                    throw new RibbonExportFailedException([tableLogicalName], failure);
+                }
             }
         }
 
         return reader.Read(tableLogicalName, ribbonDiffXml, effectiveRibbons);
+    }
+
+    /// <summary>The temporary solution's export can time out; that is reported as a failure of these tables' ribbon export.</summary>
+    private async Task<IReadOnlyDictionary<string, LiveTableRibbon>> ReadTableRibbonsAsync(Uri environmentUrl, string accessToken, IReadOnlyList<string> tableLogicalNames, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await gateway.ReadTableRibbonsAsync(environmentUrl, accessToken, tableLogicalNames, cancellationToken);
+        }
+        catch (TimeoutException failure)
+        {
+            throw new RibbonExportFailedException(tableLogicalNames, failure);
+        }
     }
 
     /// <summary>

@@ -148,11 +148,10 @@ public sealed class ExportSolutionCommand(IAuthenticationService authenticationS
             ErrorConsole.Print(ex);
             return 1;
         }
-        catch (Exception ex) when (ex is System.Xml.XmlException or TimeoutException)
+        catch (RibbonExportFailedException ex)
         {
-            // From the ribbon read: an effective ribbon that isn't well-formed XML, or its temporary solution's export timing out (a timeout of any
-            // other read lands here too). Every read happens before the first file is written, so nothing has been written.
-            ErrorConsole.Print($"Couldn't export solution '{settings.Solution}': {ex.Message}");
+            // A table's ribbon read timed out or returned unparseable XML. Every read happens before the first file is written, so nothing has been written.
+            ErrorConsole.Print($"{ex.Message}");
             return 1;
         }
     }
