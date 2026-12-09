@@ -674,6 +674,12 @@ export rather than writing table XML from scratch.
    process, so the reset and the temporary solution's delete run; the command then ends with
    "Cancelled." and exit code 1. A second Ctrl+C ends the process at once, without them.
 
+   **Concurrent imports.** Dataverse refuses a solution import while another one is running,
+   so an import started alongside another fails, and the CLI resets the unpublished layer as
+   for any failed import. That reset writes the published diff read at preview, so it can
+   overwrite the other import's write before that is published; the other import's read-back
+   after its publish then reports the mismatch. Run one ribbon import of a table at a time.
+
    With `--solution`, the membership check and adding the table to the solution run after a
    successful write. If either fails, the ribbon has been written but not published, and it
    is not rolled back: a warning says so (run `ribbon import` again, or publish the table to

@@ -488,7 +488,7 @@
                                 "type": "string"
                               },
                               "id": {
-                                "description": "The id of the rule this entry defines. Required in the top-level rules (reusing an existing rule's id overrides it); optional under a command.",
+                                "description": "The id of the rule this entry defines. Required in the top-level rules; optional under a command. Reusing an existing rule's id, in either place, overrides it, and the import warns.",
                                 "type": "string"
                               },
                               "or": {
@@ -1372,7 +1372,7 @@
                                 "type": "string"
                               },
                               "id": {
-                                "description": "The id of the rule this entry defines. Required in the top-level rules (reusing an existing rule's id overrides it); optional under a command.",
+                                "description": "The id of the rule this entry defines. Required in the top-level rules; optional under a command. Reusing an existing rule's id, in either place, overrides it, and the import warns.",
                                 "type": "string"
                               },
                               "or": {
@@ -2555,7 +2555,7 @@
                                       "type": "string"
                                     },
                                     "id": {
-                                      "description": "The id of the rule this entry defines. Required in the top-level rules (reusing an existing rule's id overrides it); optional under a command.",
+                                      "description": "The id of the rule this entry defines. Required in the top-level rules; optional under a command. Reusing an existing rule's id, in either place, overrides it, and the import warns.",
                                       "type": "string"
                                     },
                                     "or": {
@@ -3439,7 +3439,7 @@
                                       "type": "string"
                                     },
                                     "id": {
-                                      "description": "The id of the rule this entry defines. Required in the top-level rules (reusing an existing rule's id overrides it); optional under a command.",
+                                      "description": "The id of the rule this entry defines. Required in the top-level rules; optional under a command. Reusing an existing rule's id, in either place, overrides it, and the import warns.",
                                       "type": "string"
                                     },
                                     "or": {
@@ -4441,7 +4441,7 @@
                   "type": "integer"
                 },
                 "command": {
-                  "description": "Point the control at a different command: an existing command's id, or a command written here. To change a command every button using it shares, override it in the top-level commands instead.",
+                  "description": "Point the control at a different command: an existing command's id, or a command written here. A command written here under the id of an existing command replaces it for every control that uses it, as a top-level commands entry does, and the import warns, listing those controls.",
                   "anyOf": [
                     {
                       "type": "string"
@@ -4659,7 +4659,7 @@
                                 "type": "string"
                               },
                               "id": {
-                                "description": "The id of the rule this entry defines. Required in the top-level rules (reusing an existing rule's id overrides it); optional under a command.",
+                                "description": "The id of the rule this entry defines. Required in the top-level rules; optional under a command. Reusing an existing rule's id, in either place, overrides it, and the import warns.",
                                 "type": "string"
                               },
                               "or": {
@@ -5543,7 +5543,7 @@
                                 "type": "string"
                               },
                               "id": {
-                                "description": "The id of the rule this entry defines. Required in the top-level rules (reusing an existing rule's id overrides it); optional under a command.",
+                                "description": "The id of the rule this entry defines. Required in the top-level rules; optional under a command. Reusing an existing rule's id, in either place, overrides it, and the import warns.",
                                 "type": "string"
                               },
                               "or": {
@@ -6664,7 +6664,7 @@
                       "type": "string"
                     },
                     "id": {
-                      "description": "The id of the rule this entry defines. Required in the top-level rules (reusing an existing rule's id overrides it); optional under a command.",
+                      "description": "The id of the rule this entry defines. Required in the top-level rules; optional under a command. Reusing an existing rule's id, in either place, overrides it, and the import warns.",
                       "type": "string"
                     },
                     "or": {
@@ -7548,7 +7548,7 @@
                       "type": "string"
                     },
                     "id": {
-                      "description": "The id of the rule this entry defines. Required in the top-level rules (reusing an existing rule's id overrides it); optional under a command.",
+                      "description": "The id of the rule this entry defines. Required in the top-level rules; optional under a command. Reusing an existing rule's id, in either place, overrides it, and the import warns.",
                       "type": "string"
                     },
                     "or": {
@@ -8446,7 +8446,7 @@
                 "type": "string"
               },
               "id": {
-                "description": "The id of the rule this entry defines. Required in the top-level rules (reusing an existing rule's id overrides it); optional under a command.",
+                "description": "The id of the rule this entry defines. Required in the top-level rules; optional under a command. Reusing an existing rule's id, in either place, overrides it, and the import warns.",
                 "type": "string"
               },
               "or": {
@@ -9330,7 +9330,7 @@
                 "type": "string"
               },
               "id": {
-                "description": "The id of the rule this entry defines. Required in the top-level rules (reusing an existing rule's id overrides it); optional under a command.",
+                "description": "The id of the rule this entry defines. Required in the top-level rules; optional under a command. Reusing an existing rule's id, in either place, overrides it, and the import warns.",
                 "type": "string"
               },
               "or": {

@@ -908,6 +908,12 @@ temporary solution is deleted, nothing is published, and the command ends with
 "Cancelled." and exit code 1. This can take a few minutes; a second Ctrl+C
 ends the tool at once, without the reset.
 
+Run one ribbon import of a table at a time. Dataverse refuses a solution
+import while another one is running, so the second import fails and resets
+the table's unpublished layer to the diff it read at preview. That reset can
+overwrite the first import's change before it is published, and the first
+import's read-back then reports that the published diff differs.
+
 With `--solution`, if adding the table to the solution fails after the
 ribbon was written, a warning says the ribbon was written but not published,
 the error is reported and the exit code is 1. Run `ribbon import` again, or

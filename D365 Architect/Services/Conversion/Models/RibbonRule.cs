@@ -95,7 +95,7 @@ public sealed class RibbonRule : RibbonRuleCondition
     [YamlMember(Order = 0)]
     public string? Ref { get; init; }
 
-    /// <summary>The id of the rule this entry defines. Required in the top-level rules (reusing an existing rule's id overrides it); optional under a command.</summary>
+    /// <summary>The id of the rule this entry defines. Required in the top-level rules; optional under a command. Reusing an existing rule's id, in either place, overrides it, and the import warns.</summary>
     [YamlMember(Order = 1)]
     public string? Id { get; init; }
 

@@ -5,16 +5,22 @@ namespace D365Architect.Services.Conversion.Models;
 /// <summary>
 /// A change to an existing control this table's diff doesn't add (usually an
 /// out-of-the-box button). Only the properties given change; the rest are copied
-/// from the control as the effective ribbon has it.
+/// from the base element: the table's own live copy of the control when its diff
+/// has one (the moved copy for a move, the in-place override otherwise), else the
+/// control as the effective ribbon has it.
 ///
-/// Relabel, new icon, new command, or a move within the same group: one
-/// <c>CustomAction</c> whose <c>Location</c> is the control's own id, carrying the
-/// changed copy under the same id (Learn: "If you want to replace an existing
-/// ribbon element with a custom ribbon element, you can overwrite that element by
-/// specifying a CustomAction.Location value identical to the existing element",
+/// Relabel, new icon or new command, staying where it is: one <c>CustomAction</c>
+/// whose <c>Location</c> is the control's own id, carrying the changed copy under
+/// the same id (Learn: "If you want to replace an existing ribbon element with a
+/// custom ribbon element, you can overwrite that element by specifying a
+/// CustomAction.Location value identical to the existing element",
 /// https://learn.microsoft.com/power-apps/developer/model-driven-apps/define-custom-actions-modify-ribbon ).
-/// A move to another group: a <c>HideCustomAction</c> of the original plus a copy
-/// added to the target group under the id "&lt;id&gt;.Moved" (see the design doc).
+/// A move (after/before, or group/sequence, within the control's group or to
+/// another): a <c>HideCustomAction</c> of the control plus a copy added to the
+/// target group's controls that keeps the control's id, because an in-place
+/// override with a new sequence doesn't reorder it (see the design doc). When the
+/// live diff has both a moved copy and an in-place override of the control, a
+/// change edits the move.
 /// </summary>
 public sealed class RibbonElementChange
 {
@@ -68,8 +74,9 @@ public sealed class RibbonElementChange
 
     /// <summary>
     /// Point the control at a different command: an existing command's id, or a command
-    /// written here. To change a command every button using it shares, override it in
-    /// the top-level <c>commands</c> instead.
+    /// written here. A command written here under the id of an existing command replaces
+    /// it for every control that uses it, as a top-level <c>commands</c> entry does, and
+    /// the import warns, listing those controls.
     /// </summary>
     [YamlMember(Order = 12)]
     public RibbonCommand? Command { get; init; }

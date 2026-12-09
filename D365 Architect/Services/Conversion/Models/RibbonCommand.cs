@@ -11,8 +11,9 @@ namespace D365Architect.Services.Conversion.Models;
 /// In YAML either a plain string, the id of an existing command to use as it is
 /// (<c>command: Mscrm.SavePrimary</c>; <see cref="IsReference"/>), or a mapping that
 /// defines the command. Under a button the id may be left out ("&lt;control id&gt;.Command"
-/// is used); in the top-level <c>commands</c> list it is required, and reusing an
-/// existing command's id overrides that command for every control using it.
+/// is used); in the top-level <c>commands</c> list it is required. Reusing an
+/// existing command's id, at top level or under a control, overrides that command
+/// for every control using it, and the import warns, listing those controls.
 ///
 /// One JavaScript function per command; a command with several actions or a URL
 /// action is kept as raw XML. The definition always carries <c>&lt;EnableRules/&gt;</c>
