@@ -181,7 +181,10 @@ A control can have both an in-place override and a moved copy in one live diff (
 from a raw fragment or another tool). The two share a merge key but are separate fragments
 (see "Merge algorithm"), and a `modify` starts from its own previous copy: a move from the
 live moved copy, an override from the live override, and either from the effective ribbon's
-element when the live diff has neither.
+element when the live diff has neither. When the live diff has both, a `modify` of the
+control edits the move, even without `group`, `after` or `before`: the override can't be
+targeted separately, and is left as it is (kept, or removed with `--allow-removals` if no
+`raw` entry claims it).
 
 ### REQ-12: groups, tabs, flyout and split
 
@@ -417,7 +420,18 @@ Whitespace-normalised, order-insensitive equivalence is therefore enough.
   live fragments have the same identity (see "Merge algorithm" step 2); if two do, both are
   written and the import refuses the file as a duplicate id.
 - Placement is exported as `group` + `sequence`, never `before`/`after`. The diff stores
-  only sequences.
+  only sequences. A control added to (or moved into) a container is exported with `group:`
+  only when the container can be shown to be a group without the effective ribbon: a group
+  the diff itself adds, or a platform group id, which has two parts after the table
+  (`Mscrm.Form.tn_example.MainTab.Save`: tab, then group). Anything else, such as a button
+  added to the menu of a platform flyout or split button
+  (`Mscrm.Form.tn_example.AddConnection.Controls._children`), goes to `raw`.
+- An in-place override is exported as `modify` only when it overrides a control (an element
+  a group's `Controls` can hold). An in-place override of a group or a tab goes to `raw`.
+- Added elements (new controls and groups, and moved copies) are read before in-place
+  overrides, so the result doesn't depend on the order the diff lists them in. When a
+  control has both a moved copy and an override, the move becomes the `modify` and the
+  override goes to `raw` (a `modify` edits the move; see REQ-10 and REQ-11).
 - A `modify` entry for an in-place override or a moved copy exports every modelled attribute
   the copy has: `label`, `toolTipTitle`, `toolTip`, `alt`, `icon`, `largeIcon`, `modernImage`
   and `command`. The reader has no effective ribbon to compare against, so unchanged

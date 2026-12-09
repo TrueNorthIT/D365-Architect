@@ -31,7 +31,17 @@ internal sealed class RibbonDiffReading
         this.diff = diff;
         fragments = RibbonDiffFragments.Read(diff);
         fragmentsByIdentity = fragments.ToLookup(fragment => fragment.Identity, StringComparer.Ordinal);
+        addedGroupIds = fragments
+            .Where(fragment => fragment.Element.Name.LocalName == "CustomAction" && !RibbonDiffFragments.IsInPlaceOverride(fragment.Element))
+            .Select(fragment => RibbonDiffFragments.PayloadOf(fragment.Element))
+            .Where(payload => payload?.Name.LocalName == "Group")
+            .Select(payload => (string?)payload!.Attribute("Id"))
+            .OfType<string>()
+            .ToHashSet(StringComparer.Ordinal);
     }
+
+    /// <summary>The ids of the groups this diff adds (a CustomAction whose payload is a Group).</summary>
+    private readonly HashSet<string> addedGroupIds;
 
     /// <summary>The first live fragment with this identity that no entry has claimed yet, or null.</summary>
     private RibbonFragment? Unclaimed(string identity) => fragmentsByIdentity[identity].FirstOrDefault(fragment => !claimed.Contains(fragment));
@@ -53,7 +63,12 @@ internal sealed class RibbonDiffReading
             .Select(fragment => (string?)fragment.Element.Attribute("Location") ?? "")
             .ToHashSet(StringComparer.Ordinal);
 
-        foreach (var fragment in fragments.Where(fragment => fragment.Element.Name.LocalName == "CustomAction"))
+        // Added elements (new controls, groups and moved copies) before in-place overrides, so the result doesn't depend on the order
+        // the diff lists them in: a modify read from an override of a control the diff also moves would build the move (a modify
+        // edits the move when both are live) and claim it, and the move would then be lost from the export.
+        var customActions = fragments.Where(fragment => fragment.Element.Name.LocalName == "CustomAction").ToList();
+        foreach (var fragment in customActions.Where(fragment => !RibbonDiffFragments.IsInPlaceOverride(fragment.Element))
+                     .Concat(customActions.Where(fragment => RibbonDiffFragments.IsInPlaceOverride(fragment.Element))))
         {
             ReadCustomAction(fragment, hiddenIds);
         }
@@ -158,7 +173,8 @@ internal sealed class RibbonDiffReading
         var payloadId = (string?)payload.Attribute("Id") ?? "";
         if (RibbonDiffFragments.IsInPlaceOverride(action))
         {
-            if (RibbonLocations.OfPlatformId(location) is { } overrideRibbon)
+            // A modify changes a control. An in-place override of anything else (a group or a tab) has no structured form: it stays in raw whole.
+            if (ControlElementNames.Contains(payload.Name.LocalName) && RibbonLocations.OfPlatformId(location) is { } overrideRibbon)
             {
                 var change = ReadElementChange(payload, location, null, null, customActionId == $"{location}.Override.CustomAction" ? null : customActionId);
                 TryClaim(overrideRibbon, new RibbonLocationDefinition { Ribbon = overrideRibbon, Modify = [change] }, entries => entries.Modify.Add(change));
@@ -193,7 +209,7 @@ internal sealed class RibbonDiffReading
                 TryClaim(ribbon, new RibbonLocationDefinition { Ribbon = ribbon, Groups = [group] }, entries => entries.Groups.Add(group));
                 break;
 
-            case "Button" or "FlyoutAnchor" or "SplitButton" when container.EndsWith(".Controls", StringComparison.Ordinal):
+            case "Button" or "FlyoutAnchor" or "SplitButton" when container.EndsWith(".Controls", StringComparison.Ordinal) && IsKnownGroup(container[..^".Controls".Length]):
                 var groupId = container[..^".Controls".Length];
                 if (hiddenIds.Contains(payloadId))
                 {
@@ -206,6 +222,43 @@ internal sealed class RibbonDiffReading
                 TryClaim(ribbon, new RibbonLocationDefinition { Ribbon = ribbon, Buttons = [button] }, entries => entries.Buttons.Add(button));
                 break;
         }
+    }
+
+    /// <summary>The control elements a group's or menu's <c>Controls</c> can hold (<c>ControlsType</c> in the vendored RibbonWSS.xsd): what a <c>modify</c> can change.</summary>
+    private static readonly HashSet<string> ControlElementNames = new(StringComparer.Ordinal)
+    {
+        "Button", "CheckBox", "ComboBox", "DropDown", "FlyoutAnchor", "GalleryButton", "Label", "MRUSplitButton", "Spinner", "SplitButton", "TextBox", "ToggleButton",
+    };
+
+    /// <summary>
+    /// Whether <paramref name="containerId"/> (a <c>Location</c> without its ".Controls._children") can be shown to be a group, so a control
+    /// added there can be written with <c>group:</c>. The reader has no effective ribbon, so that is: a group this diff adds, or a platform
+    /// group id, which has two parts after the table ("Mscrm.Form.tn_example.MainTab.Save": tab, then group). Anything else, such as the
+    /// menu of a platform flyout or split button ("Mscrm.Form.tn_example.AddConnection.Controls", one part after the table), isn't a group the
+    /// import can place into, so the control stays in raw.
+    /// </summary>
+    private bool IsKnownGroup(string containerId)
+    {
+        if (addedGroupIds.Contains(containerId))
+        {
+            return true;
+        }
+
+        var prefix = RibbonLocations.OfPlatformId(containerId) switch
+        {
+            RibbonLocations.Form => "Mscrm.Form.",
+            RibbonLocations.HomeGrid => "Mscrm.HomepageGrid.",
+            RibbonLocations.SubGrid => "Mscrm.SubGrid.",
+            _ => null,
+        };
+        var tablePrefix = $"{prefix}{table}.";
+        if (prefix is null || !containerId.StartsWith(tablePrefix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var parts = containerId[tablePrefix.Length..].Split('.');
+        return parts.Length == 2 && parts.All(part => part.Length > 0);
     }
 
     /// <summary>
