@@ -708,8 +708,15 @@ export rather than writing table XML from scratch.
    again once the package is built, just before `ImportSolution`, throwing
    `RibbonImportNotSentException`, which `ApplyAsync` lets through without a reset. Once
    `ImportSolution` has been called, a cancellation can't tell whether the request reached
-   Dataverse, so it is handled as above: wait for the job, then reset. The confirmation prompt doesn't watch the token,
-   so a Ctrl+C pressed at it is seen once the prompt is answered, whatever the answer.
+   Dataverse, so it is handled as above: wait for the job, then reset.
+
+   These Ctrl+C rules are those of `ribbon import`. Its confirmation prompt doesn't watch the
+   token, so `ImportRunner` checks it once the prompt is answered: a Ctrl+C pressed at the
+   prompt ends the command with "Cancelled." and exit code 1, whatever the answer, and
+   nothing is sent. In `solution import` they apply to the ribbon stage's write, its
+   `--solution` step and its publish, once the run's own "Import N changes?" question has
+   been answered yes; that question and what happens to a Ctrl+C pressed at it belong to
+   `solution import` itself, not to the ribbon stage.
 
    **Concurrent imports.** Dataverse refuses a solution import while another one is running,
    so an import started alongside another fails, and the CLI resets the unpublished layer as

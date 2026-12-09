@@ -49,7 +49,7 @@ composition root, in four explicit steps:
 3. **Configure the command tree** — `app.Configure(config => { ... })` calls
    one `Configure(IConfigurator)` static method per feature area
    (`AuthCommands`, `EnvironmentCommands`, `TableCommands`, `ViewCommands`,
-   `FormCommands`, `ChoiceCommands`, `SolutionCommands`, `SchemaCommands`);
+   `FormCommands`, `RibbonCommands`, `ChoiceCommands`, `SolutionCommands`, `SchemaCommands`);
    `WhoAmICommand` self-registers as a standalone top-level command (no
    branch).
 4. **Run it** through `Infrastructure/CommandLineHost.cs`, with a
