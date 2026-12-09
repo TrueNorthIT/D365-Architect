@@ -84,7 +84,12 @@ public sealed class RibbonImportService(IRibbonSolutionGateway gateway, IRibbonD
             throw;
         }
 
-        if (!string.IsNullOrWhiteSpace(preview.Options.SolutionUniqueName))
+        if (string.IsNullOrWhiteSpace(preview.Options.SolutionUniqueName))
+        {
+            return;
+        }
+
+        try
         {
             // Asked again rather than carried from preview: only "absent" needs a step, and that must be true now (behaviour 0, 1 or null: the ribbon travels already, live).
             var membership = await gateway.GetSolutionMembershipAsync(environmentUrl, accessToken, preview.Live.Table, preview.Options.SolutionUniqueName, cancellationToken);
@@ -92,6 +97,15 @@ public sealed class RibbonImportService(IRibbonSolutionGateway gateway, IRibbonD
             {
                 await gateway.EnsureTableRibbonInSolutionAsync(environmentUrl, accessToken, preview.Live.Table, preview.Options.SolutionUniqueName, cancellationToken);
             }
+        }
+        catch (Exception)
+        {
+            // The write itself worked, so the table's unpublished layer holds the new ribbon: "import failed" alone would read as "nothing changed".
+            var table = preview.Live.Table.LogicalName;
+            warnings.Warn(
+                $"The ribbon of '{table}' was written but not published, and not rolled back: making it part of solution '{preview.Options.SolutionUniqueName}' failed (the error follows). " +
+                $"Run 'ribbon import' again, or publish '{table}' to apply the ribbon without the solution step.");
+            throw;
         }
     }
 
@@ -148,8 +162,9 @@ public sealed class RibbonImportService(IRibbonSolutionGateway gateway, IRibbonD
             await gateway.WriteTableRibbonAsync(environmentUrl, accessToken, preview.Live, preview.Live.RibbonDiffXml, Guid.NewGuid(), resetTimeLimit.Token);
             warnings.Warn("Nothing was published, and the table's unpublished ribbon layer was reset to the diff it had before.");
         }
-        catch (Exception resetFailure) when (resetFailure is RibbonImportFailedException or HttpRequestException or TimeoutException or OperationCanceledException)
+        catch (Exception resetFailure)
         {
+            // Any failure of the reset is reported this way, so it never replaces the import's own error.
             warnings.Warn($"Nothing was published. Resetting the table's unpublished ribbon layer also failed ({resetFailure.Message}); don't publish '{table}' until its ribbon is imported again successfully.");
         }
     }

@@ -121,9 +121,10 @@ public sealed class RibbonSolutionGateway(IDataverseClient dataverseClient, IRib
                     return true;
                 }
             }
-            catch (Exception readFailure) when (readFailure is HttpRequestException or TimeoutException)
+            catch (Exception readFailure) when (readFailure is HttpRequestException or TimeoutException or FormatException or System.Text.Json.JsonException)
             {
-                // Not readable this time: the job is not confirmed finished, so keep checking until the deadline.
+                // Not readable, or not parseable (a malformed response), this time: the status is unknown and the job is not confirmed
+                // finished, so keep checking until the deadline. The caller is handling the import's own error and must not get this one.
             }
 
             if (DateTimeOffset.UtcNow + ImportJobPollInterval > deadline)
