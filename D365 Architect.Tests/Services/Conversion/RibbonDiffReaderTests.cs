@@ -478,4 +478,116 @@ public sealed class RibbonDiffReaderTests
 
         ExpectEveryCustomActionRebuiltFromAnEmptyDiff(live, Read(live), "REQ-11");
     }
+
+    // ---- Second review: a button in a platform menu, an overridden group, and the order of an override and a move ----
+
+    /// <summary>Merges <paramref name="exported"/> back into <paramref name="live"/>, against the effective ribbons as they are once <paramref name="live"/> is published, and expects nothing to change and nothing to be listed as 'would remove'.</summary>
+    private static void ExpectMergingBackIntoTheSameDiffChangesNothing(XElement live, RibbonDefinition exported, string requirement)
+    {
+        var result = Merge(exported, live, effectives: EffectivesAfter(exported, live));
+
+        Expect.True(result.Errors.Count == 0, $"{requirement}: importing what was just exported should not be refused. Errors: <{Describe(result.Errors)}>. YAML: <{RibbonYamlSerializer.ToYaml(exported)}>.");
+        Expect.True(!result.HasChanges, $"{requirement}: importing what was just exported should change nothing. Plan: <{DescribePlan(result)}>.");
+        Expect.True(result.Plan.Count == 0, $"{requirement}: every live fragment should be claimed by an exported entry, so nothing is 'would remove'. Plan: <{DescribePlan(result)}>.");
+    }
+
+    private const string AddConnectionMenuControlsLocation = "Mscrm.Form.tn_example.AddConnection.Controls._children";
+
+    // A custom button added to the menu of the platform's Add connection split button: the CustomAction's Location is the menu's Controls container, which is
+    // not a group, so the export can't write it as `group:`.
+    private static XElement DiffWithAButtonInThePlatformAddConnectionMenu() => DiffOf(
+        new XElement("CustomAction",
+            new XAttribute("Id", "tn.tn_example.Form.ConnectionItem.CustomAction"),
+            new XAttribute("Location", AddConnectionMenuControlsLocation),
+            new XAttribute("Sequence", "50"),
+            new XElement("CommandUIDefinition",
+                new XElement("Button",
+                    new XAttribute("Id", "tn.tn_example.Form.ConnectionItem"),
+                    new XAttribute("Command", "Mscrm.SavePrimary"),
+                    new XAttribute("Sequence", "50"),
+                    new XAttribute("LabelText", "Connect to a partner"),
+                    new XAttribute("TemplateAlias", "o2")))));
+
+    // REQ-2 + REQ-16: "for any live diff D, merging Read(D) into D gives back D with no changes". A button in an existing flyout or split button's menu exports as something the
+    // import accepts: a menu item if the YAML model has one for it, otherwise raw. It must not become `buttons:` with `group: Mscrm.Form.tn_example.AddConnection`, which is not a group.
+    // Code path: RibbonDiffReading (the CustomAction branch that turns a Location ending in "._children" into a button's `group`) via RibbonDiffReader.Read.
+    [Fact]
+    [Trait("Requirement", "REQ-2")]
+    public void Read_ThenMerge_AButtonAddedToAPlatformMenu_IntoTheSameDiff_ReportsNoChangesAndRemovesNothing()
+    {
+        var live = DiffWithAButtonInThePlatformAddConnectionMenu();
+
+        ExpectMergingBackIntoTheSameDiffChangesNothing(live, Read(live), "REQ-2");
+    }
+
+    // REQ-2: "A fragment becomes structured YAML only if Build(Read(fragment)) is XML-equivalent; otherwise it goes verbatim to raw": importing Read(D) into another
+    // environment (an empty diff) must rebuild the button in the menu, with no "group ... not found".
+    // Code path: RibbonDiffReading (as above); a menu is not a group the builder can place into.
+    [Fact]
+    [Trait("Requirement", "REQ-2")]
+    public void Read_AButtonAddedToAPlatformMenu_RebuildsFromAnEmptyDiff()
+    {
+        var live = DiffWithAButtonInThePlatformAddConnectionMenu();
+
+        ExpectEveryCustomActionRebuiltFromAnEmptyDiff(live, Read(live), "REQ-2");
+    }
+
+    // An in-place override of the platform's Save group that only changes its title: the CustomAction's Location is the group itself and its payload is a Group.
+    private static XElement DiffWithTheSaveGroupRetitled(string title)
+    {
+        var group = new XElement(Effective().Source.Descendants("Group").First(element => Attr(element, "Id") == SaveGroup));
+        foreach (var element in group.DescendantsAndSelf())
+        {
+            element.SetAttributeValue("SolutionUniqueName", null);
+        }
+
+        group.SetAttributeValue("Title", title);
+        group.SetAttributeValue("TabSequence", null);
+        return DiffOf(new XElement("CustomAction",
+            new XAttribute("Id", $"{SaveGroup}.Override.CustomAction"),
+            new XAttribute("Location", SaveGroup),
+            new XAttribute("Sequence", Attr(group, "Sequence")!),
+            new XElement("CommandUIDefinition", group)));
+    }
+
+    // REQ-2 + REQ-10: an in-place override of a group (here the Save group retitled "Saving") must not be lost on export: importing Read(D) into an empty diff reproduces it,
+    // either as a structured entry that rebuilds the override or verbatim in raw. Exporting it as `modify` of the group with only its command (a modify takes controls, not groups) loses the title.
+    // Code path: RibbonDiffReading.ReadCustomAction (the in-place override branch assumes the payload is a control).
+    [Fact]
+    [Trait("Requirement", "REQ-2")]
+    public void Read_AnInPlaceOverrideOfAGroup_RebuildsFromAnEmptyDiffWithItsChange()
+    {
+        var live = DiffWithTheSaveGroupRetitled("Saving");
+
+        ExpectEveryCustomActionRebuiltFromAnEmptyDiff(live, Read(live), "REQ-2");
+    }
+
+    // REQ-2 + REQ-16: and merging the export back into the same diff keeps the override as it is.
+    [Fact]
+    [Trait("Requirement", "REQ-2")]
+    public void Read_ThenMerge_AnInPlaceOverrideOfAGroup_IntoTheSameDiff_ReportsNoChangesAndRemovesNothing()
+    {
+        var live = DiffWithTheSaveGroupRetitled("Saving");
+
+        ExpectMergingBackIntoTheSameDiffChangesNothing(live, Read(live), "REQ-2");
+    }
+
+    // REQ-2: "Read(D) into an empty diff reproduces D" must not depend on the order the live diff lists its fragments in. Here the in-place override of Assign differs from
+    // the effective button only in an attribute the YAML model has no key for (TemplateAlias), and the moved copy only in its Sequence: so the override has no modelled change of
+    // its own. Read(D) must keep both the override and the move, whichever of the two the live diff lists first, with no "duplicate id".
+    // Code path: RibbonDiffReading.ReadCustomAction (it decides what the override and the move are from the order it meets them in) via RibbonDiffReader.Read.
+    [Theory]
+    [Trait("Requirement", "REQ-2")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Read_AnOverrideAndAMovedCopyOfOneControlWithTheSameModelledAttributes_RebuildFromAnEmptyDiffWhicheverIsListedFirst(bool overrideListedFirst)
+    {
+        var overrideOfAssign = OverrideOf(ButtonCopyOf(Assign, button => button.SetAttributeValue("TemplateAlias", "o2")));
+        var movedCopyOfAssign = MovedCopyOf(ButtonCopyOf(Assign, button => button.SetAttributeValue("Sequence", "25")));
+        var live = overrideListedFirst
+            ? DiffOf(overrideOfAssign, HideElementFor(Assign), movedCopyOfAssign)
+            : DiffOf(movedCopyOfAssign, HideElementFor(Assign), overrideOfAssign);
+
+        ExpectEveryCustomActionRebuiltFromAnEmptyDiff(live, Read(live), "REQ-2");
+    }
 }

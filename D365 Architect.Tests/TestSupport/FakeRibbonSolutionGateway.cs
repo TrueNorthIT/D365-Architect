@@ -42,6 +42,9 @@ internal sealed class FakeRibbonSolutionGateway : IRibbonSolutionGateway
     /// <summary>When set, <see cref="EnsureTableRibbonInSolutionAsync"/> throws this instead of adding the table to the solution.</summary>
     public Exception? EnsureFailure { get; set; }
 
+    /// <summary>Runs at the start of every <see cref="WriteTableRibbonAsync"/>, given the attempt's number (1 for the first), before the token is looked at: a test cancels its token here to model Ctrl+C arriving while the write is in flight.</summary>
+    public Action<int>? OnWriteStarted { get; set; }
+
     /// <summary>What <see cref="WaitForImportJobToFinishAsync"/> answers: whether the import job reports finished in time.</summary>
     public bool ImportJobFinishes { get; set; } = true;
 
@@ -88,6 +91,7 @@ internal sealed class FakeRibbonSolutionGateway : IRibbonSolutionGateway
     public Task WriteTableRibbonAsync(Uri environmentUrl, string accessToken, LiveTableRibbon table, XElement mergedDiff, Guid importJobId, CancellationToken cancellationToken)
     {
         var isFirst = WriteAttempts.Count == 0;
+        OnWriteStarted?.Invoke(WriteAttempts.Count + 1);
         var failure = cancellationToken.IsCancellationRequested
             ? new OperationCanceledException(cancellationToken)
             : WriteFailure ?? (isFirst ? FirstWriteFailure : null);

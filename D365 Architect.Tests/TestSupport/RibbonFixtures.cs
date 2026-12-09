@@ -157,6 +157,14 @@ internal static class RibbonFixtures
     public static IReadOnlyDictionary<string, EffectiveRibbon> EffectivesAfter(RibbonDefinition yaml, XElement diff, bool liveDiffApplied = false) =>
         (yaml.Ribbons ?? []).Select(ribbon => ribbon.Ribbon).Distinct().ToDictionary(location => location, location => EffectiveRibbonParser.Parse(ApplyDiff(Text(EffectiveFileName(location, liveDiffApplied)), diff), location));
 
+    /// <summary>The effective ribbons of all three locations, as the real import supplies them when the file has top-level <c>commands:</c> or <c>rules:</c> (<c>RibbonImportService</c> then reads every ribbon, for the shared command and rule warnings).</summary>
+    public static IReadOnlyDictionary<string, EffectiveRibbon> AllEffectives(bool liveDiffApplied = false) =>
+        RibbonLocations.Names.ToDictionary(location => location, location => Effective(location, liveDiffApplied));
+
+    /// <summary>All three effective ribbons after <paramref name="diff"/> has been imported and published: what the next import of a file with top-level commands sees.</summary>
+    public static IReadOnlyDictionary<string, EffectiveRibbon> AllEffectivesAfter(XElement diff, bool liveDiffApplied = false) =>
+        RibbonLocations.Names.ToDictionary(location => location, location => EffectiveRibbonParser.Parse(ApplyDiff(Text(EffectiveFileName(location, liveDiffApplied)), diff), location));
+
     // ---- Merge ----
 
     public static RibbonMergeResult Merge(RibbonDefinition yaml, XElement? live = null, bool allowRemovals = false, bool liveDiffApplied = false, IReadOnlyDictionary<string, EffectiveRibbon>? effectives = null) =>
@@ -363,6 +371,22 @@ internal static class RibbonFixtures
 
     public static EntitySolutionIdentity Identity(string logicalName = Table, string schemaName = SchemaName) =>
         new(logicalName, schemaName, new Guid("11111111-1111-1111-1111-111111111111"));
+
+    /// <summary>
+    /// A <see cref="FakeDataverseClient"/> that serves the fixture table to the real <see cref="RibbonSolutionGateway"/>: the table's identity, the Default publisher, an export holding
+    /// <paramref name="liveDiff"/> (<see cref="LiveDiffBasic"/> when null), a successful import job and the effective ribbons that go with that diff. Tests change what they need on it.
+    /// </summary>
+    public static FakeDataverseClient ClientServingTheFixtureTable(XElement? liveDiff = null)
+    {
+        var diff = liveDiff ?? LiveDiffBasic();
+        var client = new FakeDataverseClient();
+        client.RibbonTableIdentities[Table] = Identity();
+        client.SolutionPublishers["Default"] = new PublisherIdentity(new Guid("66666666-6666-6666-6666-666666666666"), "DefaultPublisherorg", "org");
+        client.ExportSolution = (solution, _) => ExportedSolutionZip(solution, (SchemaName, diff));
+        client.ImportJobData = _ => Text("jobdata_success.xml");
+        client.RetrieveEntityRibbon = RetrieveFromFixtures(liveDiffApplied: true);
+        return client;
+    }
 
     /// <summary>A table's live diff as <see cref="IRibbonSolutionGateway.ReadTableRibbonsAsync"/> returns it.</summary>
     public static LiveTableRibbon LiveTable(XElement? diff = null, string logicalName = Table, string schemaName = SchemaName, string temporarySolution = "tn_ribbon_0000abcd")

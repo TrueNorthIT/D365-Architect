@@ -451,39 +451,82 @@ public sealed class RibbonImportServiceTests
 
     private static (RibbonImportService Service, FakeDataverseClient Client, RecordingRibbonWarningReporter Warnings) CreateOverTheRealGateway()
     {
-        var client = new FakeDataverseClient();
-        client.RibbonTableIdentities[Table] = Identity();
-        client.SolutionPublishers["Default"] = new PublisherIdentity(new Guid("66666666-6666-6666-6666-666666666666"), "DefaultPublisherorg", "org");
-        client.ExportSolution = (solution, _) => ExportedSolutionZip(solution, (SchemaName, LiveDiffBasic()));
-        client.ImportJobData = _ => Text("jobdata_success.xml");
-        client.RetrieveEntityRibbon = RetrieveFromFixtures(liveDiffApplied: true);
+        var client = ClientServingTheFixtureTable();
         var warnings = new RecordingRibbonWarningReporter();
         var gateway = new RibbonSolutionGateway(client, warnings) { ImportJobPollInterval = TimeSpan.FromMilliseconds(1) };
         return (new RibbonImportService(gateway, new RibbonDiffMerger(), client, warnings), client, warnings);
     }
 
     // The import times out, so the reset waits for its job. The first read of the job's status can't be parsed (a malformed response is a FormatException or a
-    // JsonException, not an HTTP failure). That is "status unknown", like an unreachable status: it is read again, and the original timeout is what the user sees,
-    // not the parse failure.
-    // Code path: RibbonSolutionGateway.WaitForImportJobToFinishAsync (catches only HttpRequestException and TimeoutException around TryGetImportJobStatusAsync).
+    // JsonException, not an HTTP failure). That is "status unknown", like an unreachable status: the status is read again, the job is then seen to have finished, and the
+    // reset goes ahead. The original timeout is what the user sees, not the parse failure, and the reset is not reported as having failed.
+    // Without the handling, the parse failure leaves the wait at once, which the reset reports as "also failed": the second read and the reset never happen, which is
+    // what the assertions on the status reads, the second import and the warnings tell apart from the handled case.
+    // Code path: RibbonSolutionGateway.WaitForImportJobToFinishAsync (treats HttpRequestException, TimeoutException, FormatException and JsonException from TryGetImportJobStatusAsync as "status unknown" and reads again).
     [Theory]
     [InlineData("format")]
     [InlineData("json")]
     [Trait("Requirement", "REQ-18")]
-    public async Task ApplyAsync_WhenTheImportJobStatusCannotBeParsed_ReportsTheOriginalImportErrorNotTheParseFailure(string kind)
+    public async Task ApplyAsync_WhenTheImportJobStatusCannotBeParsed_ReadsTheStatusAgainResetsAndReportsTheOriginalImportErrorNotTheParseFailure(string kind)
     {
         var (service, client, warnings) = CreateOverTheRealGateway();
         var preview = await Preview(service, ExtendOnly());
         var importFailure = new TimeoutException("Dataverse didn't answer POST /api/data/v9.2/ImportSolution within 600 seconds.");
         client.ImportSolutionFailure = importFailure;
-        client.ImportJobStatusOf = _ => client.ImportJobStatusCalls.Count == 1
-            ? throw (kind == "format" ? new FormatException("The status could not be parsed.") : new System.Text.Json.JsonException("The status could not be parsed."))
-            : new ImportJobStatus(DateTimeOffset.UtcNow);
+        client.ImportJobStatusOf = _ =>
+        {
+            if (client.ImportJobStatusCalls.Count == 1)
+            {
+                throw kind == "format" ? new FormatException("The status could not be parsed.") : new System.Text.Json.JsonException("The status could not be parsed.");
+            }
+
+            // Once the job is seen to have finished, the reset's own import goes through.
+            client.ImportSolutionFailure = null;
+            return new ImportJobStatus(DateTimeOffset.UtcNow);
+        };
 
         var thrown = await Assert.ThrowsAnyAsync<Exception>(() => service.ApplyAsync(EnvironmentUrl, "token", preview, CancellationToken.None));
 
         Expect.True(ReferenceEquals(importFailure, thrown), $"REQ-18 ({kind}): the original import error must be what is reported, not the status parse failure. Thrown: <{thrown.GetType().Name}: {thrown.Message}>. Warnings: <{DescribeWarnings(warnings)}>.");
+        Expect.Equal(2, client.ImportJobStatusCalls.Count, $"REQ-18 ({kind}): a status that can't be parsed counts as unknown and is read again, so the job is read twice. Warnings: <{DescribeWarnings(warnings)}>.");
+        Expect.Equal(2, client.ImportSolutionCalls.Count, $"REQ-18 ({kind}): once the job has finished the unpublished layer is reset by importing the pre-import diff, so the package is sent twice. Warnings: <{DescribeWarnings(warnings)}>.");
+        Expect.True(warnings.Warnings.Any(warning => warning.Contains("was reset", StringComparison.Ordinal)), $"REQ-18 ({kind}): the user is told the layer was reset. Warnings: <{DescribeWarnings(warnings)}>.");
+        Expect.True(!warnings.Warnings.Any(warning => warning.Contains("also failed", StringComparison.Ordinal)), $"REQ-18 ({kind}): the reset did not fail, so no warning says it did. Warnings: <{DescribeWarnings(warnings)}>.");
     }
+
+    // The import was sent and accepted, but the read of its job's data comes back malformed (not JSON, not the expected XML, not valid data). The import's outcome is then unknown,
+    // exactly as when the job read fails over HTTP ("a failed job read", docs/ribbon-design.md, "Rollback"): the reset waits for the job and imports the pre-import diff again,
+    // the user is told nothing was published, and the exception that comes out is one of the documented ones, never the raw parse failure.
+    // Code path: RibbonSolutionGateway.WriteTableRibbonAsync (TryGetImportJobDataAsync, RibbonSolutionPackage.ReadImportJobResult) and RibbonImportService.ApplyAsync's catch.
+    [Theory]
+    [InlineData("json")]
+    [InlineData("format")]
+    [InlineData("invalid data")]
+    [Trait("Requirement", "REQ-18")]
+    public async Task ApplyAsync_WhenTheImportJobDataCannotBeParsedAfterTheImportWasSent_TreatsTheImportAsUnconfirmedAndResets(string kind)
+    {
+        var (service, client, warnings) = CreateOverTheRealGateway();
+        var preview = await Preview(service, ExtendOnly());
+        var jobDataReads = 0;
+        client.ImportJobData = _ => ++jobDataReads == 1 ? throw MalformedJobDataFailure(kind) : Text("jobdata_success.xml");
+        client.ImportJobStatusOf = _ => new ImportJobStatus(DateTimeOffset.UtcNow);
+
+        var thrown = await Assert.ThrowsAnyAsync<Exception>(() => service.ApplyAsync(EnvironmentUrl, "token", preview, CancellationToken.None));
+
+        Expect.True(thrown is RibbonImportFailedException or HttpRequestException or TimeoutException,
+            $"REQ-18 ({kind}): the parse failure must not escape as it is; the import is reported as unconfirmed with one of the documented failures. Thrown: <{thrown.GetType().Name}: {thrown.Message}>.");
+        Expect.Equal(2, client.ImportSolutionCalls.Count, $"REQ-18 ({kind}): the unpublished layer is reset by importing the pre-import diff after the unconfirmed import. Warnings: <{DescribeWarnings(warnings)}>.");
+        Expect.True(warnings.Warnings.Any(warning => warning.StartsWith("Nothing was published", StringComparison.Ordinal)), $"REQ-18 ({kind}): the user is told nothing was published and what became of the layer. Warnings: <{DescribeWarnings(warnings)}>.");
+        PublishAssertions.NothingPublished(client, $"REQ-18 ({kind}): nothing is published after an unconfirmed import.");
+    }
+
+    private static Exception MalformedJobDataFailure(string kind) => kind switch
+    {
+        "json" => new System.Text.Json.JsonException("'<' is an invalid start of a value."),
+        "format" => new FormatException("The job data could not be parsed."),
+        "invalid data" => new InvalidDataException("The job data is not the expected XML."),
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+    };
 
     // ---- Publish and read-back ----
 

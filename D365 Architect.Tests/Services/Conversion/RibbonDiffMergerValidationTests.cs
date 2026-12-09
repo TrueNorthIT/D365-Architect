@@ -383,6 +383,40 @@ public sealed class RibbonDiffMergerValidationTests
         AssertError(errors, "10 modify of a hidden button", Deactivate, "hidden");
     }
 
+    // REQ-17: a control this very file hides is as absent from the ribbon as one the live diff hides, so the same refusals apply within one file (error 3 / error 10).
+    // Today only the live diff's hides are consulted, so a file that hides Assign and also modifies it merges without error and writes a hide and an override that cancel each other.
+    // Code path: RibbonDiffBuilder.RibbonScope.BuildModify and anchor resolution must also treat this file's own `hide:` entries as hidden.
+    [Fact]
+    [Trait("Requirement", "REQ-17")]
+    public void Merge_AModifyOfAButtonTheSameFileHides_IsRefusedSayingItIsHidden()
+    {
+        var yaml = Definition(Form(hide: [Assign], modify: [new RibbonElementChange { Id = Assign, Label = Label("Allocate") }]));
+
+        var errors = ErrorsOf(yaml);
+
+        AssertError(errors, "10 modify of a button this file hides", Assign, "hidden");
+    }
+
+    [Theory]
+    [Trait("Requirement", "REQ-17")]
+    [InlineData("after")]
+    [InlineData("before")]
+    public void Merge_APlacementRelativeToAButtonTheSameFileHides_IsRefusedSayingItIsHidden(string anchorKey)
+    {
+        var button = new RibbonButton
+        {
+            Id = Extend,
+            Label = Label("Extend"),
+            After = anchorKey == "after" ? Save : null,
+            Before = anchorKey == "before" ? Save : null,
+            Command = Js("TnExample.extend", Library, Crm("PrimaryControl")),
+        };
+
+        var errors = ErrorsOf(Definition(Form(buttons: [button], hide: [Save])));
+
+        AssertError(errors, $"3 {anchorKey} a button this file hides", anchorKey, Save, "hidden");
+    }
+
     // REQ-17: "All are collected, and the import is refused with every reason listed."
     [Fact]
     [Trait("Requirement", "REQ-17")]

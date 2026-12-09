@@ -435,4 +435,123 @@ public sealed class ImportRibbonCommandTests : IDisposable
         Expect.Contains("qadsolution", console.Output, $"REQ-17 (28): and name the solution. Output: <{console.Output}>");
         Expect.True(gateway.Written.Count == 0, "REQ-17: nothing is written.");
     }
+
+    // ---- Ctrl+C reaches the write path ----
+
+    // docs/ribbon-design.md "Rollback" and the README: a cancellation (for example Ctrl+C) during the write is followed by a reset of the unpublished layer on a token of its own, and
+    // nothing is published. Program.cs must hand the command a token that Ctrl+C cancels (it calls app.RunAsync(args) with none today, and nothing listens for Console.CancelKeyPress);
+    // a real Ctrl+C can't be raised here, so this test cancels the token it hands the command tree instead. It proves the command tree carries the token down to ImportRibbonCommand's write
+    // and its reset. That Program wires Ctrl+C to such a token can not be tested without a seam in Program.cs (an injectable interrupt signal), which does not exist yet.
+    // Code path: Program.cs -> CommandApp.RunAsync(args, token) -> ImportRibbonCommand.ExecuteAsync -> ImportRunner -> RibbonImportService.ApplyAsync.
+    [Fact]
+    [Trait("Requirement", "REQ-18")]
+    public async Task RibbonImport_WhenTheTokenTheCommandIsGivenIsCancelledDuringTheWrite_ResetsTheUnpublishedLayerOnATokenOfItsOwnAndPublishesNothing()
+    {
+        using var console = new ConsoleHarness();
+        using var cancellation = new CancellationTokenSource();
+        var (host, gateway) = Create(fakeGateway =>
+        {
+            fakeGateway.LiveDiff = LiveDiffBasic();
+            fakeGateway.EffectiveIncludesLiveDiff = true;
+            fakeGateway.OnWriteStarted = attempt =>
+            {
+                if (attempt == 1)
+                {
+                    cancellation.Cancel();
+                }
+            };
+        });
+
+        var escaped = await Record.ExceptionAsync(() => host.RunAsync(console, cancellation.Token, "ribbon", "import", "--input", WriteYaml(ExtendOnly()), "--yes"));
+
+        Expect.Equal(2, gateway.WriteAttempts.Count, $"REQ-18: the cancelled write should be followed by a reset of the unpublished layer. Escaped: <{escaped?.GetType().Name}>. Output: <{console.Output}>");
+        Expect.True(!gateway.WriteAttempts[1].TokenWasCancelled && gateway.WriteAttempts[1].Succeeded, "REQ-18: the reset runs on a token that is not cancelled, so it completes after Ctrl+C.");
+        Expect.True(XNode.DeepEquals(gateway.WriteAttempts[1].Diff, LiveDiffBasic()), "REQ-18: the reset writes exactly the diff the table had before the import.");
+        PublishAssertions.NothingPublished(host.Client, "REQ-18: nothing is published after a cancelled write.");
+    }
+
+    // ---- The plan names fragments by identity, not by merge key ----
+
+    // REQ-14: a live diff that holds an in-place override of Assign (relabelled) and a moved copy of Assign has two different fragments with the merge key CustomAction:<Assign>.
+    // A file that changes the override and (with --allow-removals) drops the move changes one and removes the other; the printed plan must tell the two lines apart by what they name,
+    // not only by their "*" and "- remove" prefixes, or the user can't tell which Assign fragment is going.
+    // Code path: ImportRibbonCommand.PrintChanges printing RibbonPlanItem.FragmentKey, which RibbonMergeEngine sets from RibbonFragment.Key (not RibbonFragment.Identity).
+    [Fact]
+    [Trait("Requirement", "REQ-14")]
+    public async Task RibbonImport_ChangingAnOverrideAndRemovingAMovedCopyOfOneControl_PrintsDistinguishableLinesForTheTwoFragments()
+    {
+        var overrideOfAssign = new XElement("CustomAction", new XAttribute("Id", $"{Assign}.Override.CustomAction"), new XAttribute("Location", Assign), new XAttribute("Sequence", "33"),
+            new XElement("CommandUIDefinition", ButtonOfAssign(button => button.SetAttributeValue("LabelText", "Reassign"))));
+        var hideOfAssign = new XElement("HideCustomAction", new XAttribute("HideActionId", $"{Assign}.Hide"), new XAttribute("Location", Assign));
+        var movedCopyOfAssign = new XElement("CustomAction", new XAttribute("Id", $"{Assign}.Moved.CustomAction"), new XAttribute("Location", SaveControlsLocation), new XAttribute("Sequence", "25"),
+            new XElement("CommandUIDefinition", ButtonOfAssign(button => button.SetAttributeValue("Sequence", "25"))));
+        var live = EmptyDiff();
+        live.Element("CustomActions")!.Add(movedCopyOfAssign, overrideOfAssign, hideOfAssign);
+        using var console = new ConsoleHarness();
+        var (host, _) = Create(fakeGateway =>
+        {
+            fakeGateway.LiveDiff = live;
+            EffectiveFollowsTheLiveDiff(fakeGateway);
+        });
+        var yaml = Definition(RibbonFixtures.Form(modify: [new RibbonElementChange { Id = Assign, Label = Label("Allocate") }]));
+
+        var exitCode = await Run(host, console, yaml, "--whatif", "--allow-removals");
+
+        Expect.Equal(0, exitCode, $"REQ-14: the preview should succeed. Output: <{console.Output}>");
+        var lines = console.Output.Split('\n').Select(line => line.Trim()).ToList();
+        var changedLines = lines.Where(line => line.StartsWith("* ", StringComparison.Ordinal) && line.Contains(Assign, StringComparison.Ordinal)).ToList();
+        var removedLines = lines.Where(line => line.StartsWith("- remove ", StringComparison.Ordinal) && line.Contains(Assign, StringComparison.Ordinal) && !line.Contains("HideCustomAction", StringComparison.Ordinal)).ToList();
+        Expect.Equal(1, changedLines.Count, $"REQ-14: the changed override of Assign should be one '*' line. Output: <{console.Output}>");
+        Expect.Equal(1, removedLines.Count, $"REQ-14: the removed moved copy of Assign should be one '- remove' line. Output: <{console.Output}>");
+
+        // What each line names: the line without its action marker and without the annotations the command adds after it (the owner, the "live, not in the file" note).
+        var changedName = changedLines[0]["* ".Length..].Replace($" (modify {Assign})", "", StringComparison.Ordinal).Trim();
+        var removedName = removedLines[0]["- remove ".Length..].Replace(" (live, not in the file)", "", StringComparison.Ordinal).Trim();
+        Expect.True(changedName != removedName,
+            $"REQ-14: the changed fragment (the in-place override) and the removed one (the moved copy) are different fragments of Assign, so the two lines must name them differently. Both name <{changedName}>.");
+    }
+
+    private static XElement ButtonOfAssign(Action<XElement> change)
+    {
+        var copy = new XElement(Effective().FindControl(Assign)!.Value.Control.Element);
+        copy.SetAttributeValue("SolutionUniqueName", null);
+        change(copy);
+        return copy;
+    }
+
+    // ---- A malformed import job read after the import was sent ----
+
+    // The import was sent but the read of its job's data comes back malformed: the outcome is unknown. The command reports a failure (exit code 1) with the documented warning that
+    // nothing was published, and no raw JsonException, FormatException or InvalidDataException escapes. Through the real gateway over FakeDataverseClient.
+    // Code path: RibbonSolutionGateway.WriteTableRibbonAsync -> RibbonImportService.ApplyAsync (catch) -> ImportRunner.TryReport / ImportRibbonCommand.FormatDomainException.
+    [Theory]
+    [Trait("Requirement", "REQ-18")]
+    [InlineData("json")]
+    [InlineData("format")]
+    [InlineData("invalid data")]
+    public async Task RibbonImport_WhenTheImportJobDataCannotBeParsedAfterTheImportWasSent_FailsWithAClearMessageAndPublishesNothing(string kind)
+    {
+        using var console = new ConsoleHarness();
+        var client = ClientServingTheFixtureTable();
+        var jobDataReads = 0;
+        client.ImportJobData = _ => ++jobDataReads == 1
+            ? throw (kind switch
+            {
+                "json" => new System.Text.Json.JsonException("'<' is an invalid start of a value."),
+                "format" => new FormatException("The job data could not be parsed."),
+                _ => new InvalidDataException("The job data is not the expected XML."),
+            })
+            : Text("jobdata_success.xml");
+        client.ImportJobStatusOf = _ => new ImportJobStatus(DateTimeOffset.UtcNow);
+        var host = new RibbonCliHost { Client = client };
+        var exitCode = -1;
+
+        var escaped = await Record.ExceptionAsync(async () => exitCode = await Run(host, console, ExtendOnly(), "--yes"));
+
+        Expect.True(escaped is null, $"REQ-18 ({kind}): no raw exception may escape the command. Escaped: <{escaped?.GetType().Name}: {escaped?.Message}>.");
+        var output = System.Text.RegularExpressions.Regex.Replace(console.Output, @"\s+", " ");
+        Expect.Equal(1, exitCode, $"REQ-18 ({kind}): an import that can't be confirmed fails the command. Output: <{console.Output}>");
+        Expect.Contains("Nothing was published", output, $"REQ-18 ({kind}): the documented warning says nothing was published and what became of the unpublished layer. Output: <{console.Output}>");
+        PublishAssertions.NothingPublished(client, $"REQ-18 ({kind}): nothing is published after an unconfirmed import.");
+    }
 }

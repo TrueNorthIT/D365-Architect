@@ -68,7 +68,13 @@ internal sealed class RibbonCliHost
         return (ServiceCollection)services;
     }
 
-    public async Task<int> RunAsync(ConsoleHarness console, params string[] args)
+    public Task<int> RunAsync(ConsoleHarness console, params string[] args) => RunAsync(console, CancellationToken.None, args);
+
+    /// <summary>
+    /// As <see cref="RunAsync(ConsoleHarness, string[])"/>, handing <paramref name="cancellationToken"/> to the command app the way <c>Program.cs</c> should hand it the token that Ctrl+C cancels.
+    /// A real Ctrl+C can't be raised in a test, so a test cancels its own source instead; what that proves is that the command tree carries the token down to the write and its reset.
+    /// </summary>
+    public async Task<int> RunAsync(ConsoleHarness console, CancellationToken cancellationToken, params string[] args)
     {
         var app = new CommandApp(new TypeRegistrar(Register(new ServiceCollection())));
         app.Configure(config =>
@@ -78,6 +84,6 @@ internal sealed class RibbonCliHost
             CommandAppConfiguration.Configure(config);
         });
 
-        return await app.RunAsync(args);
+        return await app.RunAsync(args, cancellationToken);
     }
 }

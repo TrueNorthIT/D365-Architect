@@ -602,6 +602,80 @@ public sealed class RibbonDiffMergerMappingTests
         Expect.True(result.Warnings.Count == 0, $"REQ-16: an unchanged shared rule override should not warn again. Warnings: <{string.Join(" | ", result.Warnings)}>.");
     }
 
+    // ---- The same warning for a command defined inline, under a control: it replaces a shared command for every control that uses it just as a top-level `commands:` entry does ----
+
+    // Mscrm.SavePrimary is used by the platform's Save button (Mscrm.Form.tn_example.Save) in the form ribbon. Giving it an `id` and a function under a control
+    // overrides it for that button too.
+    private const string SharedSaveCommand = "Mscrm.SavePrimary";
+    private const string ControlUsingTheSharedSaveCommand = "Mscrm.Form.tn_example.Save";
+
+    private static RibbonCommand InlineOverrideOfTheSharedSaveCommand() => new() { Id = SharedSaveCommand, Function = "TnExample.save", Library = Library, Parameters = [Crm("PrimaryControl")] };
+
+    private static void ExpectTheSharedCommandWarning(RibbonMergeResult result, string requirement, string where)
+    {
+        Expect.True(result.Errors.Count == 0, $"{requirement} ({where}): an inline override of a shared command is a warning, not an error. Errors: <{Describe(result.Errors)}>.");
+        Expect.True(result.HasChanges, $"{requirement} ({where}): the import adds the command, so it has changes. Plan: <{string.Join(" | ", result.Plan.Select(item => $"{item.Action} {item.FragmentKey}"))}>.");
+        var warning = WarningsAbout(result, SharedSaveCommand);
+        Expect.True(warning.Length > 0, $"{requirement} ({where}): expected a warning naming the shared command {SharedSaveCommand}, as a top-level `commands:` entry gets. Plan: <{string.Join(" | ", result.Plan.Select(item => $"{item.Action} {item.FragmentKey}"))}>. Warnings: <{string.Join(" | ", result.Warnings)}>.");
+        Expect.Contains(ControlUsingTheSharedSaveCommand, warning, $"{requirement} ({where}): the warning should list the other control that uses the command.");
+    }
+
+    // REQ-9: "Overriding a command other controls share warns, listing them": a `modify` whose `command:` defines an existing command id inline.
+    // Code path: RibbonDiffBuilder.BuildCommand called from RibbonScope.BuildModify; the warning today lives only in BuildTopLevelCommand.
+    [Fact]
+    [Trait("Requirement", "REQ-9")]
+    public void Merge_AModifyThatDefinesASharedCommandInline_WarnsListingTheControlsThatUseIt()
+    {
+        var result = Merge(Definition(Form(modify: [new RibbonElementChange { Id = Assign, Command = InlineOverrideOfTheSharedSaveCommand() }])));
+
+        ExpectTheSharedCommandWarning(result, "REQ-9", "modify");
+    }
+
+    // REQ-9: the same for a new button whose `command:` defines an existing command id inline.
+    // Code path: RibbonDiffBuilder.BuildCommand called from RibbonScope.BuildButton.
+    [Fact]
+    [Trait("Requirement", "REQ-9")]
+    public void Merge_ANewButtonThatDefinesASharedCommandInline_WarnsListingTheControlsThatUseIt()
+    {
+        var result = Merge(Definition(Form(buttons: [new RibbonButton { Id = "tn.tn_example.Form.Mine", Label = Label("Mine"), Group = SaveGroup, Command = InlineOverrideOfTheSharedSaveCommand() }])));
+
+        ExpectTheSharedCommandWarning(result, "REQ-9", "new button");
+    }
+
+    // REQ-9: the same for a menu item of a new flyout.
+    // Code path: RibbonDiffBuilder.BuildCommand called from RibbonScope for a flyout's `items`.
+    [Fact]
+    [Trait("Requirement", "REQ-9")]
+    public void Merge_AMenuItemThatDefinesASharedCommandInline_WarnsListingTheControlsThatUseIt()
+    {
+        var flyout = new RibbonButton
+        {
+            Id = "tn.tn_example.Form.Flyout",
+            Type = "flyout",
+            Label = Label("Flyout"),
+            Group = SaveGroup,
+            Items = [new RibbonMenuItem { Id = "tn.tn_example.Form.Flyout.Item", Label = Label("Item"), Command = InlineOverrideOfTheSharedSaveCommand() }],
+        };
+
+        var result = Merge(Definition(Form(buttons: [flyout])));
+
+        ExpectTheSharedCommandWarning(result, "REQ-9", "menu item");
+    }
+
+    // REQ-16: as for a top-level command, an inline override that is already live and unchanged is no change, so it doesn't warn again. Regression guard for the fix above.
+    [Fact]
+    [Trait("Requirement", "REQ-16")]
+    public void Merge_ReimportingAnUnchangedInlineOverrideOfASharedCommand_DoesNotWarn()
+    {
+        var yaml = Definition(Form(modify: [new RibbonElementChange { Id = Assign, Command = InlineOverrideOfTheSharedSaveCommand() }]));
+        var live = MergeOk(yaml);
+
+        var result = Merge(yaml, live, effectives: EffectivesAfter(yaml, live));
+
+        Expect.True(result.Errors.Count == 0 && !result.HasChanges, $"REQ-16: the same file again is no change. Errors: <{Describe(result.Errors)}>. Plan: <{string.Join(" | ", result.Plan.Select(item => $"{item.Action} {item.FragmentKey}"))}>.");
+        Expect.True(result.Warnings.Count == 0, $"REQ-16: an unchanged inline override of a shared command should not warn again. Warnings: <{string.Join(" | ", result.Warnings)}>.");
+    }
+
     // Microsoft Learn (define-ribbon-display-rules): a value rule in a subGrid display rule doesn't work for updated subgrids, so the import warns. Regression guard.
     // Code path: RibbonDiffBuilder.BuildCondition (the isSubGrid branch for a Value condition in a display rule).
     [Fact]
