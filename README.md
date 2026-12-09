@@ -809,11 +809,27 @@ scope. The file shape, mapping rules and validation errors are in
 [`docs/examples/tn_example.ribbon.yml`](docs/examples/tn_example.ribbon.yml).
 Every `ribbon` command needs `auth login` first.
 
+The `ribbon` commands are for building ribbons in development environments.
+They aren't a deployment tool: to move a ribbon to test or production, ship
+the table in a solution (`--solution` makes the ribbon part of one).
+
 There is no Web API read or write for a table's ribbon diff, so `export` and
 `import` go through a temporary unmanaged solution named `tn_ribbon_<8 hex>`,
-which is always deleted afterwards. It is created under the Default
-solution's publisher; the publisher makes no difference to the ribbon that is
-read or written. Both commands see the **published** diff only.
+which is deleted afterwards. If the delete fails, a warning names the
+solution so it can be deleted by hand; deleting it doesn't change the table.
+It is created under the Default solution's publisher; the publisher makes no
+difference to the ribbon that is read or written.
+
+Both commands work from the **published** ribbon only. An import replaces
+the table's whole unmanaged ribbon layer, so unpublished ribbon edits (from
+the ribbon workbench, another tool, or `--no-publish`) are overwritten:
+publish the table first. Published changes made by other tools are kept,
+unless the preview lists them as `~ would remove` and you remove them with
+`--allow-removals`.
+
+Two imports of the same table at once: Dataverse refuses the second, which
+fails and resets as any failed import does. Imports one after another that
+were each previewed against an older published ribbon: the last one wins.
 
 #### `ribbon list`
 
@@ -865,24 +881,37 @@ d365architect ribbon import --input account.ribbon.yml --whatif
 
 Before anything is written it prints the plan (`+` add, `*` change,
 `- remove`, `~ would remove`), any warnings, and a line diff of the live and
-merged diff. Overriding a command or rule that other controls share is a
-warning listing those controls, not a block. A file with validation errors is
-refused with every reason and its YAML path, and nothing is written. Then
-you're asked to confirm (`--yes` skips the question, `--whatif` stops after
-the diff). A second import of the same file reports "No changes".
+merged diff. Adding or changing a command or rule that other controls share
+is a warning listing those controls, not a block. A file with validation
+errors is refused with every reason and its YAML path, and nothing is
+written. Then you're asked to confirm (`--yes` skips the question, `--whatif`
+stops after the diff). A second import of the same file reports "No changes".
+
+The CLI checks what the file itself defines: its commands, rule references,
+anchors and targets. References inside `raw` entries (`Location` targets,
+`$LocLabels:`) are left to Dataverse, which rejects a broken one on import.
 
 After a successful import the table is published and its diff read back:
 Dataverse accepts a diff it can't use (for example one that fails the ribbon
 schema) with a success and applies nothing, and the read-back is what catches
 that. A failed import is reported with Dataverse's reason and is never
-published; the table's unpublished layer is reset to the diff it had before.
+published. The table's unpublished layer is then reset to the published diff
+read at preview. If the import timed out or was cancelled and its job can't be
+confirmed as finished within 5 minutes, there is no reset: a warning says the
+unpublished layer may have changed, and to run `ribbon import` again before
+publishing anything.
+
+With `--solution`, if adding the table to the solution fails after the
+ribbon was written, a warning says the ribbon was written but not published,
+the error is reported and the exit code is 1. Run `ribbon import` again, or
+publish the table.
 
 | Option             | Description                                                                | Required |
 |--------------------|------------------------------------------------------------------------------|----------|
 | `-i, --input`      | Path to the `*.ribbon.yml` file                                              | Yes      |
 | `-s, --solution`   | Solution the ribbon becomes part of: the table is added to it without its subcomponents when it isn't in it yet. A table in it as a shell is refused | No |
 | `-y, --yes`        | Skip the confirmation prompt                                                 | No       |
-| `--whatif`         | Only show the plan and diff; never prompt or write                           | No       |
+| `--whatif`         | Only show the plan and diff; never prompt or change the table's ribbon. The preview still creates and deletes a temporary solution, so it needs those privileges | No |
 | `--no-publish`     | Write but don't publish                                                      | No       |
 | `--allow-removals` | Remove live customisations the file doesn't mention instead of keeping them | No       |
 
@@ -996,7 +1025,7 @@ d365architect solution import --input ./examplesolution --solution examplesoluti
 | `-y, --yes`                  | Skip both confirmation prompts (create tables, import changes) and go ahead immediately | No |
 | `-t, --table`                | Limit the import to this table's table/view/form/ribbon/security files (folder name, case-insensitive; repeatable). Skips `choices.yml` and the role files. Errors on a name with no folder | No |
 | `--verbose`                  | Also print "No changes" for every unchanged asset (silent by default)    | No       |
-| `--whatif`                   | Only show each changed asset's diff/plan — never prompt and never write anything | No       |
+| `--whatif`                   | Only show each changed asset's diff/plan — never prompt and never change anything. A ribbon file's preview still creates and deletes a temporary solution | No       |
 | `--no-transaction`           | For every table import: send column create/update one request at a time instead of as a single atomic Dataverse changeset | No |
 | `--allow-schema-violations`  | For every form import: proceed even if the rebuilt FormXML has a schema violation Dataverse might reject outright | No |
 | `--allow-removals`           | For every form import: remove what's live but missing from the YAML instead of keeping it. For every ribbon file: remove live ribbon customisations of the table the file doesn't mention. For every security and role file: remove a privilege the role holds live but the file leaves out or sets to `None` | No |
@@ -1010,7 +1039,7 @@ files that changed are printed (unchanged ones are silent unless `--verbose`),
 then you're asked once — "Import N changes?" — and yes applies them all, in
 the order above. Each change is published as its own import command would
 (`--no-publish` turns publishing off for all of them). `--yes` skips both
-prompts; `--whatif` prints the diffs and never prompts or writes. The run ends
+prompts; `--whatif` prints the diffs and never prompts or changes anything (a ribbon file's preview still creates and deletes a temporary solution). The run ends
 with a summary, e.g. `5 changed, 55 unchanged, 0 failed`. `--solution` is
 forwarded to every table create, table import, choice import, view import and
 form import as their own `--solution`, so any brand-new column/lookup

@@ -75,7 +75,7 @@ injection, and defines a nested `Settings : CommandSettings` with
 | `form` | `export`, `build-xml`, `import` | `Commands/Form/ExportFormCommand.cs`, `BuildFormXmlCommand.cs`, `ImportFormCommand.cs` |
 | `choice` | `export`, `import` | `Commands/Choice/ExportChoiceCommand.cs`, `ImportChoiceCommand.cs` |
 | `security` | `export`, `import` | `Commands/Security/ExportSecurityCommand.cs`, `ImportSecurityCommand.cs` (shared preview: `SecurityFilePreviewer.cs`) |
-| `ribbon` | `list`, `export`, `import` | `Commands/Ribbon/ListRibbonCommand.cs`, `ExportRibbonCommand.cs`, `ImportRibbonCommand.cs` |
+| `ribbon` | `list`, `export`, `import`, `regenerate-metadata` | `Commands/Ribbon/ListRibbonCommand.cs`, `ExportRibbonCommand.cs`, `ImportRibbonCommand.cs`, `RegenerateRibbonMetadataCommand.cs` |
 | `solution` | `export`, `import` | `Commands/Solution/ExportSolutionCommand.cs`, `ImportSolutionCommand.cs` |
 | `schema` | `export`, `configure-vscode` | `Commands/Schema/ExportSchemaCommand.cs`, `ConfigureVsCodeCommand.cs` |
 

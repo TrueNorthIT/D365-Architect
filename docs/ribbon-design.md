@@ -1,8 +1,8 @@
 # Ribbon asset: design contract
 
-Status: **implemented.** Every behaviour below is what the implementation does. Anything
-Microsoft Learn does not confirm was settled by a live spike on 2026-12-07 (see each entry
-under [Open questions](#open-questions)): `tabs:` rejected, moves as hide + same-id copy, a
+Status: **implemented.** This document describes what the implementation does. Where it relies
+on Dataverse behaviour Microsoft Learn does not confirm, a live spike on 2026-12-07 settled it
+(see each entry under [Open questions](#open-questions)): `tabs:` rejected, moves as hide + same-id copy, a
 generated no-op command for a flyout/split without one, no `EntityInfo` in the import package,
 the import result rule and the read-back, and `--solution` membership.
 
@@ -33,20 +33,25 @@ Requirement ids (REQ-1 to REQ-20) are the agreed requirements. Each is cited whe
 
 | Piece | File |
 |---|---|
-| YAML model | `D365 Architect/Services/Conversion/Models/RibbonDefinition.cs`, `RibbonButton.cs`, `RibbonGroup.cs`, `RibbonElementChange.cs`, `RibbonCommand.cs`, `RibbonLabel.cs`, `RibbonRule.cs`, `RibbonRawCustomizations.cs`, `RibbonVocabulary.cs` |
+| YAML model | `D365 Architect/Services/Conversion/Models/RibbonDefinition.cs` (also `RibbonLocations`), `RibbonButton.cs`, `RibbonGroup.cs`, `RibbonElementChange.cs`, `RibbonCommand.cs`, `RibbonLabel.cs`, `RibbonRule.cs`, `RibbonRawCustomizations.cs`, `RibbonVocabulary.cs` |
 | YAML text | `Services/Conversion/RibbonYaml.cs` (`RibbonYamlSerializer`, `RibbonYamlDeserializer`) |
 | Effective ribbon parser (pure) | `Services/Conversion/EffectiveRibbon.cs` (`EffectiveRibbonParser`, `EffectiveRibbon*` records) |
 | Sequence calculator (pure) | `Services/Conversion/RibbonSequenceCalculator.cs` |
-| Builder/merger, reader, validator (pure) | `Services/Conversion/RibbonDiffMerger.cs` (`IRibbonDiffMerger`, `IRibbonDiffReader`, `RibbonDiffValidator`) |
+| Merger, reader and validator entry points (pure) | `Services/Conversion/RibbonDiffMerger.cs` (`IRibbonDiffMerger`, `IRibbonDiffReader`, `RibbonDiffValidator`, the merge records) |
+| YAML → fragments, with validation (pure) | `Services/Conversion/RibbonDiffBuilder.cs` (commands, rules, labels, the live diff index), `RibbonDiffBuilder.Scope.cs` (one ribbon's groups, buttons, hides and modifies) |
+| Fragments, keys and identities (pure) | `Services/Conversion/RibbonDiffFragments.cs` |
+| Merge into the live diff (pure) | `Services/Conversion/RibbonMergeEngine.cs` |
+| Live diff → YAML (pure) | `Services/Conversion/RibbonDiffReading.cs` |
 | Solution package handling (pure) | `Services/Conversion/RibbonSolutionPackage.cs` |
 | Dataverse orchestration | `Services/Conversion/IRibbonSolutionGateway.cs`, `RibbonSolutionGateway.cs` |
 | Import/export services | `Services/Conversion/IRibbonImportService.cs`, `RibbonImportService.cs`, `RibbonExportService.cs` |
-| HTTP calls | `IDataverseClient` "Ribbons" section; `Services/Dataverse/DataverseClient.Ribbon.cs`; `FakeDataverseClient` in the tests |
-| Commands | `Commands/Ribbon/ListRibbonCommand.cs`, `ExportRibbonCommand.cs`, `ImportRibbonCommand.cs`, `RibbonCommands.cs` |
+| Warnings | `Services/Conversion/IRibbonWarningReporter.cs`; `Commands/Ribbon/ConsoleRibbonWarningReporter.cs` |
+| HTTP calls | `IDataverseClient` "Ribbons" section; `Services/Dataverse/DataverseClient.Ribbon.cs`, `RibbonDataverseTypes.cs`; `FakeDataverseClient` in the tests |
+| Commands | `Commands/Ribbon/ListRibbonCommand.cs`, `ExportRibbonCommand.cs`, `ImportRibbonCommand.cs`, `RegenerateRibbonMetadataCommand.cs`, `RibbonCommands.cs` |
 
 The pure pieces take and return `XElement`/records and never call Dataverse. Everything
 that talks to Dataverse goes through `IRibbonSolutionGateway` over `IDataverseClient`, and
-every request goes through `DataverseClient`'s private `SendAsync(request, timeout, ct)`.
+every request goes through `DataverseClient`'s private `SendAsync(request, timeout, cancellationToken)`.
 
 ## YAML shape
 
@@ -149,9 +154,12 @@ There are two forms:
 - **One button.** `modify: [{id: <button>, command: <id or definition>}]` points that control at
   another command.
 - **Every button sharing the command.** A top-level `commands:` entry with the existing
-  command's id replaces that command. Import prints a warning listing every other control in
-  the effective ribbons that uses it (decision 3). The same applies to `rules:` entries with
-  an existing rule id.
+  command's id replaces that command. When the import adds or changes such a command, it
+  prints a warning listing every control in the effective ribbons that uses it (decision 3);
+  re-importing it unchanged gives no warning. A `rules:` entry with an existing rule id works
+  the same way: the warning names the commands that use the rule and the controls that use
+  those commands. A file with top-level `commands:` or `rules:` reads all three effective
+  ribbons for this, whichever ribbons it names.
 
 ### REQ-10 and REQ-11: relabel, re-icon, move
 
@@ -166,7 +174,14 @@ modify:
 `after`/`before` move the control within the anchor's group. `group` (with optional
 `sequence`) moves it to another group on the same ribbon. Both kinds of move are written as
 hide + copy (see the mapping table), because an in-place override with a new `Sequence` does
-not reorder the control (open question 7).
+not reorder the control (open question 7). A move to a group or anchor on another ribbon is
+refused (error 24).
+
+A control can have both an in-place override and a moved copy in one live diff (for example
+from a raw fragment or another tool). The two share a merge key but are separate fragments
+(see "Merge algorithm"), and a `modify` starts from its own previous copy: a move from the
+live moved copy, an override from the live override, and either from the effective ribbon's
+element when the live diff has neither.
 
 ### REQ-12: groups, tabs, flyout and split
 
@@ -317,9 +332,12 @@ question 7), so every placement change is written as hide + copy.
 
 **Siblings hidden or moved by the live diff.** `RetrieveEntityRibbon` applies the live diff:
 an element hidden by a live `HideCustomAction` is absent from its output, and a moved element
-appears only at its new place (live). So "target not found" checks (errors 3 and 10) must
-also accept an id that the live diff hides or moves, and the base copy for such an element is
-the live diff's copy.
+appears only at its new place (live). So a moved element is found at its new place, and the
+base copy for it is the live diff's copy. A control the live diff hides without moving it is
+not on the ribbon, so it can't be an `after`/`before` anchor (error 3) or a `modify` target
+(error 10): both are refused with a message saying it is hidden, and to place relative to a
+visible control or remove the hide first. `hide` of an id the live diff already hides is
+accepted, and keeps the live hide.
 
 ## Merge algorithm
 
@@ -342,27 +360,37 @@ So import must merge the YAML into the live diff, and never write the YAML alone
    | `TabDisplayRule` | `TabCommand` |
    | `MaxSize`/`Scale` CustomAction | `GroupId` |
 
-   `raw` entries are keyed the same way.
-3. **Match** against the live diff by key. A matched fragment is replaced only if the rebuilt
-   one is not XML-equivalent (whitespace-normalised `XNode.DeepEquals`). Dataverse stores each
+   `raw` entries are keyed the same way. An in-place override of a control and a moved copy
+   of it both key to the control's id, so a fragment also has an **identity**: its key, plus
+   whether it is a `CustomAction` overriding in place (`Location` not ending `._children`).
+   The override and the moved copy have different identities. Two YAML fragments with one
+   identity are a duplicate id (error 8).
+3. **Match** against the live diff by identity. Each live fragment is claimed at most once
+   (by reference, so two live fragments with one identity are claimed separately): a YAML
+   fragment claims an equivalent live fragment with its identity, else one of the same element
+   and `Location`, else the first. A claimed fragment is replaced only if the rebuilt one is
+   not XML-equivalent (whitespace-normalised `XNode.DeepEquals`). Dataverse stores each
    section sorted by id (live: `CustomActions` by `Id`/`HideActionId` interleaved, and
    `CommandDefinitions` and `LocLabels` by `Id`), so the merged diff is written in that order
-   too, and order never counts as a change. Two live fragments can share a key (an in-place
-   override of a control and a moved copy of it both key to the control's id). A YAML fragment
-   then replaces one of them: an equivalent one, else one of the same element and `Location`,
-   else the first.
+   too, and order never counts as a change.
 4. **Unclaimed** live fragments are kept and reported as `KeptNotInYaml` ("~ would remove"),
-   or removed with `--allow-removals` (see [Removal semantics](#removal-semantics)). A live
-   fragment that shares its key with the one a YAML fragment replaced is unclaimed too.
-5. **Validate**:
-   - references after the merge (every `Command`, rule ref, `$LocLabels:` and Location target resolves in the merged diff or the effective ribbon);
-   - generated fragments against `RibbonEntityDiffXmlType` using `FormXmlValidator`'s schema set (`RibbonDiffValidator`).
+   or removed with `--allow-removals` (see [Removal semantics](#removal-semantics)).
+5. **Validate**. The CLI checks the references the YAML defines: the commands and rule refs of
+   structured entries (errors 12 and 13), the anchors, groups and targets of placements,
+   hides and modifies against the effective ribbon (errors 3, 5, 10 and 24), and, with
+   `--allow-removals`, references to a fragment being removed (error 22). It checks every
+   fragment the YAML gives, raw ones included, against `RibbonEntityDiffXmlType` using
+   `FormXmlValidator`'s schema set (`RibbonDiffValidator`, error 27).
+
+   Everything else is left to Dataverse: `Location` targets and `$LocLabels:` references in
+   raw fragments, and what raw contents refer to. Dataverse rejects a broken reference on
+   import (open question 4), and the automatic reset then restores the unpublished layer (see
+   [Table diff (write)](#table-diff-write)).
 
    Live fragments are not schema-checked, because Dataverse accepted them already. **Raw
-   fragments are schema-checked too**: live, a diff that fails the XSD (an unknown element)
+   fragments are schema-checked**: live, a diff that fails the XSD (an unknown element)
    imports with `succeeded="success"` and changes nothing, so Dataverse gives no error to rely
-   on (open question 4). `$LocLabels:` references resolve against the merged diff only:
-   `RetrieveEntityRibbon` output has no `LocLabels` (open question 13).
+   on (open question 4).
 6. **Result**: `MergedDiff`, `ComparableLiveDiff` (the live diff normalised the same way, for
    the printed diff), `HasChanges`, `Plan` (Add/Change/Remove/KeptNotInYaml per key),
    `Warnings`, and `Errors`. Any error blocks the import.
@@ -383,14 +411,21 @@ Whitespace-normalised, order-insensitive equivalence is therefore enough.
 `IRibbonDiffReader.Read(table, diff)` needs only the diff. It never needs the effective ribbon.
 
 - A fragment becomes structured YAML only if `Build(Read(fragment))` is XML-equivalent to
-  the fragment. Otherwise it goes verbatim to `raw` (raw passthrough). This guarantees
-  export, then import, changes nothing.
+  the fragment. Otherwise it goes verbatim to `raw` (raw passthrough). Each live fragment is
+  claimed once, by reference, so two fragments that share a key (an override and a moved copy
+  of one control) are both exported. So export, then import, changes nothing, provided no two
+  live fragments have the same identity (see "Merge algorithm" step 2); if two do, both are
+  written and the import refuses the file as a duplicate id.
 - Placement is exported as `group` + `sequence`, never `before`/`after`. The diff stores
   only sequences.
-- A `modify` entry exports every modelled attribute the override copy sets. The reader has no
-  effective ribbon to compare against, so unchanged attributes appear too. On import, the base
-  element for a `modify` is the live diff's copy if there is one, else the
-  effective ribbon's element.
+- A `modify` entry for an in-place override or a moved copy exports every modelled attribute
+  the copy has: `label`, `toolTipTitle`, `toolTip`, `alt`, `icon`, `largeIcon`, `modernImage`
+  and `command`. The reader has no effective ribbon to compare against, so unchanged
+  attributes appear too. On import, the base element for a `modify` is the live diff's copy if
+  there is one, else the effective ribbon's element. So in an environment whose diff has no
+  copy yet, the entry rebuilds the copy from that environment's element plus the exported
+  attributes: an attribute the model doesn't cover, or a modelled attribute the copy removed,
+  doesn't travel.
 - A label exports in the form the diff has: a literal string, or a LocLabel map (a
   one-language map stays a map).
 - Templates pass through unchanged. `raw.templates` is written only when it is not the
@@ -403,11 +438,13 @@ Whitespace-normalised, order-insensitive equivalence is therefore enough.
   `solution import` follows the same rule.
 - A fragment that is removed but still referenced (a command still used by a kept button,
   for example) is an error.
-- **HideCustomAction caveat.** Learn says a `HideCustomAction` cannot be removed by a patch.
-  It recommends hiding with the display rules `Mscrm.HideOnModern` +
-  `Mscrm.ShowOnlyOnModern` instead. REQ-8 asks for hide, so this design keeps
-  `HideCustomAction`. Live, importing an unmanaged diff without a `HideCustomAction` and
-  publishing removes it (open question 14), so the caveat is for managed patches only.
+- **HideCustomAction caveat.** Learn says a managed solution patch can't remove a
+  `HideCustomAction`, and recommends hiding with the display rules `Mscrm.HideOnModern` +
+  `Mscrm.ShowOnlyOnModern` instead. That applies only to hides shipped in managed
+  solutions. This tool works on the table's unmanaged layer, where removing the hide (leaving
+  it out of the file and importing with `--allow-removals`) restores the button, live (open
+  question 14). Hiding a button that a managed solution adds works too. REQ-8 asks for hide,
+  so this design keeps `HideCustomAction`.
 - **Removal is real.** Live, the imported diff replaces the whole stored diff once published:
   fragments left out of the import were gone after publish.
 
@@ -419,13 +456,20 @@ listed and its YAML path.
 1. `ribbon` is not form, homeGrid or subGrid.
 2. A ribbon is listed twice.
 3. `after`/`before` target not found, for example: "button Mscrm.Nonexistent not found on the form ribbon".
+   A target the table's live diff hides (without moving it) is refused with its own message:
+   "button X is hidden by this table's ribbon (a hide in its live diff), and a hidden control
+   isn't on the form ribbon to place against. Place it relative to a visible button, or remove
+   the hide first."
 4. A new control does not have exactly one of `before`/`after`/`group`.
 5. `group`/`tab` not found on that ribbon.
 6. No sequence gap between the neighbours: give `sequence` explicitly.
-7. `sequence` not positive.
-8. Duplicate id within the file.
+7. `sequence` not positive, on a button, a group or a flyout/split menu item.
+8. Duplicate id within the file: two entries giving fragments with one identity, or a
+   top-level command listed twice.
 9. A new id collides with an element in the effective ribbon.
-10. `hide`/`modify` target not found.
+10. `hide`/`modify` target not found. A `modify` of a control the live diff hides (without
+    moving it) is refused saying it is hidden and to remove the hide first. `hide` of an
+    already hidden id is accepted.
 11. `modify` targets one of this table's own custom controls. Edit its `buttons:` entry instead.
 12. Command reference not found.
 13. Rule `ref` not found.
@@ -439,17 +483,41 @@ listed and its YAML path.
 21. A flyout/split without `items`, or `items` on a plain button.
 22. A reference to a fragment being removed.
 23. A `tabs:` entry on any ribbon (new tabs do not render, open question 11; was: on the subGrid ribbon only).
-24. A `modify` moving a control to another ribbon.
+24. A `modify` moving a control to a group or `after`/`before` anchor on another ribbon. The
+    message names the other ribbon and the group or anchor id, for example: "a modify can't
+    move Mscrm.Form.tn_example.Assign to another ribbon: group G is on the homeGrid ribbon, and
+    Mscrm.Form.tn_example.Assign is on the form ribbon. Add a new button under the homeGrid
+    ribbon's buttons instead."
 25. Removed (no longer an error; the number is kept so the others don't change).
-26. Table not found.
-27. A generated fragment fails `RibbonEntityDiffXmlType` (the schema message is shown).
+26. Table not found. A file with no `table:` is refused before anything is read: "table: the
+    file has no table; add 'table: <logical name>' at the top. Nothing was written." (exit
+    code 1).
+27. A fragment the YAML gives (raw ones included) fails `RibbonEntityDiffXmlType` (the schema
+    message is shown), and so does a `raw.templates` that fails the schema.
 28. `--solution` given and the table is in it as a shell (behaviour 2), which is untested (open question 1).
+
+These are errors too, without a number:
+
+- `after`/`before` placements that depend on each other in a cycle;
+- a group with no `tab`;
+- a button `type` that isn't `button`, `flyout` or `split`;
+- a plain button with no `command`, or a menu item with no `command`;
+- an empty command reference;
+- a top-level command with no `id`, or given as a plain string;
+- `library` or `parameters` without `function`;
+- a parameter that sets more or fewer than one of `crm`, `string`, `int`, `bool` or `decimal`;
+- a top-level rule given as a `ref`, or with no `id`;
+- a rule's `xml` whose element has no `Id`, or whose `Id` differs from the entry's `id`;
+- a condition that sets more or fewer than one rule kind.
+
+A YAML key the model doesn't have, or a value of the wrong shape, stops the read: the file
+can't be parsed, so only that one error is reported and nothing is merged.
 
 Warnings, which do not block the import:
 
-- overriding a command or rule other controls share (each one is listed, decision 3);
-- `ValueRule` in a subGrid display rule;
-- `hide` on a managed table (open question 14).
+- adding or changing a command or rule that other controls share (each control is listed,
+  decision 3); re-importing it unchanged gives no warning;
+- `ValueRule` in a subGrid display rule.
 
 ## Dataverse read and write
 
@@ -530,7 +598,7 @@ export rather than writing table XML from scratch.
 
 1. Build the package with `RibbonSolutionPackage.BuildImportPackage`:
    - `solution.xml` and `[Content_Types].xml` from the export, unchanged;
-   - `customizations.xml` keeping only `Entity Name` + the merged `RibbonDiffXml`, with other sections emptied. **`EntityInfo` is left out.**
+   - `customizations.xml` keeping only `Entity Name` + the merged `RibbonDiffXml`. Every other top-level section is emptied except `Languages`, which is kept as exported. **`EntityInfo` is left out.**
 
    Learn's manual steps clear "Include entity metadata" and "Add all assets"
    ([remove-an-unmanaged-layer-for-ribbon](https://learn.microsoft.com/troubleshoot/power-platform/power-apps/create-and-use-apps/remove-an-unmanaged-layer-for-ribbon)).
@@ -539,7 +607,8 @@ export rather than writing table XML from scratch.
    description unchanged (open question 2). Leaving it out means the import cannot touch
    table settings.
 2. [`ImportSolution`](https://learn.microsoft.com/power-apps/developer/data-platform/webapi/reference/importsolution)
-   with `OverwriteUnmanagedCustomizations` true and a new `ImportJobId`, on the long timeout.
+   with `OverwriteUnmanagedCustomizations` true, `PublishWorkflows` false (the package holds no
+   processes, and the import must not activate any) and a new `ImportJobId`, on the long timeout.
    The call is synchronous (20 to 40 seconds in the sandbox) and returns 204; the job row is
    complete when it returns.
 3. Check the result (open questions 4 and 7, live). The
@@ -557,7 +626,7 @@ export rather than writing table XML from scratch.
    `CustomAction` once (not reproduced).
 
    **Rollback.** `RibbonImportService.ApplyAsync` resets the unpublished layer by importing
-   the pre-import diff (`Live.RibbonDiffXml`) again, as a new import job, after any of:
+   the diff read at preview (`Live.RibbonDiffXml`, the published diff) again, as a new import job, after any of:
    - a failed import (`RibbonImportFailedException`: a non-2xx response, or a job that
      reports failure);
    - a timeout (`TimeoutException`) of the import or of the job read;
@@ -566,7 +635,8 @@ export rather than writing table XML from scratch.
 
    After a timeout, a failed job read or a cancellation the import may still be running on
    the server, so the reset first checks that import's job (the `ImportJobId` the tool gave
-   it) until its `completedon` is set, every 5 seconds for at most 5 minutes. If the job can't
+   it) until its `completedon` is set, every 5 seconds for at most 5 minutes. A status that
+   can't be read or parsed counts as unknown and is read again. If the job can't
    be confirmed finished, nothing is re-imported, since a reset could race the running
    import; instead a warning says the unpublished layer may have changed and to run
    `ribbon import` again before publishing anything (`ribbon export` shows the published
@@ -575,13 +645,19 @@ export rather than writing table XML from scratch.
    The reset runs on its own cancellation token, limited to 15 minutes (the wait plus the
    import's 10-minute timeout), so it completes after a Ctrl+C too. Nothing is published in
    any of these cases. The original error (or the cancellation) is what the command reports;
-   the reset's outcome, including a failed reset, is an additional warning.
+   the reset's outcome, including any failure of the reset, is an additional warning.
+
+   With `--solution`, the membership check and adding the table to the solution run after a
+   successful write. If either fails, the ribbon has been written but not published, and it
+   is not rolled back: a warning says so (run `ribbon import` again, or publish the table to
+   apply the ribbon without the solution step), the step's own error is what the command
+   reports, and the exit code is 1.
 4. Delete the temporary solution. The import re-creates it under the name in `solution.xml`
    even though the read deleted it (live). As for the read, a failed lookup or delete is a
    warning naming the solution: after a failed import the import's error is reported, and
    after a successful one the command still succeeds.
 5. Publish (REQ-18): `PublishEntityAsync` (already exists) unless `--no-publish`.
-6. Verify (recommended): after the publish, read the diff again and compare it with the merged
+6. Verify: after the publish, read the diff again and compare it with the merged
    diff by equivalence. This is the only check that catches a silently ignored import.
 
 The published ribbon (`RetrieveEntityRibbon`, `ribbon export`) is correct straight after the
@@ -706,12 +782,13 @@ The csproj `RegenerateSchemas` target runs `schema export --for ribbon` on every
 2. **Temporary solution publisher**: always the Default solution's publisher, for reads and
    writes. The publisher has no effect on the ribbon (open question 15), so there is no
    `--publisher` option.
-3. **Overriding a shared command** (or rule) prints a warning listing the other controls
-   that use it. It is not a block.
+3. **Overriding a shared command** (or rule) prints a warning listing the controls that use
+   it, when the import adds or changes it. It is not a block.
 4. **Merge, don't replace.** Unclaimed live fragments are kept unless `--allow-removals`.
 5. **Structured or raw, never lossy.** A fragment is structured only if it round-trips
    exactly.
-6. **Hide via `HideCustomAction`** despite Learn's managed-patch caveat (REQ-8).
+6. **Hide via `HideCustomAction`** (REQ-8). Learn's caveat is about managed solution
+   patches; on the unmanaged layer this tool writes, a hide can be removed (open question 14).
 7. **Pure/I/O split.** All XML logic is pure and unit-testable. Dataverse access is in
    `IRibbonSolutionGateway`.
 
@@ -837,8 +914,10 @@ import job).
 
     **Answered (live, 2026-12-07; browser):** unmanaged use is not affected. The hide
     removed `Deactivate` from the command bar, and importing a diff without the
-    `CopySelected.Hide` fragment, then publishing, removed it from the stored diff. Keep
-    `HideCustomAction`.
+    `CopySelected.Hide` fragment, then publishing, removed it from the stored diff. Removing
+    a hide with `--allow-removals` restores the button, and hiding a button that a managed
+    solution adds works. The caveat applies only to hides shipped in managed solutions.
+    Decision: keep `HideCustomAction` (decision 6).
 15. Is reading the Default solution's publisher allowed for export, or should export also
     require `--publisher`?
 
