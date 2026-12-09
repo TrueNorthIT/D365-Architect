@@ -22,7 +22,7 @@ covers the code around that YAML, not the YAML's own design rules.
 | `Services/Conversion/` (+ `Models/`) | Table/view/form ↔ YAML readers, writers, and the curated models themselves. The biggest folder by far. |
 | `Services/Schema/` | Generates `schema/*.schema.json` from the curated models via reflection. |
 | `Services/EnvironmentService.cs` | **Placeholder scaffolding** — see below, don't mistake it for real config. |
-| `Infrastructure/` | The two-class bridge wiring Spectre.Console.Cli to Microsoft.Extensions.DependencyInjection, and `CommandLineHost`, which runs the app with a token Ctrl+C cancels. |
+| `Infrastructure/` | Five types: `TypeRegistrar` and `TypeResolver`, the bridge wiring Spectre.Console.Cli to Microsoft.Extensions.DependencyInjection; `CommandLineHost`, which runs the app with a token Ctrl+C cancels; `IInterruptSignal`, the Ctrl+C signal it listens to; and `ConsoleInterruptSignal`, its implementation over `Console.CancelKeyPress`. |
 | `Resources/FormXmlSchema/` | Microsoft's own FormXML XSD, vendored verbatim, embedded into the build. |
 | `Properties/PublishProfiles/` | The standalone single-file publish profile(s). |
 | `schema/` (repo root) | Generated JSON Schemas, committed — output of `schema export`, not hand-maintained. |

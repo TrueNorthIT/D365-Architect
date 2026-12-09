@@ -880,9 +880,12 @@ d365architect ribbon import --input account.ribbon.yml --whatif
 ```
 
 Before anything is written it prints the plan (`+` add, `*` change,
-`- remove`, `~ would remove`), one line per fragment, such as
-`+ CustomAction:tn.tn_example.Form.Extend`; an override of an existing
-control in its place ends `(in place)`. Then any warnings, and a line diff
+`- remove`, `~ would remove`), one line per fragment, naming the fragment and
+the file entry it comes from, such as
+`+ CustomAction:tn.tn_example.Form.Extend (button tn.tn_example.Form.Extend)`.
+An override of an existing control in its place has `(in place)` after its
+id, before the entry: `* CustomAction:X (in place) (modify X)`. Then any
+warnings, and a line diff
 of the live and merged diff. Adding or changing a command or rule that other controls share
 is a warning listing those controls, not a block. A file with validation
 errors is refused with every reason and its YAML path, and nothing is
