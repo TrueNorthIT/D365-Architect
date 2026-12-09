@@ -601,6 +601,37 @@ public sealed class ImportRibbonCommandTests : IDisposable
         Expect.Equal(1, gateway.WriteAttempts.Count, $"REQ-18: the write worked, so it is not reset. Output: <{console.Output}>");
     }
 
+    // REQ-19 with REQ-18: Ctrl+C while the table is being made part of the --solution solution, after the write. The ribbon was written and is not rolled back; the output
+    // says so and that the solution step was cancelled, not that it "failed (the error follows)", and the command ends with the "Cancelled" line and exit code 1.
+    // Code path: CommandLineHost -> ImportRunner -> RibbonImportService.ApplyAsync (EnsureTableRibbonInSolutionAsync after WriteTableRibbonAsync).
+    [Fact]
+    [Trait("Requirement", "REQ-19")]
+    public async Task RibbonImport_WhenCtrlCIsPressedDuringTheSolutionStep_SaysTheRibbonWasWrittenAndTheStepWasCancelledAndEndsCancelled()
+    {
+        using var console = new ConsoleHarness();
+        var interrupt = new ManualInterruptSignal();
+        var (host, gateway) = Create(fakeGateway =>
+        {
+            fakeGateway.LiveDiff = LiveDiffBasic();
+            fakeGateway.EffectiveIncludesLiveDiff = true;
+            fakeGateway.Membership = new SolutionEntityMembership(false, null);
+            fakeGateway.OnEnsureTableRibbonInSolution = interrupt.Raise;
+        });
+        var exitCode = -1;
+
+        var escaped = await Record.ExceptionAsync(async () => exitCode = await host.RunAsync(console, interrupt, "ribbon", "import", "--input", WriteYaml(ExtendOnly()), "--solution", "qadsolution", "--yes"));
+
+        var output = System.Text.RegularExpressions.Regex.Replace(console.Output, @"\s+", " ");
+        Expect.True(escaped is null, $"REQ-19: no exception escapes a cancelled command. Escaped: <{escaped?.GetType().Name}: {escaped?.Message}>. Output: <{console.Output}>");
+        Expect.Equal(1, exitCode, $"REQ-19: a cancelled import fails the command (exit code 1). Output: <{console.Output}>");
+        Expect.Contains("was written but not published, and not rolled back", output, $"REQ-19: the output says the ribbon was written and stays. Output: <{console.Output}>");
+        Expect.Contains("qadsolution' was cancelled", output, $"REQ-19: and that the solution step was cancelled. Output: <{console.Output}>");
+        Expect.True(!output.Contains("the error follows", StringComparison.Ordinal), $"REQ-19: a cancellation is not reported as a failed step. Output: <{console.Output}>");
+        Expect.Contains("Cancelled", output, $"REQ-19: the command says it was cancelled. Output: <{console.Output}>");
+        Expect.Equal(1, gateway.WriteAttempts.Count, $"REQ-19: the write worked, so it is not reset. Output: <{console.Output}>");
+        PublishAssertions.NothingPublished(host.Client, "REQ-19: nothing is published.");
+    }
+
     // ---- The plan names fragments by identity, not by merge key ----
 
     // REQ-14: a live diff that holds an in-place override of Assign (relabelled) and a moved copy of Assign has two different fragments with the merge key CustomAction:<Assign>.

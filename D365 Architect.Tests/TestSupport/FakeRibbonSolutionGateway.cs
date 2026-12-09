@@ -42,6 +42,18 @@ internal sealed class FakeRibbonSolutionGateway : IRibbonSolutionGateway
     /// <summary>When set, <see cref="EnsureTableRibbonInSolutionAsync"/> throws this instead of adding the table to the solution.</summary>
     public Exception? EnsureFailure { get; set; }
 
+    /// <summary>
+    /// Runs when <see cref="GetSolutionMembershipAsync"/> is called once a write has been attempted (the check after the write), before the token is looked at: a test
+    /// cancels its token here to model Ctrl+C arriving during that check. A cancelled token then throws <see cref="OperationCanceledException"/>, as an HTTP call does.
+    /// </summary>
+    public Action? OnMembershipCheckAfterWrite { get; set; }
+
+    /// <summary>
+    /// Runs at the start of every <see cref="EnsureTableRibbonInSolutionAsync"/>, before the token is looked at: a test cancels its token here to model Ctrl+C arriving
+    /// while the table is added to the solution. A cancelled token then throws <see cref="OperationCanceledException"/>, as an HTTP call does.
+    /// </summary>
+    public Action? OnEnsureTableRibbonInSolution { get; set; }
+
     /// <summary>Runs at the start of every <see cref="WriteTableRibbonAsync"/>, given the attempt's number (1 for the first), before the token is looked at: a test cancels its token here to model Ctrl+C arriving while the write is in flight.</summary>
     public Action<int>? OnWriteStarted { get; set; }
 
@@ -119,6 +131,12 @@ internal sealed class FakeRibbonSolutionGateway : IRibbonSolutionGateway
     public Task<SolutionEntityMembership> GetSolutionMembershipAsync(Uri environmentUrl, string accessToken, EntitySolutionIdentity table, string solutionUniqueName, CancellationToken cancellationToken)
     {
         MembershipCalls.Add((table.LogicalName, solutionUniqueName));
+        if (WriteAttempts.Count > 0 && OnMembershipCheckAfterWrite is not null)
+        {
+            OnMembershipCheckAfterWrite();
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+
         if (MembershipCheckAfterWriteFailure is not null && WriteAttempts.Count > 0)
         {
             throw MembershipCheckAfterWriteFailure;
@@ -130,6 +148,12 @@ internal sealed class FakeRibbonSolutionGateway : IRibbonSolutionGateway
     public Task EnsureTableRibbonInSolutionAsync(Uri environmentUrl, string accessToken, EntitySolutionIdentity table, string solutionUniqueName, CancellationToken cancellationToken)
     {
         EnsureCalls.Add((table.LogicalName, solutionUniqueName));
+        if (OnEnsureTableRibbonInSolution is not null)
+        {
+            OnEnsureTableRibbonInSolution();
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+
         if (EnsureFailure is not null)
         {
             throw EnsureFailure;

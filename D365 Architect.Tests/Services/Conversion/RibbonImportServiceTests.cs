@@ -417,6 +417,7 @@ public sealed class RibbonImportServiceTests
         Expect.True(!reset.TokenWasCancelled && reset.Succeeded, "REQ-18: the reset runs on a token that isn't cancelled.");
         Expect.True(reset.TokenCanBeCancelled, "REQ-18: the reset's token is bounded by a time limit.");
         Expect.True(XNode.DeepEquals(reset.Diff, preview.Live.RibbonDiffXml), "REQ-18: the reset writes exactly the pre-import diff.");
+        Expect.Equal(1, gateway.ImportJobWaits.Count, $"REQ-18: the cancelled import may still be running on the server, so its job is waited for once before the reset. Warnings: <{DescribeWarnings(warnings)}>.");
         Expect.True(gateway.ImportJobWaits.All(wait => !wait.TokenWasCancelled), "REQ-18: the wait for the cancelled import's job isn't cancelled either.");
         PublishAssertions.NothingPublished(client, "REQ-18: nothing is published after a cancelled write.");
     }
@@ -529,6 +530,41 @@ public sealed class RibbonImportServiceTests
         Expect.True(warnings.Warnings.Any(warning => warning.Contains("written", StringComparison.OrdinalIgnoreCase) && warning.Contains("not published", StringComparison.OrdinalIgnoreCase)),
             $"REQ-19 ({failingStep}): the user should be warned that the ribbon was written but not published. Warnings: <{DescribeWarnings(warnings)}>.");
         PublishAssertions.NothingPublished(client, $"REQ-19 ({failingStep}): nothing is published when the import did not finish.");
+    }
+
+    // REQ-19 with REQ-18: Ctrl+C during the --solution step that follows the write is a cancellation, not a failure of that step. The ribbon was written and is not rolled
+    // back, so the user is told so, in the words used when Ctrl+C stops the publish, and is not told the step "failed (the error follows)": what follows is "Cancelled.".
+    // The cancellation is what is thrown.
+    // Code path: RibbonImportService.ApplyAsync (GetSolutionMembershipAsync / EnsureTableRibbonInSolutionAsync after WriteTableRibbonAsync).
+    [Theory]
+    [InlineData("membership check")]
+    [InlineData("adding the table to the solution")]
+    [Trait("Requirement", "REQ-19")]
+    public async Task ApplyAsync_WhenCancelledDuringTheSolutionStepAfterTheWrite_WarnsThatTheRibbonWasWrittenAndTheStepWasCancelled(string cancelledStep)
+    {
+        using var cancellation = new CancellationTokenSource();
+        var (service, gateway, client, warnings) = CreateRecordingWarnings(fake =>
+        {
+            fake.Membership = new SolutionEntityMembership(false, null);
+            if (cancelledStep == "membership check")
+            {
+                fake.OnMembershipCheckAfterWrite = cancellation.Cancel;
+            }
+            else
+            {
+                fake.OnEnsureTableRibbonInSolution = cancellation.Cancel;
+            }
+        });
+        var preview = await Preview(service, ExtendOnly(), new RibbonImportOptions("qadsolution", false));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.ApplyAsync(EnvironmentUrl, "token", preview, cancellation.Token));
+
+        Expect.Equal(1, gateway.Written.Count, $"REQ-19 ({cancelledStep}): the ribbon itself was written.");
+        var warning = warnings.Warnings.SingleOrDefault(text => text.Contains("was written", StringComparison.Ordinal)) ?? "";
+        Expect.Contains("not rolled back", warning, $"REQ-19 ({cancelledStep}): the user is told the written ribbon stays. Warnings: <{DescribeWarnings(warnings)}>.");
+        Expect.Contains("cancelled", warning, $"REQ-19 ({cancelledStep}): and that the solution step was cancelled. Warnings: <{DescribeWarnings(warnings)}>.");
+        Expect.True(!warnings.Warnings.Any(text => text.Contains("failed", StringComparison.Ordinal)), $"REQ-19 ({cancelledStep}): a cancellation is not reported as a failure. Warnings: <{DescribeWarnings(warnings)}>.");
+        PublishAssertions.NothingPublished(client, $"REQ-19 ({cancelledStep}): nothing is published.");
     }
 
     // ---- An unreadable import job status must not mask the import's own error ----

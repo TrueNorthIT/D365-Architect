@@ -456,6 +456,100 @@ public sealed class RibbonDiffMergerValidationTests
         AssertError(errors, "5 a button in a group the table hides", "group", SaveGroup, "hidden");
     }
 
+    // REQ-17: placing a control after or before a control that sits in a group this file hides would put it into that hidden group, as `group:` would. The anchor itself
+    // isn't hidden, so the refusal names the group it is in and says that group is hidden (error 3), for a new button and for a modify that moves a control alike.
+    // Code path: RibbonDiffBuilder.RibbonScope.Place (after FindAnchor: the anchor's container against this file's hide entries).
+    [Theory]
+    [Trait("Requirement", "REQ-17")]
+    [InlineData("after")]
+    [InlineData("before")]
+    public void Merge_ANewButtonPlacedAgainstAControlInAGroupTheSameFileHides_IsRefusedSayingTheGroupIsHidden(string anchorKey)
+    {
+        var button = new RibbonButton
+        {
+            Id = Extend,
+            Label = Label("Extend"),
+            After = anchorKey == "after" ? SaveAndClose : null,
+            Before = anchorKey == "before" ? SaveAndClose : null,
+            Command = JavaScriptCommand("TnExample.extend", Library, Crm("PrimaryControl")),
+        };
+        var yaml = Definition(Form(buttons: [button], hide: [SaveGroup]));
+
+        var errors = ErrorsOf(yaml);
+
+        AssertError(errors, $"3 {anchorKey} a control in a group this file hides", $"buttons[{Extend}].{anchorKey}", SaveGroup, "hidden");
+    }
+
+    [Fact]
+    [Trait("Requirement", "REQ-17")]
+    public void Merge_AModifyMovingAControlAfterAControlInAGroupTheSameFileHides_IsRefusedSayingTheGroupIsHidden()
+    {
+        var yaml = Definition(Form(hide: [SaveGroup], modify: [new RibbonElementChange { Id = Assign, After = SaveAndClose }]));
+
+        var errors = ErrorsOf(yaml);
+
+        AssertError(errors, "3 a move after a control in a group this file hides", $"modify[{Assign}].after", SaveGroup, "hidden");
+    }
+
+    // REQ-17: the same for a group the table's live diff hides, when the anchor is a control that diff added to that group: the effective ribbon has neither, but the live
+    // diff says where the anchor was added, so the refusal names the hidden group rather than saying the anchor is "not found".
+    // Code path: RibbonDiffBuilder.RibbonScope.AnchorNotFoundMessage (the live diff's location of the anchor, and its hides).
+    [Fact]
+    [Trait("Requirement", "REQ-17")]
+    public void Merge_ANewButtonPlacedAgainstAControlTheTableAddedToAGroupItHides_IsRefusedSayingTheGroupIsHidden()
+    {
+        const string Sample = "tn.tn_example.Form.InSave";
+        var live = EmptyDiff();
+        live.Element("CustomActions")!.Add(
+            new XElement("CustomAction", new XAttribute("Id", $"{Sample}.CustomAction"), new XAttribute("Location", SaveControlsLocation), new XAttribute("Sequence", "70"),
+                new XElement("CommandUIDefinition", new XElement("Button", new XAttribute("Id", Sample), new XAttribute("Command", "Mscrm.SavePrimary"), new XAttribute("Sequence", "70"),
+                    new XAttribute("LabelText", "In save"), new XAttribute("TemplateAlias", "o2")))),
+            new XElement("HideCustomAction", new XAttribute("HideActionId", $"{SaveGroup}.Hide"), new XAttribute("Location", SaveGroup)));
+        var yaml = Definition(Form(buttons: [Button(after: Sample)]));
+
+        var errors = Merge(yaml, live, effectives: AllEffectivesAfter(live)).Errors;
+
+        AssertError(errors, "3 after a control in a group the table hides", $"buttons[{Extend}].after", SaveGroup, "hidden");
+    }
+
+    // REQ-17: "hidden" is said only of an id on the ribbon being built. The live diff's hides cover the whole table, so a form group or control it hides, named from the
+    // home grid ribbon, gets the home grid's usual "not found" refusal (errors 3, 5 and 10), not one saying it is hidden: hidden or not, it was never on that ribbon.
+    // Code path: RibbonDiffBuilder.RibbonScope.ContainerNotFoundMessage, AnchorNotFoundMessage and BuildModify (only an id of this ribbon is reported as hidden).
+    [Theory]
+    [Trait("Requirement", "REQ-17")]
+    [InlineData("group")]
+    [InlineData("after")]
+    [InlineData("modify")]
+    public void Merge_AHomeGridEntryNamingAFormIdTheTableHides_IsRefusedAsNotFoundOnTheHomeGridNotAsHidden(string entryKind)
+    {
+        const string HomeGridButton = "tn.tn_example.HomepageGrid.Extend";
+        var live = EmptyDiff();
+        live.Element("CustomActions")!.Add(
+            new XElement("HideCustomAction", new XAttribute("HideActionId", $"{SaveGroup}.Hide"), new XAttribute("Location", SaveGroup)),
+            new XElement("HideCustomAction", new XAttribute("HideActionId", $"{Deactivate}.Hide"), new XAttribute("Location", Deactivate)));
+        var homeGrid = entryKind switch
+        {
+            "group" => new RibbonLocationDefinition { Ribbon = RibbonLocations.HomeGrid, Buttons = [Button(id: HomeGridButton, after: null, group: SaveGroup)] },
+            "after" => new RibbonLocationDefinition { Ribbon = RibbonLocations.HomeGrid, Buttons = [Button(id: HomeGridButton, after: Deactivate)] },
+            _ => new RibbonLocationDefinition { Ribbon = RibbonLocations.HomeGrid, Modify = [new RibbonElementChange { Id = Deactivate, Label = Label("Close") }] },
+        };
+        var (path, named) = entryKind switch
+        {
+            "group" => ($"ribbons[{RibbonLocations.HomeGrid}].buttons[{HomeGridButton}].group", SaveGroup),
+            "after" => ($"ribbons[{RibbonLocations.HomeGrid}].buttons[{HomeGridButton}].after", Deactivate),
+            _ => ($"ribbons[{RibbonLocations.HomeGrid}].modify[{Deactivate}]", Deactivate),
+        };
+
+        var errors = Merge(Definition(homeGrid), live, effectives: AllEffectivesAfter(live)).Errors;
+
+        var atPath = errors.Where(error => error.Path.Contains(path, StringComparison.Ordinal)).ToList();
+        Expect.True(atPath.Count > 0, $"REQ-17 ({entryKind}): the home grid entry naming {named} is refused. Errors: <{Describe(errors)}>.");
+        Expect.True(atPath.All(error => error.Message.Contains(named, StringComparison.Ordinal) && error.Message.Contains("not found on the homeGrid ribbon", StringComparison.Ordinal)),
+            $"REQ-17 ({entryKind}): the refusal says {named} isn't on the home grid ribbon. Errors at that path: <{Describe(atPath)}>.");
+        Expect.True(atPath.All(error => !error.Message.Contains("hidden", StringComparison.OrdinalIgnoreCase)),
+            $"REQ-17 ({entryKind}): and doesn't say it is hidden, since the hide is on the form ribbon. Errors at that path: <{Describe(atPath)}>.");
+    }
+
     // REQ-17: "All are collected, and the import is refused with every reason listed."
     [Fact]
     [Trait("Requirement", "REQ-17")]

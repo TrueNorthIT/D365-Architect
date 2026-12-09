@@ -72,6 +72,22 @@ public sealed class RibbonExportServiceTests
         Expect.True(missing.Count == 0, $"{requirement}: every custom action of the diff is rebuilt. Missing or different: <{string.Join(", ", missing)}>. Rebuilt: <{DescribeCustomActions(result.MergedDiff)}>.");
     }
 
+    // REQ-2: the effective ribbons only say which containers are groups, so a diff that adds no control to a container (here only a hide) is exported without them:
+    // RetrieveEntityRibbon is slow, and export makes no call to it for such a diff.
+    // Code path: RibbonExportService.ToDefinitionAsync (RibbonDiffReader.AddsControlsToAContainer decides whether the effective ribbons are read).
+    [Fact]
+    [Trait("Requirement", "REQ-2")]
+    public async Task Export_AHideOnlyDiff_ReadsNoEffectiveRibbon()
+    {
+        var live = DiffOf(new XElement("HideCustomAction", new XAttribute("HideActionId", $"{Deactivate}.Hide"), new XAttribute("Location", Deactivate)));
+        var gateway = new FakeRibbonSolutionGateway { LiveDiff = live };
+
+        var exported = await new RibbonExportService(gateway, new RibbonDiffReader()).ExportAsync(EnvironmentUrl, "token", Table, CancellationToken.None);
+
+        Expect.True(exported is not null, "REQ-2: the hide is exported.");
+        Expect.Empty(gateway.EffectiveCalls, $"REQ-2: no effective ribbon is read for a diff that adds no control to a container. Calls: <{string.Join(", ", gateway.EffectiveCalls)}>.");
+    }
+
     // REQ-2: a menu container whose id has the shape of a platform group's (two parts after the table) is still a menu, not a group: here a flyout another layer adds,
     // whose menu's Controls id is "Mscrm.Form.tn_example.MainTab.Flows.Controls". A button the table's diff adds to that menu can't be placed with `group:` (import only
     // places into groups), so it stays in raw, and the export still round-trips.

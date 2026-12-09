@@ -74,6 +74,63 @@ public sealed class SolutionRibbonCommandTests : IDisposable
         Expect.True(File.Exists(Path.Combine(_directory.Path, SolutionName, "tn_plain", "tn_plain.table.yml")), "the table's own file should still be written.");
     }
 
+    private sealed class PlainTableExport : ITableExportService
+    {
+        public Task<string> ExportTableAsync(Uri environmentUrl, string accessToken, string entityLogicalName, string? solutionUniqueName, CancellationToken cancellationToken) =>
+            Task.FromResult($"logicalName: {entityLogicalName}\n");
+    }
+
+    private sealed class NoViewExport : IViewExportService
+    {
+        public Task<IReadOnlyList<ExportedView>> ExportViewsAsync(Uri environmentUrl, string accessToken, string entityLogicalName, string? solutionUniqueName, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ExportedView>>([]);
+    }
+
+    private sealed class NoFormExport : IFormExportService
+    {
+        public Task<IReadOnlyList<ExportedForm>> ExportFormsAsync(Uri environmentUrl, string accessToken, string entityLogicalName, string? solutionUniqueName, Guid? formId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ExportedForm>>([]);
+
+        public Task<IReadOnlyList<FormSummary>> ListFormsAsync(Uri environmentUrl, string accessToken, string entityLogicalName, string? solutionUniqueName, CancellationToken cancellationToken) => throw new NotImplementedException();
+
+        public ExportedForm ExportFormFromXml(string path, string entityLogicalName, string? type) => throw new NotImplementedException();
+    }
+
+    private sealed class NoChoiceExport : IGlobalChoiceExportService
+    {
+        public Task<string> ExportGlobalChoicesAsync(Uri environmentUrl, string accessToken, string? solutionUniqueName, CancellationToken cancellationToken) =>
+            Task.FromResult(GlobalChoiceYamlSerializer.ToYaml([]));
+    }
+
+    // REQ-19 with REQ-2: solution export reads every table's ribbon, and with it the effective ribbons of a table whose diff adds controls to a container, before it writes
+    // any file. When one table's effective ribbon can't be read, the whole export stops with the error and exit code 1, and nothing is written: not that table's files, and
+    // not the other tables' either, so the folder is never left half-exported.
+    // Code path: SolutionExportService.ExportSolutionAsync (RibbonExportService.ExportManyAsync, before ExportSolutionCommand writes) and ExportSolutionCommand's catch.
+    [Fact]
+    [Trait("Requirement", "REQ-19")]
+    public async Task SolutionExport_WhenOneTablesEffectiveRibbonCannotBeRead_StopsWithTheErrorAndWritesNothing()
+    {
+        using var console = new ConsoleHarness();
+        var gateway = new FakeRibbonSolutionGateway
+        {
+            LiveDiff = LiveDiffBasic(),
+            Effective = location => location == RibbonLocations.SubGrid ? throw new HttpRequestException("Dataverse request failed (503 ServiceUnavailable): try again") : Effective(location),
+        };
+        var dataverse = new FakeDataverseClient { SolutionEntityLogicalNames = _ => ["tn_example", "tn_other"] };
+        var solutionExport = new SolutionExportService(dataverse, new PlainTableExport(), new NoViewExport(), new NoFormExport(), new NoChoiceExport(), new FakeSecurityExportService(),
+            new RibbonExportService(gateway, new RibbonDiffReader()));
+        var exitCode = -1;
+
+        var escaped = await Record.ExceptionAsync(async () => exitCode = await new RibbonCliHost { Gateway = gateway, SolutionExport = solutionExport }
+            .RunAsync(console, "solution", "export", "--solution", SolutionName, "--output", _directory.Path));
+
+        Expect.True(escaped is null, $"REQ-19: the failure is reported by the command, not thrown. Escaped: <{escaped?.GetType().Name}: {escaped?.Message}>. Output: <{console.Output}>");
+        Expect.Equal(1, exitCode, $"REQ-19: a failed ribbon read fails the export. Output: <{console.Output}>");
+        Expect.Contains("503 ServiceUnavailable", console.Output, "REQ-19: the output gives the error.");
+        var written = Directory.Exists(_directory.Path) ? Directory.GetFiles(_directory.Path, "*", SearchOption.AllDirectories) : [];
+        Expect.Empty(written, $"REQ-19: nothing is written, for any table. Written: <{string.Join(", ", written)}>.");
+    }
+
     // ---- solution import ----
 
     private string WriteRibbonFolder(RibbonDefinition definition)

@@ -158,6 +158,62 @@ public sealed class RibbonListAndExportCommandTests : IDisposable
         Expect.True(!File.Exists(ExportedFile), "REQ-2: and write no file.");
     }
 
+    // REQ-2: export reads the table's effective ribbons when its diff adds controls to a container. When one of those reads fails, the export is refused: the command says
+    // it couldn't export the table's ribbon and why, writes no file (a file written without them could place a control wrongly) and exits with 1.
+    // Code path: ExportRibbonCommand's catch around IRibbonExportService.ExportAsync (RibbonExportService.ToDefinitionAsync -> GetEffectiveRibbonAsync).
+    [Fact]
+    [Trait("Requirement", "REQ-2")]
+    public async Task RibbonExport_WhenAnEffectiveRibbonCannotBeRead_FailsClearlyAndWritesNoFile()
+    {
+        using var console = new ConsoleHarness();
+        var gateway = new FakeRibbonSolutionGateway
+        {
+            LiveDiff = LiveDiffBasic(),
+            Effective = location => location == RibbonLocations.SubGrid ? throw new HttpRequestException("Dataverse request failed (503 ServiceUnavailable): try again") : Effective(location),
+        };
+        var exitCode = -1;
+
+        var escaped = await Record.ExceptionAsync(async () => exitCode = await Host(gateway).RunAsync(console, "ribbon", "export", "--table", Table, "--output", _output.Path));
+
+        Expect.True(escaped is null, $"REQ-2: the failure is reported by the command, not thrown. Escaped: <{escaped?.GetType().Name}: {escaped?.Message}>. Output: <{console.Output}>");
+        Expect.Equal(1, exitCode, $"REQ-2: a failed read fails the command. Output: <{console.Output}>");
+        Expect.Contains($"Couldn't export the ribbon of '{Table}'", console.Output, "REQ-2: the output says which table's ribbon couldn't be exported.");
+        Expect.Contains("503 ServiceUnavailable", console.Output, "REQ-2: and why.");
+        Expect.True(!File.Exists(ExportedFile), "REQ-2: no file is written.");
+    }
+
+    // REQ-2: the same when what RetrieveEntityRibbon returns can't be parsed as XML (EffectiveRibbonParser.Parse throws XmlException): a read failure like the others,
+    // reported by the command with exit code 1, not an unhandled exception.
+    // Code path: RibbonSolutionGateway.GetEffectiveRibbonAsync (EffectiveRibbonParser.Parse) under ExportRibbonCommand's catch.
+    [Fact]
+    [Trait("Requirement", "REQ-2")]
+    public async Task RibbonExport_WhenAnEffectiveRibbonIsNotWellFormedXml_FailsClearlyAndWritesNoFile()
+    {
+        using var console = new ConsoleHarness();
+        var client = ClientServingTheFixtureTable();
+        client.RetrieveEntityRibbon = (_, _) => Gzip("<RibbonDefinition><UI><Ribbon>");
+        var exitCode = -1;
+
+        var escaped = await Record.ExceptionAsync(async () => exitCode = await new RibbonCliHost { Client = client }.RunAsync(console, "ribbon", "export", "--table", Table, "--output", _output.Path));
+
+        Expect.True(escaped is null, $"REQ-2: the failure is reported by the command, not thrown. Escaped: <{escaped?.GetType().Name}: {escaped?.Message}>. Output: <{console.Output}>");
+        Expect.Equal(1, exitCode, $"REQ-2: an unreadable effective ribbon fails the command. Output: <{console.Output}>");
+        Expect.Contains($"Couldn't export the ribbon of '{Table}'", console.Output, "REQ-2: the output says which table's ribbon couldn't be exported.");
+        Expect.True(!File.Exists(ExportedFile), "REQ-2: no file is written.");
+    }
+
+    private static byte[] Gzip(string text)
+    {
+        using var compressed = new MemoryStream();
+        using (var gzip = new System.IO.Compression.GZipStream(compressed, System.IO.Compression.CompressionMode.Compress))
+        {
+            var bytes = System.Text.Encoding.UTF8.GetBytes(text);
+            gzip.Write(bytes, 0, bytes.Length);
+        }
+
+        return compressed.ToArray();
+    }
+
     // REQ-17 error 26: a table that doesn't exist is named.
     [Fact]
     [Trait("Requirement", "REQ-17")]
