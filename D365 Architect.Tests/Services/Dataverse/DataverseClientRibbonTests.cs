@@ -94,6 +94,34 @@ public sealed class DataverseClientRibbonTests
         Expect.Contains("does not exist", thrown.Message, "the Dataverse message should reach the user.");
     }
 
+    // ---- RegenerateRibbonMetadataForAllEntities ----
+
+    // The regeneration is the unbound action Command Checker's "Regenerate ribbon metadata" posts (captured from its request): a POST with an empty JSON body.
+    // Code path: DataverseClient.RegenerateRibbonMetadataAsync.
+    [Fact]
+    public async Task RegenerateRibbonMetadataAsync_PostsTheUnboundActionWithAnEmptyBody()
+    {
+        var (client, handler) = Create();
+
+        await client.RegenerateRibbonMetadataAsync(EnvironmentUrl, "token", CancellationToken.None);
+
+        var request = handler.Single;
+        Expect.Equal("POST", request.Method.Method, "RegenerateRibbonMetadataForAllEntities is an action, so a POST.");
+        Expect.Equal("/api/data/v9.2/RegenerateRibbonMetadataForAllEntities", request.PathAndQuery, "to the unbound action on the v9.2 Web API, with no parameters in the URL.");
+        Expect.Equal("{}", request.Body ?? "<none>", "the body is an empty JSON object.");
+        Expect.Equal("Bearer token", request.Request.Headers.Authorization?.ToString() ?? "<none>", "the call carries the bearer token.");
+    }
+
+    [Fact]
+    public async Task RegenerateRibbonMetadataAsync_AFailedRequest_ThrowsWithTheStatusAndBody()
+    {
+        var (client, _) = Create(_ => Json("""{"error":{"message":"Principal user is missing prvPublishCustomization privilege."}}""", HttpStatusCode.Forbidden));
+
+        var thrown = await Assert.ThrowsAsync<HttpRequestException>(() => client.RegenerateRibbonMetadataAsync(EnvironmentUrl, "token", CancellationToken.None));
+
+        Expect.Contains("prvPublishCustomization", thrown.Message, "the Dataverse message should reach the caller.");
+    }
+
     // ---- Identities ----
 
     // The table's identity: LogicalName, SchemaName and MetadataId in one GET of EntityDefinitions; 404 is "no such table".

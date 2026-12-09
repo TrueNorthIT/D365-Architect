@@ -570,6 +570,18 @@ public sealed class FakeDataverseClient : IDataverseClient
         return Task.FromResult((RetrieveEntityRibbon ?? throw new NotImplementedException($"{nameof(RetrieveEntityRibbon)} wasn't configured."))(entityLogicalName, locationFilter));
     }
 
+    /// <summary>How many times <see cref="RegenerateRibbonMetadataAsync"/> was called.</summary>
+    public int RegenerateRibbonMetadataCalls { get; private set; }
+
+    /// <summary>When set, <see cref="RegenerateRibbonMetadataAsync"/> throws this (after recording the call), as a Dataverse error does.</summary>
+    public Exception? RegenerateRibbonMetadataFailure { get; set; }
+
+    public Task RegenerateRibbonMetadataAsync(Uri environmentUrl, string accessToken, CancellationToken cancellationToken)
+    {
+        RegenerateRibbonMetadataCalls++;
+        return RegenerateRibbonMetadataFailure is not null ? Task.FromException(RegenerateRibbonMetadataFailure) : Task.CompletedTask;
+    }
+
     public Task<EntitySolutionIdentity?> TryGetEntitySolutionIdentityAsync(Uri environmentUrl, string accessToken, string entityLogicalName, CancellationToken cancellationToken) =>
         Task.FromResult(RibbonTableIdentities.GetValueOrDefault(entityLogicalName));
 

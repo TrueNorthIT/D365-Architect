@@ -33,6 +33,9 @@ public sealed partial class DataverseClient
         return Convert.FromBase64String(compressed);
     }
 
+    public Task RegenerateRibbonMetadataAsync(Uri environmentUrl, string accessToken, CancellationToken cancellationToken) =>
+        PostActionAsync(environmentUrl, "RegenerateRibbonMetadataForAllEntities", accessToken, new JsonObject(), cancellationToken);
+
     public async Task<EntitySolutionIdentity?> TryGetEntitySolutionIdentityAsync(Uri environmentUrl, string accessToken, string entityLogicalName, CancellationToken cancellationToken)
     {
         var relativePath = $"EntityDefinitions(LogicalName='{EscapeODataString(entityLogicalName)}')?$select=LogicalName,SchemaName,MetadataId";

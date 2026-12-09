@@ -9,7 +9,7 @@ using Spectre.Console.Cli;
 namespace D365Architect.Tests.TestSupport;
 
 /// <summary>
-/// Runs the real command tree (<see cref="CommandAppConfiguration"/>) for <c>ribbon list|export|import</c>, <c>solution export|import</c>
+/// Runs the real command tree (<see cref="CommandAppConfiguration"/>) for <c>ribbon list|export|import|regenerate-metadata</c>, <c>solution export|import</c>
 /// and <c>schema export</c> the way <c>Program.cs</c> wires them, with only Dataverse (<see cref="Client"/>), sign-in and, optionally, the
 /// ribbon gateway faked. Without <see cref="Gateway"/> the real <see cref="RibbonSolutionGateway"/> runs over <see cref="Client"/>.
 /// Arguments are the command line as typed. Exceptions propagate, so a command that throws fails the test with that exception.

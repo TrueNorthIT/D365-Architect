@@ -642,6 +642,7 @@ ribbon list   --table <name> [--ribbon form|homeGrid|subGrid]
 ribbon export --table <name> [--output <dir>]
 ribbon import --input <file>.ribbon.yml [--solution <name>]
               [--whatif] [--yes] [--no-publish] [--allow-removals]
+ribbon regenerate-metadata [--yes]
 ```
 
 - **`list`** (REQ-1) shows all three ribbons by default. It prints the tree tabs, then groups,
@@ -657,6 +658,13 @@ ribbon import --input <file>.ribbon.yml [--solution <name>]
   - `--whatif` stops after the diff and `--yes` skips the prompt (REQ-13);
   - `--no-publish` prints a warning that later reads and imports see the published diff only (live finding);
   - `RunAsync`/`PreviewAsync` are exposed for `solution import`.
+- **`regenerate-metadata`** starts ribbon metadata regeneration for the whole environment, the
+  same as Command Checker's "Regenerate ribbon metadata": a POST of the unbound action
+  `RegenerateRibbonMetadataForAllEntities` with an empty JSON body. The action isn't in
+  Microsoft's public docs; it was confirmed by capturing Command Checker's request. It takes no
+  parameters and returns no operation id, so the command doesn't track progress. Because it
+  affects every table and runs for several minutes, the command says so and asks for
+  confirmation unless `--yes`, then reports that regeneration has started.
 
 ## Solution export and import
 

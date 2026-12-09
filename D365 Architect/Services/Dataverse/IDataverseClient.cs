@@ -649,6 +649,15 @@ public interface IDataverseClient
     /// </summary>
     Task<byte[]> RetrieveEntityRibbonAsync(Uri environmentUrl, string accessToken, string entityLogicalName, string locationFilter, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Starts ribbon metadata regeneration for the whole environment: the unbound action
+    /// <c>RegenerateRibbonMetadataForAllEntities</c>, posted with an empty JSON body. It is the call Command Checker's
+    /// "Regenerate ribbon metadata" button makes (captured from its request; not in Microsoft's public docs). It takes no
+    /// parameters and returns no operation id; the regeneration runs on in the background for several minutes.
+    /// Throws on an HTTP failure.
+    /// </summary>
+    Task RegenerateRibbonMetadataAsync(Uri environmentUrl, string accessToken, CancellationToken cancellationToken);
+
     /// <summary>The table's SchemaName and MetadataId (<c>EntityDefinitions(LogicalName='...')?$select=LogicalName,SchemaName,MetadataId</c>), or null on 404.</summary>
     Task<EntitySolutionIdentity?> TryGetEntitySolutionIdentityAsync(Uri environmentUrl, string accessToken, string entityLogicalName, CancellationToken cancellationToken);
 

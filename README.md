@@ -807,7 +807,7 @@ Modern commanding (the command designer) and application ribbons are out of
 scope. The file shape, mapping rules and validation errors are in
 [`docs/ribbon-design.md`](docs/ribbon-design.md), with a complete example in
 [`docs/examples/tn_example.ribbon.yml`](docs/examples/tn_example.ribbon.yml).
-All three commands need `auth login` first.
+Every `ribbon` command needs `auth login` first.
 
 There is no Web API read or write for a table's ribbon diff, so `export` and
 `import` go through a temporary unmanaged solution named `tn_ribbon_<8 hex>`,
@@ -895,6 +895,25 @@ ribbon changes. If it hasn't by then, run `ribbon regenerate-metadata`, then
 clear the browser's site data for the environment and reload the form.
 `ribbon export` shows what is published straight away. `ribbon import` and
 `solution import` print a one-line reminder of this after they publish.
+
+#### `ribbon regenerate-metadata`
+
+Starts ribbon metadata regeneration for the whole environment, the same as
+Command Checker's "Regenerate ribbon metadata" button. Use it when a form's
+command bar still shows an old ribbon after a publish. It affects every table
+and runs in the background for several minutes, so the command says so and
+asks for confirmation first. Once it has started, wait a few minutes, then
+clear the browser's site data for the environment and reload the form. The
+command doesn't wait for the regeneration to finish.
+
+```
+d365architect ribbon regenerate-metadata
+d365architect ribbon regenerate-metadata --yes
+```
+
+| Option      | Description                  | Required |
+|-------------|------------------------------|----------|
+| `-y, --yes` | Skip the confirmation prompt | No       |
 
 ### `solution`
 

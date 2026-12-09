@@ -9,7 +9,7 @@ namespace D365Architect.Tests.Commands.Ribbon;
 /// <summary>
 /// The command-line surface of the ribbon asset (<c>docs/ribbon-design.md</c>, "CLI surface" and "JSON schema"), driven through a real <see cref="CommandApp"/> configured by
 /// <see cref="CommandAppConfiguration"/> (as <c>Program.cs</c> uses it), the same way <c>SecurityCommandLineTests</c> does: the <c>ribbon</c> branch offers
-/// <c>list</c>, <c>export</c> and <c>import</c> with their options (REQ-1, REQ-2, REQ-13, REQ-14, REQ-18, REQ-19), and REQ-20 <c>schema export --for ribbon</c> writes the JSON schema.
+/// <c>list</c>, <c>export</c>, <c>import</c> and <c>regenerate-metadata</c> with their options (REQ-1, REQ-2, REQ-13, REQ-14, REQ-18, REQ-19), and REQ-20 <c>schema export --for ribbon</c> writes the JSON schema.
 /// In the "Console" collection because it swaps <c>AnsiConsole.Console</c>.
 /// </summary>
 [Collection(ConsoleCollection.Name)]
@@ -43,9 +43,10 @@ public sealed class RibbonCommandLineTests : IDisposable
         { "import", "--yes", "REQ-13: ribbon import --yes skips the prompt." },
         { "import", "--no-publish", "REQ-18: ribbon import --no-publish skips publishing." },
         { "import", "--allow-removals", "REQ-14: ribbon import --allow-removals lets live fragments the file doesn't claim be removed." },
+        { "regenerate-metadata", "--yes", "ribbon regenerate-metadata --yes skips the prompt." },
     };
 
-    // Code path: the [CommandOption] attributes on the ribbon list/export/import Settings, registered by the ribbon branch in CommandAppConfiguration.
+    // Code path: the [CommandOption] attributes on the ribbon list/export/import/regenerate-metadata Settings, registered by the ribbon branch in CommandAppConfiguration.
     [Theory]
     [Trait("Requirement", "REQ-13")]
     [MemberData(nameof(OptionsOffered))]
@@ -61,14 +62,14 @@ public sealed class RibbonCommandLineTests : IDisposable
 
     [Fact]
     [Trait("Requirement", "REQ-1")]
-    public async Task Ribbon_OffersListExportAndImport()
+    public async Task Ribbon_OffersListExportImportAndRegenerateMetadata()
     {
         using var console = new ConsoleHarness();
 
         var exitCode = await BuildApp(console).RunAsync(["ribbon", "--help"]);
 
         Expect.Equal(0, exitCode, $"'ribbon --help' should succeed. Output: <{console.Output}>");
-        foreach (var command in new[] { "list", "export", "import" })
+        foreach (var command in new[] { "list", "export", "import", "regenerate-metadata" })
         {
             Expect.Contains(command, console.Output, $"REQ-1: the ribbon branch should offer '{command}'.");
         }
