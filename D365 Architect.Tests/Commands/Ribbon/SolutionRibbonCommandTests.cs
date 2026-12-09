@@ -176,7 +176,7 @@ public sealed class SolutionRibbonCommandTests : IDisposable
 
         Expect.True(escaped is null, $"REQ-19: the failure is reported by the command, not thrown. Escaped: <{escaped?.GetType().Name}: {escaped?.Message}>. Output: <{console.Output}>");
         Expect.Equal(1, exitCode, $"REQ-19: an unreadable effective ribbon fails the export. Output: <{console.Output}>");
-        Expect.Contains($"Couldn't export solution '{SolutionName}'", console.Output, "REQ-19: the output says the export failed.");
+        Expect.Contains("Couldn't export the ribbon of 'tn_example'", console.Output, "REQ-19: the output names the table whose ribbon couldn't be exported.");
         Expect.Contains("Unexpected end of file", console.Output, "REQ-19: and why.");
         ExpectNothingWritten("REQ-19");
     }
@@ -196,9 +196,35 @@ public sealed class SolutionRibbonCommandTests : IDisposable
 
         Expect.True(escaped is null, $"REQ-19: the failure is reported by the command, not thrown. Escaped: <{escaped?.GetType().Name}: {escaped?.Message}>. Output: <{console.Output}>");
         Expect.Equal(1, exitCode, $"REQ-19: a timed-out ribbon read fails the export. Output: <{console.Output}>");
-        Expect.Contains($"Couldn't export solution '{SolutionName}'", console.Output, "REQ-19: the output says the export failed.");
+        Expect.Contains("Couldn't export the ribbon of 'tn_example'", console.Output, "REQ-19: the output names the table whose ribbon couldn't be exported.");
         Expect.Contains("within 600 seconds", console.Output, "REQ-19: and why.");
         ExpectNothingWritten("REQ-19");
+    }
+
+    private sealed class TimingOutTableExport : ITableExportService
+    {
+        public Task<string> ExportTableAsync(Uri environmentUrl, string accessToken, string entityLogicalName, string? solutionUniqueName, CancellationToken cancellationToken) =>
+            throw new TimeoutException("Dataverse didn't answer GET /api/data/v9.2/EntityDefinitions within 100 seconds.");
+    }
+
+    // Only the ribbon read's failures are the ribbon feature's to report. A timeout of any other read during solution export (here the table's own export) is left as
+    // develop leaves it: it isn't caught by the ribbon's handler, so it escapes the command as before (the test host propagates exceptions) and gets no ribbon message.
+    // Code path: SolutionExportService.ExportSolutionAsync (ITableExportService.ExportTableAsync) and ExportSolutionCommand's catches.
+    [Fact]
+    [Trait("Requirement", "REQ-19")]
+    public async Task SolutionExport_WhenANonRibbonReadTimesOut_TheTimeoutEscapesAsOnDevelop()
+    {
+        using var console = new ConsoleHarness();
+        var gateway = new FakeRibbonSolutionGateway();
+        var dataverse = new FakeDataverseClient { SolutionEntityLogicalNames = _ => ["tn_example"] };
+        var solutionExport = new SolutionExportService(dataverse, new TimingOutTableExport(), new NoViewExport(), new NoFormExport(), new NoChoiceExport(), new FakeSecurityExportService(),
+            new RibbonExportService(gateway, new RibbonDiffReader()));
+
+        var escaped = await Record.ExceptionAsync(() => new RibbonCliHost { Gateway = gateway, SolutionExport = solutionExport }
+            .RunAsync(console, "solution", "export", "--solution", SolutionName, "--output", _directory.Path));
+
+        Expect.True(escaped is TimeoutException, $"REQ-19: a table read's timeout escapes the command, as on develop. Escaped: <{escaped?.GetType().Name}: {escaped?.Message}>. Output: <{console.Output}>");
+        Expect.True(!console.Output.Contains("Couldn't export", StringComparison.Ordinal), $"REQ-19: the ribbon's handler doesn't report it. Output: <{console.Output}>");
     }
 
     // ---- solution import ----
