@@ -398,8 +398,10 @@ So import must merge the YAML into the live diff, and never write the YAML alone
    imports with `succeeded="success"` and changes nothing, so Dataverse gives no error to rely
    on (open question 4).
 6. **Result**: `MergedDiff`, `ComparableLiveDiff` (the live diff normalised the same way, for
-   the printed diff), `HasChanges`, `Plan` (Add/Change/Remove/KeptNotInYaml per key),
-   `Warnings`, and `Errors`. Any error blocks the import.
+   the printed diff), `HasChanges`, `Plan` (Add/Change/Remove/KeptNotInYaml per fragment,
+   named by its identity, so an in-place override reads `CustomAction:<id> (in place)` and
+   can be told from a moved copy of the same control), `Warnings`, and `Errors`. Any error
+   blocks the import.
 
 Section order follows the XSD: CustomActions, Templates, CommandDefinitions, RuleDefinitions
 (TabDisplayRules, DisplayRules, EnableRules, all three always present), LocLabels.
@@ -451,7 +453,8 @@ Whitespace-normalised, order-insensitive equivalence is therefore enough.
 ## Removal semantics
 
 - A live fragment no YAML entry or `raw` entry claims is **kept** and printed as
-  `~ would remove <kind> <key>`. With `--allow-removals` it is removed (REQ-14).
+  `~ would remove <kind>:<key>` (its identity, as in the plan). With `--allow-removals` it is
+  removed (REQ-14).
   `solution import` follows the same rule.
 - A fragment that is removed but still referenced (a command still used by a kept button,
   for example) is an error.

@@ -55,11 +55,11 @@ internal static class RibbonMergeEngine
                     continue;
                 }
 
-                plan.Add(new RibbonPlanItem(RibbonPlanAction.Change, fragment.Key, fragment.Owner));
+                plan.Add(new RibbonPlanItem(RibbonPlanAction.Change, fragment.Identity, fragment.Owner));
             }
             else
             {
-                plan.Add(new RibbonPlanItem(RibbonPlanAction.Add, fragment.Key, fragment.Owner));
+                plan.Add(new RibbonPlanItem(RibbonPlanAction.Add, fragment.Identity, fragment.Owner));
             }
 
             merged.Add(fragment);
@@ -70,12 +70,12 @@ internal static class RibbonMergeEngine
         {
             if (input.AllowRemovals)
             {
-                plan.Add(new RibbonPlanItem(RibbonPlanAction.Remove, fragment.Key, null));
+                plan.Add(new RibbonPlanItem(RibbonPlanAction.Remove, fragment.Identity, null));
                 removed.Add(fragment);
             }
             else
             {
-                plan.Add(new RibbonPlanItem(RibbonPlanAction.KeptNotInYaml, fragment.Key, null));
+                plan.Add(new RibbonPlanItem(RibbonPlanAction.KeptNotInYaml, fragment.Identity, null));
                 merged.Add(fragment);
             }
         }
