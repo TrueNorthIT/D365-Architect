@@ -150,49 +150,6 @@ public sealed class ImportRibbonCommandTests : IDisposable
             $"REQ-18: the output should warn that later reads and imports see only the published diff. Output: <{console.Output}>");
     }
 
-    // Live finding: the form's command bar can take up to about 20 minutes to show a published ribbon change, so a publish ends with a one-line reminder to check with 'ribbon export'.
-    private const string PublishReminder = "command bar can take up to about 20 minutes to show ribbon changes; check with 'ribbon export'";
-
-    [Fact]
-    [Trait("Requirement", "REQ-18")]
-    public async Task RibbonImport_AfterPublishing_PrintsTheCommandBarReminderOnce()
-    {
-        using var console = new ConsoleHarness();
-        var (host, _) = Create();
-
-        var exitCode = await Run(host, console, ExtendOnly(), "--yes");
-
-        Expect.Equal(0, exitCode, $"REQ-18: the import should succeed. Output: <{console.Output}>");
-        Expect.Equal(1, console.Output.Split(PublishReminder).Length - 1, $"After a publish the reminder is printed once. Output: <{console.Output}>");
-        Expect.True(console.Output.IndexOf("Published.", StringComparison.Ordinal) < console.Output.IndexOf(PublishReminder, StringComparison.Ordinal), $"The reminder follows the 'Published.' line. Output: <{console.Output}>");
-    }
-
-    [Fact]
-    [Trait("Requirement", "REQ-18")]
-    public async Task RibbonImport_WithNoPublish_DoesNotPrintTheCommandBarReminder()
-    {
-        using var console = new ConsoleHarness();
-        var (host, _) = Create();
-
-        var exitCode = await Run(host, console, ExtendOnly(), "--yes", "--no-publish");
-
-        Expect.Equal(0, exitCode, $"REQ-18: --no-publish should still import. Output: <{console.Output}>");
-        Expect.True(!console.Output.Contains(PublishReminder, StringComparison.Ordinal), $"Nothing was published, so no reminder. Output: <{console.Output}>");
-    }
-
-    [Fact]
-    [Trait("Requirement", "REQ-13")]
-    public async Task RibbonImport_WithWhatIf_DoesNotPrintTheCommandBarReminder()
-    {
-        using var console = new ConsoleHarness();
-        var (host, _) = Create();
-
-        var exitCode = await Run(host, console, ExtendOnly(), "--whatif");
-
-        Expect.Equal(0, exitCode, $"REQ-13: --whatif should succeed. Output: <{console.Output}>");
-        Expect.True(!console.Output.Contains(PublishReminder, StringComparison.Ordinal), $"--whatif publishes nothing, so no reminder. Output: <{console.Output}>");
-    }
-
     // ---- REQ-16: second import ----
 
     // REQ-16: "importing the same file twice makes no changes the second time": "No changes" printed, nothing written, nothing published again.

@@ -26,10 +26,8 @@ namespace D365Architect.Commands.Ribbon;
 /// it as a shell is refused. After a successful import the table is published and its diff read
 /// back, which catches an import Dataverse reported as a success but ignored. A failed import is
 /// never published. With <c>--no-publish</c> a warning says that later reads and imports see only
-/// the published diff. After a publish a one-line reminder (<see cref="PrintPublishReminder"/>) says
-/// the form's command bar can be slow to show the change and to check it with <c>ribbon export</c>.
-/// The shared flow is <see cref="ImportRunner"/>'s; <see cref="PreviewAsync"/> is what
-/// <c>solution import</c> uses, which prints that reminder once per run instead of once per table.
+/// the published diff. The shared flow is <see cref="ImportRunner"/>'s; <see cref="PreviewAsync"/>
+/// is what <c>solution import</c> uses.
 /// </summary>
 public sealed class ImportRibbonCommand(IRibbonImportService ribbonImportService, ImportRunner importRunner)
     : AsyncCommand<ImportRibbonCommand.Settings>
@@ -49,22 +47,15 @@ public sealed class ImportRibbonCommand(IRibbonImportService ribbonImportService
         RunAsync(settings, cancellationToken);
 
     public Task<int> RunAsync(Settings settings, CancellationToken cancellationToken) =>
-        importRunner.RunAsync(settings, new OptionsAwareImport(ribbonImportService, OptionsOf(settings)), BuildSpec(settings, PrintPublishReminder), cancellationToken);
+        importRunner.RunAsync(settings, new OptionsAwareImport(ribbonImportService, OptionsOf(settings)), BuildSpec(settings), cancellationToken);
 
-    /// <summary>
-    /// Previews without prompting or writing: the first half of <see cref="RunAsync"/>, for <c>solution import</c>. The reminder isn't
-    /// printed per table: <paramref name="onPublished"/> runs instead once the ribbon is published, so the caller can print it once.
-    /// </summary>
-    public Task<PreparedImport> PreviewAsync(Settings settings, bool printUnchanged, Action onPublished, CancellationToken cancellationToken) =>
-        importRunner.PreviewAsync(settings, new OptionsAwareImport(ribbonImportService, OptionsOf(settings)), BuildSpec(settings, onPublished), printUnchanged, cancellationToken);
-
-    /// <summary>Printed after a ribbon is published: the published ribbon is right at once, but the form's command bar can take a while to show it.</summary>
-    public static void PrintPublishReminder() =>
-        ErrorConsole.Warn($"The form's command bar can take up to about 20 minutes to show ribbon changes; check with 'ribbon export', not the browser.");
+    /// <summary>Previews without prompting or writing: the first half of <see cref="RunAsync"/>, for <c>solution import</c>.</summary>
+    public Task<PreparedImport> PreviewAsync(Settings settings, bool printUnchanged, CancellationToken cancellationToken) =>
+        importRunner.PreviewAsync(settings, new OptionsAwareImport(ribbonImportService, OptionsOf(settings)), BuildSpec(settings), printUnchanged, cancellationToken);
 
     private static RibbonImportOptions OptionsOf(Settings settings) => new(settings.Solution, settings.AllowRemovals);
 
-    private ImportFlowSpec<Settings, RibbonDefinition, RibbonImportPreview> BuildSpec(Settings settings, Action onPublished) => new()
+    private ImportFlowSpec<Settings, RibbonDefinition, RibbonImportPreview> BuildSpec(Settings settings) => new()
     {
         ReadInputAsync = (current, ct) => YamlFileReader.TryReadAsync(current.Input, "ribbon", RibbonYamlDeserializer.FromYaml, ct),
 
@@ -98,8 +89,6 @@ public sealed class ImportRibbonCommand(IRibbonImportService ribbonImportService
         },
 
         PublishAsync = (auth, preview, ct) => ribbonImportService.PublishAsync(auth.EnvironmentUrl, auth.AccessToken, preview, ct),
-
-        PrintPublished = (_, _) => onPublished(),
 
         FormatDomainException = (exception, ribbon) => exception switch
         {

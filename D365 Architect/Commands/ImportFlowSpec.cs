@@ -74,7 +74,4 @@ public sealed class ImportFlowSpec<TSettings, TInput, TPreview>
     /// <see cref="ImportRunner"/> right after a successful apply, unless <c>--no-publish</c>. Null for a flow that never publishes.
     /// </summary>
     public Func<AuthenticatedContext, TPreview, CancellationToken, Task>? PublishAsync { get; init; }
-
-    /// <summary>Prints what the command adds after the "Published." line - run by <see cref="ImportRunner"/> only once <see cref="PublishAsync"/> has succeeded. Null prints nothing more.</summary>
-    public Action<TInput, TPreview>? PrintPublished { get; init; }
 }
