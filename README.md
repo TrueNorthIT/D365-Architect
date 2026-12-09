@@ -906,7 +906,9 @@ publishing anything.
 Ctrl+C during the import cancels it the same way: the layer is reset, the
 temporary solution is deleted, nothing is published, and the command ends with
 "Cancelled." and exit code 1. This can take a few minutes; a second Ctrl+C
-ends the tool at once, without the reset.
+ends the tool at once, without the reset. Ctrl+C before the import is sent,
+including at the confirmation prompt (whatever the answer), writes nothing, so
+there is nothing to reset: the command ends with "Cancelled." and exit code 1.
 
 Run one ribbon import of a table at a time. Dataverse refuses a solution
 import while another one is running, so the second import fails and resets

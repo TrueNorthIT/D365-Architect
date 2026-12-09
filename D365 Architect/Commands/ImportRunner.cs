@@ -86,7 +86,10 @@ public sealed class ImportRunner(IAuthenticationService authenticationService)
             return 0;
         }
 
-        if (!settings.Yes && !AnsiConsole.Confirm("Import these changes into Dataverse?", defaultValue: false))
+        // The prompt doesn't watch the token: a Ctrl+C pressed while it waits ends the command once it is answered, whatever the answer.
+        var confirmed = settings.Yes || AnsiConsole.Confirm("Import these changes into Dataverse?", defaultValue: false);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!confirmed)
         {
             AnsiConsole.MarkupLine("[yellow]Aborted.[/] Nothing was written.");
             return 0;

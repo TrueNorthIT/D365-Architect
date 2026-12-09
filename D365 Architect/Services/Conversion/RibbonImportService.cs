@@ -84,6 +84,8 @@ public sealed class RibbonImportService(IRibbonSolutionGateway gateway, IRibbonD
             throw new InvalidOperationException($"The ribbon import for '{preview.Live.Table.LogicalName}' has {preview.Merge.Errors.Count} error(s) and can't be applied.");
         }
 
+        // Cancelled before anything is sent (Ctrl+C at the prompt): nothing was written, so there is nothing to reset and no import job to wait for.
+        cancellationToken.ThrowIfCancellationRequested();
         var importJobId = Guid.NewGuid();
         try
         {
