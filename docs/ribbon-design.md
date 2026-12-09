@@ -482,7 +482,11 @@ listed and its YAML path.
    the hide first." So is a target the same file hides: "control X is hidden by this file (its
    hide entry), ...".
 4. A new control does not have exactly one of `before`/`after`/`group`.
-5. `group`/`tab` not found on that ribbon.
+5. `group`/`tab` not found on that ribbon. A group the same file hides, or the table's live
+   diff hides, is refused with its own message when a new button's `group` or a `modify`'s
+   move names it: "group X is hidden by this file (its hide entry), and a hidden group isn't
+   on the form ribbon to place into. Place it in a visible group, or remove the hide." (for
+   the live diff: "hidden by this table's ribbon (a hide in its live diff)").
 6. No sequence gap between the neighbours: give `sequence` explicitly.
 7. `sequence` not positive, on a button, a group or a flyout/split menu item.
 8. Duplicate id within the file: two entries giving fragments with one identity, or a

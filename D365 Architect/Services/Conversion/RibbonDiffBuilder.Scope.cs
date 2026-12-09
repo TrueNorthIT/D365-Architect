@@ -229,15 +229,20 @@ internal sealed partial class RibbonDiffBuilder
                 return null;
             }
 
+            if (!request.IsGroup && hiddenByThisFile.Contains(containerId))
+            {
+                Errors.Add(new($"{request.Path}.group", $"group {containerId} is hidden by this file (its hide entry), and a hidden group isn't on the {location.Ribbon} ribbon to place into. " +
+                    "Place it in a visible group, or remove the hide."));
+                return null;
+            }
+
             var exists = request.IsGroup
                 ? effective is null || effective.FindTab(containerId) is not null
                 : effective is null || newGroups.ContainsKey(containerId) || effective.FindGroup(containerId) is not null;
             if (!exists)
             {
                 var containerKind = request.IsGroup ? "tab" : "group";
-                Errors.Add(new($"{request.Path}.{containerKind}", request.IsMove && OtherRibbonOf(containerId) is { } otherRibbon
-                    ? MoveToAnotherRibbonMessage(request.Id, containerKind, containerId, otherRibbon)
-                    : $"{containerKind} {containerId} not found on the {location.Ribbon} ribbon."));
+                Errors.Add(new($"{request.Path}.{containerKind}", ContainerNotFoundMessage(request, containerKind, containerId)));
                 return null;
             }
 
@@ -247,6 +252,23 @@ internal sealed partial class RibbonDiffBuilder
             }
 
             return Finish(request, containerId, RibbonSequenceCalculator.PlaceLast(SiblingsOf(containerId, request.IsGroup, request.Id), request.Current));
+        }
+
+        /// <summary>Why a <c>group</c> or <c>tab</c> isn't on this ribbon: a group hidden by the table's own diff (error 5), on another ribbon for a move (error 24), or not there at all (error 5).</summary>
+        private string ContainerNotFoundMessage(PlacementRequest request, string containerKind, string containerId)
+        {
+            if (!request.IsGroup && Live.HiddenIds.Contains(containerId))
+            {
+                return $"group {containerId} is hidden by this table's ribbon (a hide in its live diff), and a hidden group isn't on the {location.Ribbon} ribbon to place into. " +
+                    "Place it in a visible group, or remove the hide first.";
+            }
+
+            if (request.IsMove && OtherRibbonOf(containerId) is { } otherRibbon)
+            {
+                return MoveToAnotherRibbonMessage(request.Id, containerKind, containerId, otherRibbon);
+            }
+
+            return $"{containerKind} {containerId} not found on the {location.Ribbon} ribbon.";
         }
 
         /// <summary>Why an <c>after</c>/<c>before</c> anchor isn't on this ribbon: hidden by the table's own diff (error 3), on another ribbon for a move (error 24), or not there at all (error 3).</summary>
