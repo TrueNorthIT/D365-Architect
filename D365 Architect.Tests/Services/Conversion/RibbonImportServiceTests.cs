@@ -442,6 +442,27 @@ public sealed class RibbonImportServiceTests
         PublishAssertions.NothingPublished(client, "REQ-18: nothing is published.");
     }
 
+    // REQ-18: Ctrl+C while the gateway builds the import package, after ApplyAsync's own check: the gateway sees the cancellation before sending anything and says so
+    // (RibbonImportNotSentException). Nothing was sent, so as for a cancellation before the write there is no reset, no wait for an import job that was never started and
+    // no warning that the layer may still change; the cancellation is what is thrown. (How the gateway decides is in RibbonSolutionGatewayTests.)
+    // Code path: RibbonImportService.ApplyAsync (the catch around WriteTableRibbonAsync lets RibbonImportNotSentException through).
+    [Fact]
+    [Trait("Requirement", "REQ-18")]
+    public async Task ApplyAsync_WhenTheGatewayReportsTheImportWasNotSent_ResetsNothingWaitsForNoJobAndRethrowsTheCancellation()
+    {
+        var notSent = new RibbonImportNotSentException(new CancellationToken(canceled: true));
+        var (service, gateway, client, warnings) = CreateRecordingWarnings(fake => fake.FirstWriteFailure = notSent);
+        var preview = await Preview(service, ExtendOnly());
+
+        var thrown = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.ApplyAsync(EnvironmentUrl, "token", preview, CancellationToken.None));
+
+        Expect.True(ReferenceEquals(notSent, thrown), $"REQ-18: the cancellation is what is thrown. Thrown: <{thrown.GetType().Name}: {thrown.Message}>.");
+        Expect.Equal(1, gateway.WriteAttempts.Count, $"REQ-18: nothing was sent, so there is no reset write. Warnings: <{DescribeWarnings(warnings)}>.");
+        Expect.Empty(gateway.ImportJobWaits, "REQ-18: no import job was started, so none is waited for.");
+        Expect.Empty(warnings.Warnings, $"REQ-18: nothing was written, so there is no warning about the unpublished layer. Warnings: <{DescribeWarnings(warnings)}>.");
+        PublishAssertions.NothingPublished(client, "REQ-18: nothing is published.");
+    }
+
     // REQ-18: when the import's job can't be confirmed finished, the temporary solution the import creates may be left behind (it is deleted when the write ends, and
     // the import may create it again after that), so the warning names it for the user to delete if it remains.
     // Code path: RibbonImportService.ResetUnpublishedLayerAsync (the wait gave up).

@@ -698,8 +698,12 @@ export rather than writing table XML from scratch.
    The first Ctrl+C cancels the command's token (`CommandLineHost`) without ending the
    process, so the reset and the temporary solution's delete run; the command then ends with
    "Cancelled." and exit code 1. A second Ctrl+C ends the process at once, without them.
-   A cancellation before the import is sent writes nothing, so `ApplyAsync` throws before the
-   write: no reset, and no job to wait for. The confirmation prompt doesn't watch the token,
+   A cancellation before the import is sent writes nothing, so there is no reset and no job
+   to wait for: `ApplyAsync` checks the token before the write, and the gateway checks it
+   again once the package is built, just before `ImportSolution`, throwing
+   `RibbonImportNotSentException`, which `ApplyAsync` lets through without a reset. Once
+   `ImportSolution` has been called, a cancellation can't tell whether the request reached
+   Dataverse, so it is handled as above: wait for the job, then reset. The confirmation prompt doesn't watch the token,
    so a Ctrl+C pressed at it is seen once the prompt is answered, whatever the answer.
 
    **Concurrent imports.** Dataverse refuses a solution import while another one is running,

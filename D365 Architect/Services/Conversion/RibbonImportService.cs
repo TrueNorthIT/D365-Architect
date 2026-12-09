@@ -85,13 +85,14 @@ public sealed class RibbonImportService(IRibbonSolutionGateway gateway, IRibbonD
         }
 
         // Cancelled before anything is sent (Ctrl+C at the prompt): nothing was written, so there is nothing to reset and no import job to wait for.
+        // The gateway checks again once the package is built (RibbonImportNotSentException), which passes through for the same reason.
         cancellationToken.ThrowIfCancellationRequested();
         var importJobId = Guid.NewGuid();
         try
         {
             await gateway.WriteTableRibbonAsync(environmentUrl, accessToken, preview.Live, preview.Merge.MergedDiff, importJobId, cancellationToken);
         }
-        catch (Exception failure) when (failure is RibbonImportFailedException or TimeoutException or HttpRequestException or OperationCanceledException)
+        catch (Exception failure) when (failure is (RibbonImportFailedException or TimeoutException or HttpRequestException or OperationCanceledException) and not RibbonImportNotSentException)
         {
             // A rejected import has finished (its job was read). After a timeout, a failed or unparseable job read or a cancellation
             // the import may still be running on the server, so its job must be seen to finish before the reset.

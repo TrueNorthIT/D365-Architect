@@ -221,7 +221,8 @@ public sealed class RibbonSolutionGatewayTests
     }
 
     // REQ-18: Ctrl+C while the import package is being built, before anything is sent. The token is cancelled by the time the package is ready, so nothing is sent: no
-    // ImportSolution call, no job to read, and no temporary solution to delete (the import never ran to create one). The cancellation is what is thrown.
+    // ImportSolution call, no job to read, and no temporary solution to delete (the import never ran to create one). The cancellation is thrown as
+    // RibbonImportNotSentException, which tells the import service there is nothing to wait for or reset.
     // Code path: RibbonSolutionGateway.WriteTableRibbonAsync (the token is checked once the package is built, before ImportSolutionAsync).
     [Fact]
     [Trait("Requirement", "REQ-18")]
@@ -233,7 +234,7 @@ public sealed class RibbonSolutionGatewayTests
         using var cancellation = new CancellationTokenSource();
         await cancellation.CancelAsync();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => GatewayOver(client).WriteTableRibbonAsync(EnvironmentUrl, "token", live, LiveDiffFull(), Guid.NewGuid(), cancellation.Token));
+        await Assert.ThrowsAsync<RibbonImportNotSentException>(() => GatewayOver(client).WriteTableRibbonAsync(EnvironmentUrl, "token", live, LiveDiffFull(), Guid.NewGuid(), cancellation.Token));
 
         Expect.Empty(client.ImportSolutionCalls, $"REQ-18: nothing is sent once the token is cancelled. Calls: <{string.Join(", ", client.SolutionCallLog)}>.");
         Expect.Equal(0, jobDataReads, "REQ-18: no import was started, so no job is read.");

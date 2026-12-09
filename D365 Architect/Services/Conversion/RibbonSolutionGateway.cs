@@ -75,6 +75,13 @@ public sealed class RibbonSolutionGateway(IDataverseClient dataverseClient, IRib
     {
         var package = RibbonSolutionPackage.BuildImportPackage(table.ExportedSolutionZip, new Dictionary<string, XElement>(StringComparer.Ordinal) { [table.Table.SchemaName] = mergedDiff });
         var temporaryName = RibbonSolutionPackage.SolutionUniqueNameOf(package);
+
+        // The last point at which nothing has been sent: Ctrl+C while the package was built leaves no import to check or reset, and no temporary solution to delete.
+        if (cancellationToken.IsCancellationRequested)
+        {
+            throw new RibbonImportNotSentException(cancellationToken);
+        }
+
         try
         {
             try

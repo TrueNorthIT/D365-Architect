@@ -39,7 +39,9 @@ public interface IRibbonSolutionGateway
     /// A failed import throws <see cref="RibbonImportFailedException"/> with the job's error. A timeout
     /// (<see cref="TimeoutException"/>), a failed read of the job (<see cref="HttpRequestException"/>) or job data that can't
     /// be parsed (<see cref="RibbonImportFailedException"/> with <see cref="RibbonImportFailedException.OutcomeUnknown"/> set)
-    /// leaves the outcome unknown: the import may still be running.
+    /// leaves the outcome unknown: the import may still be running, and so does a cancellation once the import has been handed to
+    /// <see cref="IDataverseClient.ImportSolutionAsync"/>. A cancellation seen once the package is built, before that, throws
+    /// <see cref="RibbonImportNotSentException"/>: nothing was sent.
     /// </summary>
     Task WriteTableRibbonAsync(Uri environmentUrl, string accessToken, LiveTableRibbon table, XElement mergedDiff, Guid importJobId, CancellationToken cancellationToken);
 
@@ -79,3 +81,10 @@ public sealed class RibbonImportFailedException(string message, Exception? inner
     /// </summary>
     public bool OutcomeUnknown { get; init; }
 }
+
+/// <summary>
+/// A ribbon write cancelled before its import was sent (Ctrl+C while the package was being built): nothing reached Dataverse, so there is
+/// no import job to wait for and nothing to reset. A cancellation like any other for the command, which ends with "Cancelled.".
+/// </summary>
+public sealed class RibbonImportNotSentException(CancellationToken cancellationToken)
+    : OperationCanceledException("The ribbon import was cancelled before it was sent; nothing was written.", cancellationToken);
