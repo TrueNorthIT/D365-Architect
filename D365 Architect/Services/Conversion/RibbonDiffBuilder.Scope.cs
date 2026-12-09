@@ -473,7 +473,7 @@ internal sealed partial class RibbonDiffBuilder
             }
             else
             {
-                commandId = builder.BuildCommand(button.Command, $"{button.Id}.Command", $"{buttonPath}.command", owner, effective, effective is not null, isSubGrid);
+                commandId = builder.BuildCommand(button.Command, $"{button.Id}.Command", $"{buttonPath}.command", owner, effective, effective is not null, isSubGrid, button.Id);
             }
 
             var placement = Resolve(button.Id);
@@ -520,7 +520,7 @@ internal sealed partial class RibbonDiffBuilder
                 }
                 else
                 {
-                    commandId = builder.BuildCommand(item.Command, $"{item.Id}.Command", $"{itemPath}.command", owner, effective, effective is not null, isSubGrid);
+                    commandId = builder.BuildCommand(item.Command, $"{item.Id}.Command", $"{itemPath}.command", owner, effective, effective is not null, isSubGrid, item.Id);
                 }
 
                 var element = new XElement("Button", new XAttribute("Id", item.Id));
@@ -598,7 +598,7 @@ internal sealed partial class RibbonDiffBuilder
             SetIfGiven(copy, "ModernImage", change.ModernImage);
             if (change.Command is not null)
             {
-                SetIfGiven(copy, "Command", builder.BuildCommand(change.Command, $"{change.Id}.Command", $"{modifyPath}.command", owner, effective, effective is not null, isSubGrid));
+                SetIfGiven(copy, "Command", builder.BuildCommand(change.Command, $"{change.Id}.Command", $"{modifyPath}.command", owner, effective, effective is not null, isSubGrid, change.Id));
             }
 
             if (!isMove)

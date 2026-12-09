@@ -284,8 +284,12 @@ internal sealed partial class RibbonDiffBuilder
     [GeneratedRegex(@"^[a-zA-Z_$][a-zA-Z_$0-9]*(\.[a-zA-Z_$][a-zA-Z_$0-9]*)*$")]
     private static partial Regex FunctionPattern();
 
-    /// <summary>Builds (or, for a reference, checks) a command; returns its id, or null when it can't be used.</summary>
-    private string? BuildCommand(RibbonCommand command, string? defaultId, string path, string owner, EffectiveRibbon? effective, bool hasEffectiveScope, bool isSubGrid)
+    /// <summary>
+    /// Builds (or, for a reference, checks) a command; returns its id, or null when it can't be used. A defined command that the import adds
+    /// or changes and that other controls use gets the shared command warning (decision 3), wherever it is defined: top-level, or inline under
+    /// <paramref name="ownControlId"/> (a new button, a menu item or a modify), which is left out of the controls the warning lists.
+    /// </summary>
+    private string? BuildCommand(RibbonCommand command, string? defaultId, string path, string owner, EffectiveRibbon? effective, bool hasEffectiveScope, bool isSubGrid, string? ownControlId)
     {
         if (command.IsReference)
         {
@@ -306,6 +310,7 @@ internal sealed partial class RibbonDiffBuilder
             return null;
         }
 
+        var firstFragment = fragments.Count;
         var actions = new XElement("Actions");
         if (command.Function is not null)
         {
@@ -343,6 +348,7 @@ internal sealed partial class RibbonDiffBuilder
                 actions),
             owner,
             path);
+        WarnIfASharedCommandChanges(path, commandId, firstFragment, ownControlId);
         return commandId;
     }
 
@@ -369,7 +375,7 @@ internal sealed partial class RibbonDiffBuilder
             }
 
             defined++;
-            var ruleId = BuildRule(rule, kind, rule.Id ?? $"{commandId}.{kind}Rule.{defined}", rulePath, owner, isSubGrid);
+            var ruleId = BuildRule(rule, kind, rule.Id ?? $"{commandId}.{kind}Rule.{defined}", rulePath, owner, isSubGrid, commandId);
             if (ruleId is not null)
             {
                 ruleIds.Add(ruleId);
@@ -389,8 +395,24 @@ internal sealed partial class RibbonDiffBuilder
             condition.RecordPrivilege, condition.MiscellaneousPrivilege, condition.SelectionCount, condition.Value, condition.Custom, condition.OrganizationSetting,
         }.Count(value => value is not null);
 
-    /// <summary>Builds one defined rule (not a ref) under <paramref name="ruleId"/>; returns the id it is defined under, or null.</summary>
-    private string? BuildRule(RibbonRule rule, RuleKind kind, string ruleId, string path, string owner, bool isSubGrid)
+    /// <summary>
+    /// Builds one defined rule (not a ref) under <paramref name="ruleId"/>; returns the id it is defined under, or null. A rule that the import
+    /// adds or changes and that commands in the effective ribbons use gets the shared rule warning (decision 3), wherever it is defined: top-level,
+    /// or inline in <paramref name="ownCommandId"/>, which is left out of the commands the warning lists.
+    /// </summary>
+    private string? BuildRule(RibbonRule rule, RuleKind kind, string ruleId, string path, string owner, bool isSubGrid, string? ownCommandId)
+    {
+        var firstFragment = fragments.Count;
+        var builtId = BuildRuleFragment(rule, kind, ruleId, path, owner, isSubGrid);
+        if (builtId is not null)
+        {
+            WarnIfASharedRuleChanges(path, builtId, kind, firstFragment, ownCommandId);
+        }
+
+        return builtId;
+    }
+
+    private string? BuildRuleFragment(RibbonRule rule, RuleKind kind, string ruleId, string path, string owner, bool isSubGrid)
     {
         var elementName = kind == RuleKind.Enable ? "EnableRule" : "DisplayRule";
         if (CountKinds(rule) != 1 || ConditionCount(rule) > 1 || rule.Ref is not null)
@@ -555,36 +577,71 @@ internal sealed partial class RibbonDiffBuilder
         }
 
         var hasEffectiveScope = effectives.Count > 0;
-        var firstFragment = fragments.Count;
-        if (BuildCommand(command, null, path, $"command {command.Id}", null, hasEffectiveScope, isSubGrid: false) is not { } commandId)
-        {
-            return;
-        }
-
-        // Decision 3: warn when the import adds or changes a command other controls use; re-importing it unchanged is no change, so no warning.
-        if (!ChangesTheLiveDiff(firstFragment))
-        {
-            return;
-        }
-
-        var users = ControlsUsing([commandId]);
-        if (users.Count > 0)
-        {
-            warnings.Add($"{path} overrides the existing command {commandId}, which these controls also use: {string.Join(", ", users)}.");
-        }
+        BuildCommand(command, null, path, $"command {command.Id}", null, hasEffectiveScope, isSubGrid: false, ownControlId: null);
     }
 
     /// <summary>Whether any fragment built since <paramref name="firstFragment"/> is new or differs from the live diff's fragment with its identity.</summary>
     private bool ChangesTheLiveDiff(int firstFragment) =>
         fragments.Skip(firstFragment).Any(fragment => !live.HasEquivalentOf(fragment));
 
-    /// <summary>Every control in the effective ribbons whose command is one of <paramref name="commandIds"/>, as "id (ribbon)", ribbons in their usual order.</summary>
-    private List<string> ControlsUsing(IReadOnlyCollection<string> commandIds) =>
+    /// <summary>
+    /// Decision 3: warns when the fragments built since <paramref name="firstFragment"/> (a command and its inline rules) add or change
+    /// <paramref name="commandId"/> and other controls in the effective ribbons use it. Re-importing it unchanged is no change, so no warning.
+    /// </summary>
+    private void WarnIfASharedCommandChanges(string path, string commandId, int firstFragment, string? ownControlId)
+    {
+        if (!ChangesTheLiveDiff(firstFragment))
+        {
+            return;
+        }
+
+        var users = ControlsUsing([commandId], ownControlId);
+        if (users.Count > 0)
+        {
+            warnings.Add($"{path} overrides the existing command {commandId}, which these controls also use: {string.Join(", ", users)}.");
+        }
+    }
+
+    /// <summary>Decision 3, as for a command: warns when the import adds or changes a rule that commands in the effective ribbons use, naming the controls that use those commands.</summary>
+    private void WarnIfASharedRuleChanges(string path, string ruleId, RuleKind kind, int firstFragment, string? ownCommandId)
+    {
+        if (!ChangesTheLiveDiff(firstFragment))
+        {
+            return;
+        }
+
+        var referenceName = kind == RuleKind.Enable ? "EnableRule" : "DisplayRule";
+        var commands = effectives.Values
+            .Where(effective => (kind == RuleKind.Enable ? effective.EnableRuleIds : effective.DisplayRuleIds).Contains(ruleId))
+            .SelectMany(effective => effective.Source.Descendants("CommandDefinition")
+                .Where(command => command.Descendants(referenceName).Any(reference => (string?)reference.Attribute("Id") == ruleId))
+                .Select(command => (string?)command.Attribute("Id")))
+            .OfType<string>()
+            .Where(commandId => commandId != ownCommandId)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (commands.Count == 0)
+        {
+            return;
+        }
+
+        var controls = ControlsUsing(commands, ownControlId: null);
+        warnings.Add(controls.Count > 0
+            ? $"{path} overrides the existing rule {ruleId}, which these controls also use (through commands {string.Join(", ", commands)}): {string.Join(", ", controls)}."
+            : $"{path} overrides the existing rule {ruleId}, which these commands also use (no control in the effective ribbons uses them): {string.Join(", ", commands)}.");
+    }
+
+    /// <summary>
+    /// Every control in the effective ribbons whose command is one of <paramref name="commandIds"/>, as "id (ribbon)", ribbons in their usual
+    /// order, apart from <paramref name="ownControlId"/> (the control an inline command belongs to).
+    /// </summary>
+    private List<string> ControlsUsing(IReadOnlyCollection<string> commandIds, string? ownControlId) =>
         effectives
             .OrderBy(entry => RibbonLocations.Names.ToList().IndexOf(entry.Key))
             .SelectMany(entry => commandIds
                 .Where(entry.Value.CommandIds.Contains)
                 .SelectMany(commandId => entry.Value.ControlsUsingCommand(commandId))
+                .Where(control => control.Id != ownControlId)
                 .Select(control => $"{control.Id} ({entry.Key})"))
             .Distinct(StringComparer.Ordinal)
             .ToList();
@@ -607,36 +664,7 @@ internal sealed partial class RibbonDiffBuilder
                 continue;
             }
 
-            var firstFragment = fragments.Count;
-            if (BuildRule(rule, kind, rule.Id ?? "", path, $"rule {rule.Id}", isSubGrid: false) is not { } ruleId)
-            {
-                continue;
-            }
-
-            // Decision 3, as for a command: warn when the import adds or changes a rule commands use, naming the controls that end up using it.
-            if (!ChangesTheLiveDiff(firstFragment))
-            {
-                continue;
-            }
-
-            var referenceName = kind == RuleKind.Enable ? "EnableRule" : "DisplayRule";
-            var commands = effectives.Values
-                .Where(effective => (kind == RuleKind.Enable ? effective.EnableRuleIds : effective.DisplayRuleIds).Contains(ruleId))
-                .SelectMany(effective => effective.Source.Descendants("CommandDefinition")
-                    .Where(command => command.Descendants(referenceName).Any(reference => (string?)reference.Attribute("Id") == ruleId))
-                    .Select(command => (string?)command.Attribute("Id")))
-                .OfType<string>()
-                .Distinct(StringComparer.Ordinal)
-                .ToList();
-            if (commands.Count == 0)
-            {
-                continue;
-            }
-
-            var controls = ControlsUsing(commands);
-            warnings.Add(controls.Count > 0
-                ? $"{path} overrides the existing rule {ruleId}, which these controls also use (through commands {string.Join(", ", commands)}): {string.Join(", ", controls)}."
-                : $"{path} overrides the existing rule {ruleId}, which these commands also use (no control in the effective ribbons uses them): {string.Join(", ", commands)}.");
+            BuildRule(rule, kind, rule.Id ?? "", path, $"rule {rule.Id}", isSubGrid: false, ownCommandId: null);
         }
     }
 

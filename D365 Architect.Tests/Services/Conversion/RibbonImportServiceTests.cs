@@ -76,6 +76,26 @@ public sealed class RibbonImportServiceTests
         Expect.Sequence([RibbonLocations.Form, RibbonLocations.HomeGrid], gateway.EffectiveCalls.Select(call => call.Location).OrderBy(location => location, StringComparer.Ordinal).ToList(), "REQ-1: both ribbons the file names are read.");
     }
 
+    // REQ-9 (decision 3): a command defined inline under an id of its own can override a command controls on any ribbon use, as a top-level one can, so all three
+    // effective ribbons are read for the shared command warning, though the file names only the form ribbon. An inline command under the generated id doesn't need them.
+    // Code path: RibbonImportService.EffectiveRibbonsNeeded.
+    [Theory]
+    [Trait("Requirement", "REQ-9")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PreviewAsync_AnInlineCommandWithAnIdOfItsOwn_ReadsAllThreeEffectiveRibbons(bool commandHasAnId)
+    {
+        var (service, gateway, _) = Create();
+        var command = new RibbonCommand { Id = commandHasAnId ? "Mscrm.SavePrimary" : null, Function = "TnExample.save", Library = "tn_/scripts/tn_example.js" };
+        var yaml = Definition(Form(modify: [new RibbonElementChange { Id = Assign, Command = command }]));
+
+        await Preview(service, yaml);
+
+        var expected = commandHasAnId ? RibbonLocations.Names.Order(StringComparer.Ordinal).ToList() : [RibbonLocations.Form];
+        Expect.Sequence(expected, gateway.EffectiveCalls.Select(call => call.Location).Order(StringComparer.Ordinal).ToList(),
+            commandHasAnId ? "REQ-9: an inline command with its own id reads every ribbon's effective ribbon." : "REQ-1: an inline command under the generated id reads only the ribbons the file names.");
+    }
+
     // REQ-17: the merge's errors are carried in the preview (they block the import); nothing is written by a preview.
     [Fact]
     [Trait("Requirement", "REQ-17")]

@@ -158,8 +158,11 @@ There are two forms:
   prints a warning listing every control in the effective ribbons that uses it (decision 3);
   re-importing it unchanged gives no warning. A `rules:` entry with an existing rule id works
   the same way: the warning names the commands that use the rule and the controls that use
-  those commands. A file with top-level `commands:` or `rules:` reads all three effective
-  ribbons for this, whichever ribbons it names.
+  those commands. A command or rule defined inline (under a new button, a menu item or a
+  `modify`) with an existing id replaces it just the same and gets the same warning; the
+  control (or, for a rule, the command) it is defined under is left out of the list. A file
+  with top-level `commands:` or `rules:`, or with an inline command or rule that has an `id`
+  of its own, reads all three effective ribbons for this, whichever ribbons it names.
 
 ### REQ-10 and REQ-11: relabel, re-icon, move
 

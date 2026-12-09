@@ -53,16 +53,29 @@ public sealed class RibbonImportService(IRibbonSolutionGateway gateway, IRibbonD
     /// <summary>
     /// The ribbons whose effective ribbon the merge needs. Top-level <c>commands:</c> or <c>rules:</c> can be used by controls on any
     /// ribbon, so a file with either needs all three, for the shared command and rule warnings (decision 3) and the reference checks
-    /// (errors 12 and 13). Otherwise only the ribbons the file names: <c>RetrieveEntityRibbon</c> is slow, and the merger reports an
-    /// unknown name itself (error 1).
+    /// (errors 12 and 13). So does a command or rule defined inline (under a button, a menu item or a modify) with an <c>id</c> of its
+    /// own, which can override one that controls on any ribbon use. Otherwise only the ribbons the file names: <c>RetrieveEntityRibbon</c>
+    /// is slow, and the merger reports an unknown name itself (error 1).
     /// </summary>
     private static IEnumerable<string> EffectiveRibbonsNeeded(RibbonDefinition ribbon)
     {
         var hasTopLevelCommandsOrRules = ribbon.Commands is { Count: > 0 } || ribbon.Rules?.Enable is { Count: > 0 } || ribbon.Rules?.Display is { Count: > 0 };
-        return hasTopLevelCommandsOrRules
+        return hasTopLevelCommandsOrRules || InlineCommands(ribbon).Any(DefinesANamedCommandOrRule)
             ? RibbonLocations.Names
             : (ribbon.Ribbons ?? []).Select(entry => entry.Ribbon).Where(RibbonLocations.Names.Contains).Distinct(StringComparer.Ordinal);
     }
+
+    /// <summary>Every command given under a button, a menu item or a modify, references included.</summary>
+    private static IEnumerable<RibbonCommand> InlineCommands(RibbonDefinition ribbon) =>
+        (ribbon.Ribbons ?? []).SelectMany(location =>
+            (location.Buttons ?? []).SelectMany(button => (button.Items ?? []).Select(item => item.Command).Prepend(button.Command))
+                .Concat((location.Modify ?? []).Select(change => change.Command)))
+            .OfType<RibbonCommand>();
+
+    /// <summary>Whether a command defines itself under an id of its own, or defines a rule under one (a reference to either defines nothing).</summary>
+    private static bool DefinesANamedCommandOrRule(RibbonCommand command) =>
+        !command.IsReference
+        && (command.Id is not null || (command.EnableRules ?? []).Concat(command.DisplayRules ?? []).Any(rule => rule.Ref is null && (rule.Id is not null || rule.Xml is not null)));
 
     public async Task ApplyAsync(Uri environmentUrl, string accessToken, RibbonImportPreview preview, CancellationToken cancellationToken)
     {
