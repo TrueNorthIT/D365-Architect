@@ -472,11 +472,12 @@ listed and its YAML path.
 
 1. `ribbon` is not form, homeGrid or subGrid.
 2. A ribbon is listed twice.
-3. `after`/`before` target not found, for example: "button Mscrm.Nonexistent not found on the form ribbon".
+3. `after`/`before` target not found, for example: "control Mscrm.Nonexistent not found on the form ribbon".
    A target the table's live diff hides (without moving it) is refused with its own message:
-   "button X is hidden by this table's ribbon (a hide in its live diff), and a hidden control
+   "control X is hidden by this table's ribbon (a hide in its live diff), and a hidden control
    isn't on the form ribbon to place against. Place it relative to a visible button, or remove
-   the hide first."
+   the hide first." So is a target the same file hides: "control X is hidden by this file (its
+   hide entry), ...".
 4. A new control does not have exactly one of `before`/`after`/`group`.
 5. `group`/`tab` not found on that ribbon.
 6. No sequence gap between the neighbours: give `sequence` explicitly.
@@ -485,8 +486,8 @@ listed and its YAML path.
    top-level command listed twice.
 9. A new id collides with an element in the effective ribbon.
 10. `hide`/`modify` target not found. A `modify` of a control the live diff hides (without
-    moving it) is refused saying it is hidden and to remove the hide first. `hide` of an
-    already hidden id is accepted.
+    moving it), or that the same file hides, is refused saying it is hidden and to remove the
+    hide. `hide` of an already hidden id is accepted.
 11. `modify` targets one of this table's own custom controls. Edit its `buttons:` entry instead.
 12. Command reference not found.
 13. Rule `ref` not found.

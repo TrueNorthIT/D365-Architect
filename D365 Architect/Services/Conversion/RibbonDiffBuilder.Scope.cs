@@ -26,6 +26,9 @@ internal sealed partial class RibbonDiffBuilder
         private readonly Dictionary<string, PlacementRequest> requests = new(StringComparer.Ordinal);
         private readonly HashSet<string> ownControlIds = new(StringComparer.Ordinal);
         private readonly HashSet<string> excludedSiblings = new(StringComparer.Ordinal);
+
+        /// <summary>The ids this ribbon's <c>hide:</c> entries hide: once imported, they are as absent from the ribbon as the ones a live hide removes.</summary>
+        private readonly HashSet<string> hiddenByThisFile = new(StringComparer.Ordinal);
         private readonly Dictionary<string, Placement?> placed = new(StringComparer.Ordinal);
         private readonly HashSet<string> resolving = new(StringComparer.Ordinal);
 
@@ -98,6 +101,7 @@ internal sealed partial class RibbonDiffBuilder
             foreach (var hiddenId in location.Hide ?? [])
             {
                 excludedSiblings.Add(hiddenId);
+                hiddenByThisFile.Add(hiddenId);
             }
 
             foreach (var change in location.Modify ?? [])
@@ -191,6 +195,13 @@ internal sealed partial class RibbonDiffBuilder
             if ((request.After ?? request.Before) is { } anchorId)
             {
                 var anchorKey = request.After is not null ? "after" : "before";
+                if (hiddenByThisFile.Contains(anchorId))
+                {
+                    Errors.Add(new($"{request.Path}.{anchorKey}", $"{kind} {anchorId} is hidden by this file (its hide entry), and a hidden control isn't on the {location.Ribbon} ribbon to place against. " +
+                        "Place it relative to a visible button, or remove the hide."));
+                    return null;
+                }
+
                 var anchor = FindAnchor(anchorId, request.IsGroup);
                 if (anchor is null)
                 {
@@ -576,6 +587,12 @@ internal sealed partial class RibbonDiffBuilder
             if (Live.HidesWithoutMoving(change.Id))
             {
                 Errors.Add(new(modifyPath, $"control {change.Id} is hidden by this table's ribbon (a hide in its live diff), and a hidden control isn't on the {location.Ribbon} ribbon to modify. Remove the hide first."));
+                return;
+            }
+
+            if (hiddenByThisFile.Contains(change.Id))
+            {
+                Errors.Add(new(modifyPath, $"control {change.Id} is hidden by this file (its hide entry), and a hidden control isn't on the {location.Ribbon} ribbon to modify. Remove the hide, or the modify."));
                 return;
             }
 
