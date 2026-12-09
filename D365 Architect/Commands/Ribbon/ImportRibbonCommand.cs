@@ -29,7 +29,9 @@ namespace D365Architect.Commands.Ribbon;
 /// the published diff. After a publish a one-line reminder (<see cref="PrintPublishReminder"/>) says
 /// the form's command bar can be slow to show the change and what to do when it stays stale.
 /// The shared flow is <see cref="ImportRunner"/>'s; <see cref="PreviewAsync"/> is what
-/// <c>solution import</c> uses, which prints that reminder once per run instead of once per table.
+/// <c>solution import</c> uses, which prints that reminder once per run instead of once per table. There
+/// the ribbon's publish and read-back run apart from the table's other publish, so a table with a
+/// ribbon change and another change is published twice.
 /// </summary>
 public sealed class ImportRibbonCommand(IRibbonImportService ribbonImportService, ImportRunner importRunner)
     : AsyncCommand<ImportRibbonCommand.Settings>
@@ -98,6 +100,9 @@ public sealed class ImportRibbonCommand(IRibbonImportService ribbonImportService
         },
 
         PublishAsync = (auth, preview, cancellationToken) => ribbonImportService.PublishAsync(auth.EnvironmentUrl, auth.AccessToken, preview, cancellationToken),
+
+        // Its own target, not the table's: solution import publishes each target once, and a table's plain publish would skip the read-back.
+        PublishTarget = preview => $"{preview.Live.Table.LogicalName} ribbon",
 
         PrintPublished = (_, _) => onPublished(),
 

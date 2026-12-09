@@ -1,5 +1,6 @@
 using D365Architect.Services.Conversion;
 using D365Architect.Services.Conversion.Models;
+using D365Architect.Services.Dataverse;
 using D365Architect.Tests.TestSupport;
 using Xunit;
 using static D365Architect.Tests.TestSupport.RibbonFixtures;
@@ -178,6 +179,37 @@ public sealed class SolutionRibbonCommandTests : IDisposable
 
     // Live finding: the form's command bar can lag behind a published ribbon change, so a run that published a ribbon ends with one reminder.
     private const string PublishReminder = "The form's command bar can take up to 15 minutes to show ribbon changes. If it hasn't by then, run 'ribbon regenerate-metadata', then clear the browser's site data for the environment and reload.";
+
+    // REQ-18 with solution import publishing each table once: a table whose view and ribbon both change still gets the ribbon's own publish,
+    // with its read-back and the reminder, as well as the publish the view's change asks for.
+    // Code path: ImportRibbonCommand's PublishTarget ("<table> ribbon") differs from the view's (the table), so SolutionImportFlow.PublishAsync runs both.
+    [Fact]
+    [Trait("Requirement", "REQ-18")]
+    public async Task SolutionImport_AViewChangeAndARibbonChangeOnOneTable_RunsTheRibbonsPublishAndReadBackAsWellAsTheTablePublish()
+    {
+        using var console = new ConsoleHarness();
+        var gateway = new FakeRibbonSolutionGateway();
+        var host = new RibbonCliHost { Gateway = gateway, Client = new FakeDataverseClient { EntityExists = _ => true } };
+        var folder = WriteRibbonFolder(ExtendButtonFile());
+        var savedQueryId = new Guid("00000000-0000-0000-0000-000000000001");
+        File.WriteAllText(
+            Path.Combine(folder, "tn_example", "tn_example view.view.yml"),
+            ViewYamlSerializer.ToYaml(ViewFormCreateFixtures.ViewOf(
+                name: "tn_example view",
+                entity: "tn_example",
+                fetchXml: "<fetch version=\"1.0\" mapping=\"logical\"><entity name=\"tn_example\"><attribute name=\"tn_exampleid\" /></entity></fetch>",
+                savedQueryId: savedQueryId)));
+        host.Client.SavedQueriesById[savedQueryId] = new ExistingSavedQuery(savedQueryId, null, "<fetch>old</fetch>", null);
+
+        var exitCode = await host.RunAsync(console, "solution", "import", "--input", folder, "--solution", SolutionName, "--yes");
+
+        Expect.Equal(0, exitCode, $"the run should succeed. Output: <{console.Output}>");
+        Expect.Equal(1, host.Client.UpdateSavedQueryCalls.Count, "the view's change should be applied.");
+        Expect.Equal(1, gateway.Written.Count, "the ribbon's change should be applied.");
+        Expect.Sequence(["tn_example", "tn_example"], host.Client.PublishEntityCalls, "REQ-18: the table is published for the view's change and again by the ribbon's own publish.");
+        Expect.Equal(2, gateway.ReadCalls.Count, "REQ-18: the table's ribbon is read twice, once to preview and once to check the write after the ribbon's publish.");
+        Expect.Equal(1, console.Output.Split(PublishReminder).Length - 1, $"the ribbon was published, so the reminder is printed once. Output: <{console.Output}>");
+    }
 
     [Fact]
     [Trait("Requirement", "REQ-19")]
