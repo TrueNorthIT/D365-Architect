@@ -37,8 +37,9 @@ public interface IRibbonSolutionGateway
     /// <paramref name="importJobId"/>, a new id the caller gives so it can check the job afterwards), check the
     /// import job, delete the temporary solution the import created. Never publishes.
     /// A failed import throws <see cref="RibbonImportFailedException"/> with the job's error. A timeout
-    /// (<see cref="TimeoutException"/>) or a failed read of the job (<see cref="HttpRequestException"/>) leaves the
-    /// outcome unknown: the import may still be running.
+    /// (<see cref="TimeoutException"/>), a failed read of the job (<see cref="HttpRequestException"/>) or job data that can't
+    /// be parsed (<see cref="RibbonImportFailedException"/> with <see cref="RibbonImportFailedException.OutcomeUnknown"/> set)
+    /// leaves the outcome unknown: the import may still be running.
     /// </summary>
     Task WriteTableRibbonAsync(Uri environmentUrl, string accessToken, LiveTableRibbon table, XElement mergedDiff, Guid importJobId, CancellationToken cancellationToken);
 
@@ -66,5 +67,15 @@ public interface IRibbonSolutionGateway
     Task EnsureTableRibbonInSolutionAsync(Uri environmentUrl, string accessToken, EntitySolutionIdentity table, string solutionUniqueName, CancellationToken cancellationToken);
 }
 
-/// <summary>A solution import that Dataverse rejected or reported as failed; nothing of it was applied.</summary>
-public sealed class RibbonImportFailedException(string message) : Exception(message);
+/// <summary>
+/// A solution import that Dataverse rejected or reported as failed, so nothing of it was applied; or, when <see cref="OutcomeUnknown"/>
+/// is true, one that was sent but whose import job couldn't be parsed, so whether it applied is unknown.
+/// </summary>
+public sealed class RibbonImportFailedException(string message, Exception? innerException = null) : Exception(message, innerException)
+{
+    /// <summary>
+    /// True when the import was sent but its job's data came back malformed: the import may still be running, so a reset waits for
+    /// its job first, as after a timeout.
+    /// </summary>
+    public bool OutcomeUnknown { get; init; }
+}

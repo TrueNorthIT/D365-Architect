@@ -631,9 +631,12 @@ export rather than writing table XML from scratch.
      reports failure);
    - a timeout (`TimeoutException`) of the import or of the job read;
    - a failed job read (`HttpRequestException` other than a 404, which is a failed import);
+   - job data that can't be parsed (a `JsonException`, `FormatException` or
+     `InvalidDataException` reading it, reported as `RibbonImportFailedException` with
+     `OutcomeUnknown` set: the import was sent, but whether it applied is unknown);
    - a cancellation (`OperationCanceledException`, for example Ctrl+C).
 
-   After a timeout, a failed job read or a cancellation the import may still be running on
+   After a timeout, a failed or unparseable job read or a cancellation the import may still be running on
    the server, so the reset first checks that import's job (the `ImportJobId` the tool gave
    it) until its `completedon` is set, every 5 seconds for at most 5 minutes. A status that
    can't be read or parsed counts as unknown and is read again. If the job can't

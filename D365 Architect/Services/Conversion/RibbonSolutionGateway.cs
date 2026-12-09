@@ -87,8 +87,26 @@ public sealed class RibbonSolutionGateway(IDataverseClient dataverseClient, IRib
                 throw new RibbonImportFailedException($"Dataverse rejected the ribbon import for '{table.Table.LogicalName}': {requestFailure.Message}");
             }
 
-            var jobData = await dataverseClient.TryGetImportJobDataAsync(environmentUrl, accessToken, importJobId, cancellationToken)
-                ?? throw new RibbonImportFailedException($"The import job {importJobId} for '{table.Table.LogicalName}' could not be read, so the import can't be confirmed.");
+            string? jobData;
+            try
+            {
+                jobData = await dataverseClient.TryGetImportJobDataAsync(environmentUrl, accessToken, importJobId, cancellationToken);
+            }
+            catch (Exception readFailure) when (readFailure is System.Text.Json.JsonException or FormatException or InvalidDataException)
+            {
+                // The import was sent, but what came back for its job can't be parsed: its outcome is unknown, as after a failed job read over HTTP.
+                throw new RibbonImportFailedException(
+                    $"The import job {importJobId} for '{table.Table.LogicalName}' could not be parsed ({readFailure.Message}), so the import can't be confirmed.", readFailure)
+                {
+                    OutcomeUnknown = true,
+                };
+            }
+
+            if (jobData is null)
+            {
+                throw new RibbonImportFailedException($"The import job {importJobId} for '{table.Table.LogicalName}' could not be read, so the import can't be confirmed.");
+            }
+
             var (succeeded, error) = RibbonSolutionPackage.ReadImportJobResult(jobData);
             if (!succeeded)
             {

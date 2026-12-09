@@ -78,9 +78,10 @@ public sealed class RibbonImportService(IRibbonSolutionGateway gateway, IRibbonD
         }
         catch (Exception failure) when (failure is RibbonImportFailedException or TimeoutException or HttpRequestException or OperationCanceledException)
         {
-            // A rejected import has finished (its job was read). After a timeout, a failed status check or a cancellation
+            // A rejected import has finished (its job was read). After a timeout, a failed or unparseable job read or a cancellation
             // the import may still be running on the server, so its job must be seen to finish before the reset.
-            await ResetUnpublishedLayerAsync(environmentUrl, accessToken, preview, failure is RibbonImportFailedException ? null : importJobId);
+            var importHasFinished = failure is RibbonImportFailedException { OutcomeUnknown: false };
+            await ResetUnpublishedLayerAsync(environmentUrl, accessToken, preview, importHasFinished ? null : importJobId);
             throw;
         }
 
