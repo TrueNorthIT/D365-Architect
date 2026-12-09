@@ -34,18 +34,19 @@ internal static class RibbonMergeEngine
         }
 
         var liveFragments = RibbonDiffFragments.Read(input.LiveDiff);
-        var liveByKey = liveFragments.ToLookup(fragment => fragment.Key, StringComparer.Ordinal);
+        var liveByIdentity = liveFragments.ToLookup(fragment => fragment.Identity, StringComparer.Ordinal);
 
         var plan = new List<RibbonPlanItem>();
         var merged = new List<RibbonFragment>();
 
-        // By reference, not by key: two live fragments can share a key (an in-place override of E and a moved copy of E
-        // both key to CustomAction:E). The YAML fragment replaces one of them; any other is unclaimed, so it is kept or,
-        // with --allow-removals, removed, and planned either way like any other unclaimed fragment (REQ-14).
+        // Matched by identity (an in-place override of E and a moved copy of E share the key CustomAction:E but are different
+        // fragments), and claimed by reference: a live diff the tool didn't write can still hold two fragments with one identity.
+        // The YAML fragment replaces one of them; any other is unclaimed, so it is kept or, with --allow-removals, removed, and
+        // planned either way like any other unclaimed fragment (REQ-14).
         var claimed = new HashSet<RibbonFragment>(ReferenceEqualityComparer.Instance);
         foreach (var fragment in build.Fragments)
         {
-            if (MatchingLiveFragment(fragment, liveByKey[fragment.Key], claimed) is { } liveFragment)
+            if (MatchingLiveFragment(fragment, liveByIdentity[fragment.Identity], claimed) is { } liveFragment)
             {
                 claimed.Add(liveFragment);
                 if (RibbonDiffFragments.AreEquivalent(fragment.Element, liveFragment.Element))
@@ -91,13 +92,13 @@ internal static class RibbonMergeEngine
     }
 
     /// <summary>
-    /// The live fragment a YAML fragment replaces, among the live fragments with its key that no other YAML fragment
-    /// has taken: an equivalent one first, then one of the same element in the same <c>Location</c> (an override for an
-    /// override, a copy for a copy), else the first. Null when none is left.
+    /// The live fragment a YAML fragment replaces, among the live fragments with its identity that no other YAML fragment
+    /// has taken: an equivalent one first, then one of the same element in the same <c>Location</c> (a copy in the same
+    /// group), else the first. Null when none is left.
     /// </summary>
-    private static RibbonFragment? MatchingLiveFragment(RibbonFragment yamlFragment, IEnumerable<RibbonFragment> sameKey, IReadOnlySet<RibbonFragment> claimed)
+    private static RibbonFragment? MatchingLiveFragment(RibbonFragment yamlFragment, IEnumerable<RibbonFragment> sameIdentity, IReadOnlySet<RibbonFragment> claimed)
     {
-        var candidates = sameKey.Where(candidate => !claimed.Contains(candidate)).ToList();
+        var candidates = sameIdentity.Where(candidate => !claimed.Contains(candidate)).ToList();
         return candidates.FirstOrDefault(candidate => RibbonDiffFragments.AreEquivalent(yamlFragment.Element, candidate.Element))
             ?? candidates.FirstOrDefault(candidate => candidate.Element.Name == yamlFragment.Element.Name
                 && (string?)candidate.Element.Attribute("Location") == (string?)yamlFragment.Element.Attribute("Location"))

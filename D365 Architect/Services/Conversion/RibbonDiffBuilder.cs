@@ -32,7 +32,7 @@ internal sealed partial class RibbonDiffBuilder
     private readonly IReadOnlyDictionary<string, EffectiveRibbon> effectives;
     private readonly LiveDiffIndex live;
     private readonly List<RibbonFragment> fragments = [];
-    private readonly Dictionary<string, RibbonFragment> fragmentsByKey = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RibbonFragment> fragmentsByIdentity = new(StringComparer.Ordinal);
     private readonly List<RibbonValidationError> errors = [];
     private readonly List<string> warnings = [];
     private readonly List<PendingReference> pendingReferences = [];
@@ -92,16 +92,16 @@ internal sealed partial class RibbonDiffBuilder
     /// <summary>A reference to a command or rule by id, checked once every fragment is built.</summary>
     private sealed record PendingReference(bool IsCommand, string Id, string Path, EffectiveRibbon? Effective, bool HasEffectiveScope);
 
-    private void AddFragment(RibbonDiffSection section, XElement element, string owner, string path, bool isRaw = false)
+    private void AddFragment(RibbonDiffSection section, XElement element, string owner, string path)
     {
-        var fragment = new RibbonFragment(section, RibbonDiffFragments.KeyOf(element), element, owner, path, isRaw);
-        if (fragmentsByKey.TryGetValue(fragment.Key, out var existing))
+        var fragment = new RibbonFragment(section, RibbonDiffFragments.KeyOf(element), element, owner, path);
+        if (fragmentsByIdentity.TryGetValue(fragment.Identity, out var existing))
         {
-            errors.Add(new(path, $"duplicate id: {fragment.Key} is also defined by {existing.Owner} ({existing.Path})."));
+            errors.Add(new(path, $"duplicate id: {fragment.Identity} is also defined by {existing.Owner} ({existing.Path})."));
             return;
         }
 
-        fragmentsByKey.Add(fragment.Key, fragment);
+        fragmentsByIdentity.Add(fragment.Identity, fragment);
         fragments.Add(fragment);
     }
 
@@ -416,7 +416,7 @@ internal sealed partial class RibbonDiffBuilder
                 return null;
             }
 
-            AddFragment(kind == RuleKind.Enable ? RibbonDiffSection.EnableRules : RibbonDiffSection.DisplayRules, raw, owner, path, isRaw: true);
+            AddFragment(kind == RuleKind.Enable ? RibbonDiffSection.EnableRules : RibbonDiffSection.DisplayRules, raw, owner, path);
             return rawId;
         }
 
@@ -612,8 +612,8 @@ internal sealed partial class RibbonDiffBuilder
         foreach (var reference in pendingReferences)
         {
             var definedHere = reference.IsCommand
-                ? fragmentsByKey.ContainsKey($"CommandDefinition:{reference.Id}") || live.CommandIds.Contains(reference.Id)
-                : fragmentsByKey.ContainsKey($"EnableRule:{reference.Id}") || fragmentsByKey.ContainsKey($"DisplayRule:{reference.Id}") || live.RuleIds.Contains(reference.Id);
+                ? fragmentsByIdentity.ContainsKey($"CommandDefinition:{reference.Id}") || live.CommandIds.Contains(reference.Id)
+                : fragmentsByIdentity.ContainsKey($"EnableRule:{reference.Id}") || fragmentsByIdentity.ContainsKey($"DisplayRule:{reference.Id}") || live.RuleIds.Contains(reference.Id);
             if (definedHere)
             {
                 continue;
@@ -664,7 +664,7 @@ internal sealed partial class RibbonDiffBuilder
                 var path = $"raw.{key}[{index}]";
                 if (ParseXml(entries![index], path, rootNames) is { } element)
                 {
-                    AddFragment(RibbonDiffFragments.SectionFor(element.Name.LocalName)!.Value, element, path, path, isRaw: true);
+                    AddFragment(RibbonDiffFragments.SectionFor(element.Name.LocalName)!.Value, element, path, path);
                 }
             }
         }
@@ -792,7 +792,14 @@ internal sealed partial class RibbonDiffBuilder
 
         public IReadOnlySet<string> RuleIds { get; }
 
-        /// <summary>The live diff's own copy of an element: its in-place override, else a copy it added (a move).</summary>
-        public XElement? CopyOf(string id) => Overrides.GetValueOrDefault(id) ?? Added.GetValueOrDefault(id);
+        /// <summary>
+        /// The live diff's own copy of an element, the base a <c>modify</c> changes: for a move, the copy the live diff added
+        /// (a move) first, else its in-place override; for an override, the other way round. A diff can hold both (an override of
+        /// E and a moved copy of E), and each is changed from its own previous version.
+        /// </summary>
+        public XElement? CopyOf(string id, bool isMove) =>
+            isMove
+                ? Added.GetValueOrDefault(id) ?? Overrides.GetValueOrDefault(id)
+                : Overrides.GetValueOrDefault(id) ?? Added.GetValueOrDefault(id);
     }
 }

@@ -112,6 +112,13 @@ public static class RibbonLocations
     /// <summary>Every valid <see cref="RibbonLocationDefinition.Ribbon"/> value, in the order sections are written.</summary>
     public static IReadOnlyList<string> Names { get; } = [Form, HomeGrid, SubGrid];
 
+    /// <summary>The ribbon a platform id belongs to by its prefix (<c>Mscrm.Form.</c>, <c>Mscrm.HomepageGrid.</c>, <c>Mscrm.SubGrid.</c>), or null for any other id.</summary>
+    public static string? OfPlatformId(string id) =>
+        id.StartsWith("Mscrm.Form.", StringComparison.Ordinal) ? Form
+        : id.StartsWith("Mscrm.HomepageGrid.", StringComparison.Ordinal) ? HomeGrid
+        : id.StartsWith("Mscrm.SubGrid.", StringComparison.Ordinal) ? SubGrid
+        : null;
+
     /// <summary>The <c>RibbonLocationFilters</c> member name for a ribbon name (matched exactly, as YAML is case-sensitive).</summary>
     public static string ToLocationFilter(string ribbon) => ribbon switch
     {

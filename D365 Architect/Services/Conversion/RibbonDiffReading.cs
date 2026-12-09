@@ -16,8 +16,13 @@ internal sealed class RibbonDiffReading
     private readonly string table;
     private readonly XElement diff;
     private readonly IReadOnlyList<RibbonFragment> fragments;
-    private readonly Dictionary<string, RibbonFragment> fragmentsByKey = new(StringComparer.Ordinal);
-    private readonly HashSet<string> claimed = new(StringComparer.Ordinal);
+    private readonly ILookup<string, RibbonFragment> fragmentsByIdentity;
+
+    /// <summary>
+    /// The live fragments a structured entry already stands for, by reference as in the merge: a diff can hold two fragments
+    /// with one identity, and each must be claimed (or left for <c>raw</c>) on its own.
+    /// </summary>
+    private readonly HashSet<RibbonFragment> claimed = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, RibbonEntries> ribbons = new(StringComparer.Ordinal);
 
     public RibbonDiffReading(string table, XElement diff)
@@ -25,11 +30,11 @@ internal sealed class RibbonDiffReading
         this.table = table;
         this.diff = diff;
         fragments = RibbonDiffFragments.Read(diff);
-        foreach (var fragment in fragments)
-        {
-            fragmentsByKey.TryAdd(fragment.Key, fragment);
-        }
+        fragmentsByIdentity = fragments.ToLookup(fragment => fragment.Identity, StringComparer.Ordinal);
     }
+
+    /// <summary>The first live fragment with this identity that no entry has claimed yet, or null.</summary>
+    private RibbonFragment? Unclaimed(string identity) => fragmentsByIdentity[identity].FirstOrDefault(fragment => !claimed.Contains(fragment));
 
     private sealed class RibbonEntries
     {
@@ -50,20 +55,20 @@ internal sealed class RibbonDiffReading
 
         foreach (var fragment in fragments.Where(fragment => fragment.Element.Name.LocalName == "CustomAction"))
         {
-            ReadCustomAction(fragment.Element, hiddenIds);
+            ReadCustomAction(fragment, hiddenIds);
         }
 
-        foreach (var fragment in fragments.Where(fragment => fragment.Element.Name.LocalName == "HideCustomAction" && !claimed.Contains(fragment.Key)))
+        foreach (var fragment in fragments.Where(fragment => fragment.Element.Name.LocalName == "HideCustomAction" && !claimed.Contains(fragment)))
         {
             var hiddenId = (string?)fragment.Element.Attribute("Location") ?? "";
-            if (RibbonOfId(hiddenId) is { } ribbon)
+            if (RibbonLocations.OfPlatformId(hiddenId) is { } ribbon)
             {
                 TryClaim(ribbon, new RibbonLocationDefinition { Ribbon = ribbon, Hide = [hiddenId] }, entries => entries.Hide.Add(hiddenId));
             }
         }
 
         var commands = new List<RibbonCommand>();
-        foreach (var fragment in fragments.Where(fragment => fragment.Section == RibbonDiffSection.CommandDefinitions && !claimed.Contains(fragment.Key)))
+        foreach (var fragment in fragments.Where(fragment => fragment.Section == RibbonDiffSection.CommandDefinitions && !claimed.Contains(fragment)))
         {
             var commandId = (string?)fragment.Element.Attribute("Id");
             if (commandId is not null && ReadCommand(fragment.Element, commandId) is { } command && Verify(new RibbonDefinition { Table = table, Commands = [command] }))
@@ -97,8 +102,8 @@ internal sealed class RibbonDiffReading
     // ---- Verification ----
 
     /// <summary>
-    /// Whether <paramref name="candidate"/> builds back to live fragments exactly: no errors, every fragment it builds is an
-    /// unclaimed live fragment with the same key and is XML-equivalent to it. On success those fragments are claimed.
+    /// Whether <paramref name="candidate"/> builds back to live fragments exactly: no errors, and every fragment it builds is
+    /// XML-equivalent to a different unclaimed live fragment with the same identity. On success those live fragments are claimed.
     /// </summary>
     private bool Verify(RibbonDefinition candidate)
     {
@@ -108,19 +113,20 @@ internal sealed class RibbonDiffReading
             return false;
         }
 
+        var matched = new HashSet<RibbonFragment>(ReferenceEqualityComparer.Instance);
         foreach (var fragment in build.Fragments)
         {
-            if (claimed.Contains(fragment.Key) || !fragmentsByKey.TryGetValue(fragment.Key, out var live) || !RibbonDiffFragments.AreEquivalent(fragment.Element, live.Element))
+            var live = fragmentsByIdentity[fragment.Identity].FirstOrDefault(candidateFragment =>
+                !claimed.Contains(candidateFragment) && !matched.Contains(candidateFragment) && RibbonDiffFragments.AreEquivalent(fragment.Element, candidateFragment.Element));
+            if (live is null)
             {
                 return false;
             }
+
+            matched.Add(live);
         }
 
-        foreach (var fragment in build.Fragments)
-        {
-            claimed.Add(fragment.Key);
-        }
-
+        claimed.UnionWith(matched);
         return true;
     }
 
@@ -139,9 +145,10 @@ internal sealed class RibbonDiffReading
 
     // ---- CustomActions ----
 
-    private void ReadCustomAction(XElement action, IReadOnlySet<string> hiddenIds)
+    private void ReadCustomAction(RibbonFragment fragment, IReadOnlySet<string> hiddenIds)
     {
-        if (claimed.Contains(RibbonDiffFragments.KeyOf(action)) || RibbonDiffFragments.PayloadOf(action) is not { } payload)
+        var action = fragment.Element;
+        if (claimed.Contains(fragment) || RibbonDiffFragments.PayloadOf(action) is not { } payload)
         {
             return;
         }
@@ -149,16 +156,11 @@ internal sealed class RibbonDiffReading
         var customActionId = (string?)action.Attribute("Id");
         var location = (string?)action.Attribute("Location") ?? "";
         var payloadId = (string?)payload.Attribute("Id") ?? "";
-        if (!location.EndsWith(RibbonDiffFragments.ChildrenSuffix, StringComparison.Ordinal))
+        if (RibbonDiffFragments.IsInPlaceOverride(action))
         {
-            if (RibbonOfId(location) is { } overrideRibbon)
+            if (RibbonLocations.OfPlatformId(location) is { } overrideRibbon)
             {
-                var change = new RibbonElementChange
-                {
-                    Id = location,
-                    Label = ReadLabel(payload, "LabelText", location),
-                    CustomActionId = customActionId == $"{location}.Override.CustomAction" ? null : customActionId,
-                };
+                var change = ReadElementChange(payload, location, null, null, customActionId == $"{location}.Override.CustomAction" ? null : customActionId);
                 TryClaim(overrideRibbon, new RibbonLocationDefinition { Ribbon = overrideRibbon, Modify = [change] }, entries => entries.Modify.Add(change));
             }
 
@@ -175,7 +177,7 @@ internal sealed class RibbonDiffReading
         switch (payload.Name.LocalName)
         {
             case "Group" when container.EndsWith(".Groups", StringComparison.Ordinal) && payload.Elements().All(child => child.Name.LocalName == "Controls" && !child.HasElements):
-                var maxSize = fragmentsByKey.GetValueOrDefault($"MaxSize:{payloadId}")?.Element;
+                var maxSize = fragmentsByIdentity[$"MaxSize:{payloadId}"].FirstOrDefault()?.Element;
                 var size = maxSize is null ? null : (string?)RibbonDiffFragments.PayloadOf(maxSize)?.Attribute("Size");
                 var group = new RibbonGroup
                 {
@@ -195,13 +197,7 @@ internal sealed class RibbonDiffReading
                 var groupId = container[..^".Controls".Length];
                 if (hiddenIds.Contains(payloadId))
                 {
-                    var move = new RibbonElementChange
-                    {
-                        Id = payloadId,
-                        Group = groupId,
-                        Sequence = sequence,
-                        CustomActionId = customActionId == $"{payloadId}.Moved.CustomAction" ? null : customActionId,
-                    };
+                    var move = ReadElementChange(payload, payloadId, groupId, sequence, customActionId == $"{payloadId}.Moved.CustomAction" ? null : customActionId);
                     TryClaim(ribbon, new RibbonLocationDefinition { Ribbon = ribbon, Modify = [move] }, entries => entries.Modify.Add(move));
                     break;
                 }
@@ -211,6 +207,28 @@ internal sealed class RibbonDiffReading
                 break;
         }
     }
+
+    /// <summary>
+    /// A <c>modify</c> for an override or moved copy of <paramref name="controlId"/>, carrying every modelled attribute the copy sets.
+    /// The reader has no effective ribbon to tell which attributes the copy changed, so unchanged ones are written too; that is
+    /// what lets the entry rebuild the copy from the effective ribbon's element in another environment, where the live diff has
+    /// no copy to start from. <paramref name="group"/> and <paramref name="sequence"/> are the placement of a moved copy, null for an override.
+    /// </summary>
+    private RibbonElementChange ReadElementChange(XElement copy, string controlId, string? group, int? sequence, string? customActionId) => new()
+    {
+        Id = controlId,
+        Group = group,
+        Sequence = sequence,
+        CustomActionId = customActionId,
+        Label = ReadLabel(copy, "LabelText", controlId),
+        ToolTipTitle = ReadLabel(copy, "ToolTipTitle", controlId),
+        ToolTip = ReadLabel(copy, "ToolTipDescription", controlId),
+        Alt = ReadLabel(copy, "Alt", controlId),
+        Icon = ReadIcon(copy, "Image16by16"),
+        LargeIcon = ReadIcon(copy, "Image32by32"),
+        ModernImage = (string?)copy.Attribute("ModernImage"),
+        Command = ReadControlCommand(copy, controlId, allowNoOp: false),
+    };
 
     private RibbonButton ReadButton(XElement payload, string groupId, int? sequence, string? customActionId)
     {
@@ -273,7 +291,7 @@ internal sealed class RibbonDiffReading
             return null;
         }
 
-        if (commandId == $"{controlId}.Command" && fragmentsByKey.GetValueOrDefault($"CommandDefinition:{commandId}") is { } own && !claimed.Contains(own.Key))
+        if (commandId == $"{controlId}.Command" && Unclaimed($"CommandDefinition:{commandId}") is { } own)
         {
             if (allowNoOp && IsNoOp(own.Element))
             {
@@ -338,7 +356,7 @@ internal sealed class RibbonDiffReading
         {
             var ruleId = (string?)reference.Attribute("Id") ?? "";
             var expectedId = $"{commandId}.{kind}.{defined + 1}";
-            if (ruleId == expectedId && fragmentsByKey.GetValueOrDefault($"{kind}:{ruleId}") is { } own && !claimed.Contains(own.Key) && ReadRuleBody(own.Element, null) is { } inline)
+            if (ruleId == expectedId && Unclaimed($"{kind}:{ruleId}") is { } own && ReadRuleBody(own.Element, null) is { } inline)
             {
                 rules.Add(inline);
                 defined++;
@@ -354,7 +372,7 @@ internal sealed class RibbonDiffReading
     private List<RibbonRule>? ReadTopLevelRules(RibbonDiffSection section, bool isEnable)
     {
         var rules = new List<RibbonRule>();
-        foreach (var fragment in fragments.Where(fragment => fragment.Section == section && !claimed.Contains(fragment.Key)))
+        foreach (var fragment in fragments.Where(fragment => fragment.Section == section && !claimed.Contains(fragment)))
         {
             var ruleId = (string?)fragment.Element.Attribute("Id");
             if (ruleId is null || ReadRuleBody(fragment.Element, ruleId) is not { } rule)
@@ -506,7 +524,7 @@ internal sealed class RibbonDiffReading
         }
 
         var ownLocLabel = $"{elementId}.{attribute}";
-        if (value == LocLabelsPrefix + ownLocLabel && fragmentsByKey.GetValueOrDefault($"LocLabel:{ownLocLabel}") is { } locLabel)
+        if (value == LocLabelsPrefix + ownLocLabel && fragmentsByIdentity[$"LocLabel:{ownLocLabel}"].FirstOrDefault() is { } locLabel)
         {
             var translations = new SortedDictionary<int, string>();
             foreach (var title in locLabel.Element.Element("Titles")?.Elements("Title") ?? [])
@@ -528,16 +546,10 @@ internal sealed class RibbonDiffReading
 
     // ---- Ribbon of an id ----
 
-    private static string? RibbonOfId(string id) =>
-        id.StartsWith("Mscrm.Form.", StringComparison.Ordinal) ? RibbonLocations.Form
-        : id.StartsWith("Mscrm.HomepageGrid.", StringComparison.Ordinal) ? RibbonLocations.HomeGrid
-        : id.StartsWith("Mscrm.SubGrid.", StringComparison.Ordinal) ? RibbonLocations.SubGrid
-        : null;
-
     /// <summary>The ribbon a location is on: from the platform id prefix, else through the diff element that defines its container.</summary>
     private string? RibbonOfLocation(string location, int depth)
     {
-        if (RibbonOfId(location) is { } ribbon)
+        if (RibbonLocations.OfPlatformId(location) is { } ribbon)
         {
             return ribbon;
         }
@@ -560,7 +572,7 @@ internal sealed class RibbonDiffReading
     {
         List<string>? Unclaimed(RibbonDiffSection section)
         {
-            var items = fragments.Where(fragment => fragment.Section == section && !claimed.Contains(fragment.Key))
+            var items = fragments.Where(fragment => fragment.Section == section && !claimed.Contains(fragment))
                 .Select(fragment => fragment.Element.ToString(SaveOptions.DisableFormatting))
                 .ToList();
             return items.Count == 0 ? null : items;

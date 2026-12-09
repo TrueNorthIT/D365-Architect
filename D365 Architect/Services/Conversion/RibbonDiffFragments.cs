@@ -18,10 +18,16 @@ internal enum RibbonDiffSection
 /// One top-level element of a diff section (a CustomAction, a CommandDefinition, a rule...),
 /// with its merge key (<c>docs/ribbon-design.md</c>, "Merge algorithm" step 2).
 /// </summary>
+/// <param name="Section">The diff section it belongs in.</param>
+/// <param name="Key">Its merge key (<see cref="RibbonDiffFragments.KeyOf"/>).</param>
+/// <param name="Element">The fragment itself.</param>
 /// <param name="Owner">The YAML entry it was built from, e.g. "button tn.tn_example.Form.Extend (form)"; null for a live fragment.</param>
 /// <param name="Path">Where it comes from, for error messages: a YAML path, or "live diff" for a live fragment.</param>
-/// <param name="IsRaw">Written verbatim from <c>raw</c> or an <c>xml:</c> rule.</param>
-internal sealed record RibbonFragment(RibbonDiffSection Section, string Key, XElement Element, string? Owner, string Path, bool IsRaw);
+internal sealed record RibbonFragment(RibbonDiffSection Section, string Key, XElement Element, string? Owner, string Path)
+{
+    /// <summary>What makes two fragments the same fragment (<see cref="RibbonDiffFragments.IdentityOf"/>).</summary>
+    public string Identity { get; } = RibbonDiffFragments.IdentityOf(Element);
+}
 
 /// <summary>Keys, equivalence, references and the sorted layout of ribbon diff fragments. Pure.</summary>
 internal static class RibbonDiffFragments
@@ -72,6 +78,18 @@ internal static class RibbonDiffFragments
         }
     }
 
+    /// <summary>Whether a fragment is a CustomAction that replaces the element at its <c>Location</c> in place, rather than adding to a "._children" container.</summary>
+    public static bool IsInPlaceOverride(XElement fragment) =>
+        fragment.Name.LocalName == "CustomAction" && !((string?)fragment.Attribute("Location") ?? "").EndsWith(ChildrenSuffix, StringComparison.Ordinal);
+
+    /// <summary>
+    /// What makes two fragments the same fragment: the key, plus whether a CustomAction overrides in place. An in-place
+    /// override of E and a copy of E added to a group (a move) share the key <c>CustomAction:E</c>, because both are about E,
+    /// but they are different fragments and a diff can hold both. Two fragments with one identity are duplicates. The builder,
+    /// the reader and the merge all compare fragments by identity.
+    /// </summary>
+    public static string IdentityOf(XElement fragment) => IsInPlaceOverride(fragment) ? $"{KeyOf(fragment)} (in place)" : KeyOf(fragment);
+
     /// <summary>The one element a CustomAction's <c>CommandUIDefinition</c> holds.</summary>
     public static XElement? PayloadOf(XElement customAction) => customAction.Element("CommandUIDefinition")?.Elements().FirstOrDefault();
 
@@ -83,7 +101,7 @@ internal static class RibbonDiffFragments
         {
             foreach (var element in elements ?? [])
             {
-                fragments.Add(new RibbonFragment(section, KeyOf(element), element, null, "live diff", false));
+                fragments.Add(new RibbonFragment(section, KeyOf(element), element, null, "live diff"));
             }
         }
 

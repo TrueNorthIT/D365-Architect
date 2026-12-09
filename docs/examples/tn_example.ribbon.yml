@@ -7,11 +7,13 @@ ribbons:
     # REQ-12: no `tabs:` here. New tabs do not render in UCI and are rejected (design doc,
     # open question 11).
     groups:
-      # REQ-12: a new group on the existing main tab, after the Save group.
+      # REQ-12: a new group on the existing main tab, after the Management group. `after` needs a
+      # free sequence between the anchor and the next group; where there is none (the Save group is
+      # at 10 and the next group at 11), give `sequence` instead.
       - id: tn.tn_example.Form.Extensions
         tab: Mscrm.Form.tn_example.MainTab
         title: Extensions
-        after: Mscrm.Form.tn_example.MainTab.Save
+        after: Mscrm.Form.tn_example.MainTab.Management
     buttons:
       # REQ-3, REQ-5, REQ-6, REQ-7: placed after Save & Close; runs a JS function with
       # parameters in order; rules in YAML, by ref and as raw XML; a per-language label.

@@ -528,7 +528,8 @@ internal sealed partial class RibbonDiffBuilder
                 return;
             }
 
-            var baseElement = Live.CopyOf(change.Id) ?? effective?.FindControl(change.Id)?.Control.Element;
+            var isMove = requests.ContainsKey(change.Id);
+            var baseElement = Live.CopyOf(change.Id, isMove) ?? effective?.FindControl(change.Id)?.Control.Element;
             if (baseElement is null)
             {
                 Errors.Add(new(modifyPath, $"control {change.Id} not found on the {location.Ribbon} ribbon."));
@@ -548,7 +549,7 @@ internal sealed partial class RibbonDiffBuilder
                 SetIfGiven(copy, "Command", builder.BuildCommand(change.Command, $"{change.Id}.Command", $"{modifyPath}.command", owner, effective, effective is not null, isSubGrid));
             }
 
-            if (!requests.ContainsKey(change.Id))
+            if (!isMove)
             {
                 var sequence = SequenceAttribute(copy) ?? 0;
                 builder.AddFragment(RibbonDiffSection.CustomActions, CustomAction(change.CustomActionId ?? $"{change.Id}.Override.CustomAction", change.Id, sequence, copy), owner, modifyPath);
