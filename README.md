@@ -1147,8 +1147,9 @@ to it without its subcomponents. `solution export` writes a table's
 `<table>.ribbon.yml` only when the table has ribbon customisations, reading
 every table's ribbon through one temporary solution. Every table's ribbon is
 read before any file is written, so if one table's ribbon can't be read (its
-diff, or a published ribbon export needs to place its controls) the whole
-export fails with that error and writes nothing, for any table.
+diff, or a published ribbon export needs to place its controls: the read
+failed, timed out, or returned XML that can't be parsed) the whole export
+fails with that error and exit code 1, and writes nothing, for any table.
 
 ### `security`
 
