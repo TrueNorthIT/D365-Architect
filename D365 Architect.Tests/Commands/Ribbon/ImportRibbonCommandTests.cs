@@ -471,7 +471,7 @@ public sealed class ImportRibbonCommandTests : IDisposable
     }
 
     // docs/ribbon-design.md "Rollback": Ctrl+C during the write is a cancellation the command handles. The interrupt (what Program.cs's ConsoleInterruptSignal raises on
-    // the first Ctrl+C) cancels the token the command tree is given, through CommandLineHost; the write stops, the reset runs on a token of its own, nothing is
+    // the first Ctrl+C inside the interrupt window the write holds open) cancels the token the command tree is given, through CommandLineHost; the write stops, the reset runs on a token of its own, nothing is
     // published, and the command ends with a "Cancelled" line and exit code 1 instead of an unhandled OperationCanceledException.
     // Code path: CommandLineHost.RunAsync -> ImportRibbonCommand -> ImportRunner -> RibbonImportService.ApplyAsync (catch, reset) -> CommandLineHost (the ending).
     [Fact]

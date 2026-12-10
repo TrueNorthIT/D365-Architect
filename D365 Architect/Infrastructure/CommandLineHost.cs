@@ -6,7 +6,8 @@ namespace D365Architect.Infrastructure;
 /// <summary>
 /// Runs the configured <see cref="CommandApp"/> with a cancellation token that an <see cref="IInterruptSignal"/>
 /// (Ctrl+C, in <c>Program.cs</c>) cancels, so a command stops through its own cancellation handling rather than the
-/// process being killed mid-write. A command cancelled this way ends with a red "Cancelled" line and exit code 1, the
+/// process being killed mid-write. The signal is raised only for a press the <see cref="InterruptWindow"/> intercepts
+/// (the first one during a ribbon import's write, rollback, publish or read-back); any other Ctrl+C ends the process. A command cancelled this way ends with a red "Cancelled" line and exit code 1, the
 /// code every failed command returns: Spectre.Console.Cli's own answer to a cancelled token is a silent 130, and with
 /// <c>PropagateExceptions</c> (the tests' hosts) the <see cref="OperationCanceledException"/> itself, so both are
 /// turned into that ending here.

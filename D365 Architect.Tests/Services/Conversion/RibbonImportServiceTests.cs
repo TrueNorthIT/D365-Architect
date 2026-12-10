@@ -423,7 +423,7 @@ public sealed class RibbonImportServiceTests
         PublishAssertions.NothingPublished(client, "REQ-18: nothing is published after a cancelled write.");
     }
 
-    // REQ-18: a cancellation before the import is sent (Ctrl+C at the confirmation prompt, then "y") writes nothing, so there is nothing to reset: no write, no wait for an
+    // REQ-18: a cancellation before the import is sent (a token already cancelled when ApplyAsync begins) writes nothing, so there is nothing to reset: no write, no wait for an
     // import job that was never started, and no warning that the layer may still change. The cancellation is what is thrown.
     // Code path: RibbonImportService.ApplyAsync (before WriteTableRibbonAsync).
     [Fact]

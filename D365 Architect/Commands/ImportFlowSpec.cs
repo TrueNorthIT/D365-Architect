@@ -76,7 +76,7 @@ public sealed class ImportFlowSpec<TSettings, TInput, TPreview>
     public Func<AuthenticatedContext, TPreview, CancellationToken, Task>? PublishAsync { get; init; }
 
     /// <summary>Prints what the command adds after the "Published." line - run by <see cref="ImportRunner"/> only once <see cref="PublishAsync"/> has succeeded. Null prints nothing more.</summary>
-    public Action<TInput, TPreview>? PrintPublished { get; init; }
+    public Action? PrintPublished { get; init; }
 
     /// <summary>What <see cref="PublishAsync"/> publishes (see <see cref="PendingPublish.Target"/>), so <c>solution import</c> can publish each table once. Required when <see cref="PublishAsync"/> is set.</summary>
     public Func<TPreview, string>? PublishTarget { get; init; }

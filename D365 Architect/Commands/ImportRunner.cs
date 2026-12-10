@@ -99,10 +99,7 @@ public sealed class ImportRunner(IAuthenticationService authenticationService)
             return 0;
         }
 
-        // The prompt doesn't watch the token: a Ctrl+C pressed while it waits ends the command once it is answered, whatever the answer.
-        var confirmed = settings.Yes || AnsiConsole.Confirm("Import these changes into Dataverse?", defaultValue: false);
-        cancellationToken.ThrowIfCancellationRequested();
-        if (!confirmed)
+        if (!settings.Yes && !AnsiConsole.Confirm("Import these changes into Dataverse?", defaultValue: false))
         {
             AnsiConsole.MarkupLine("[yellow]Aborted.[/] Nothing was written.");
             return 0;
@@ -181,7 +178,7 @@ public sealed class ImportRunner(IAuthenticationService authenticationService)
             PendingPublish? publish = null;
             if (spec.PublishAsync is { } publishAsync && settings is not PublishableImportSettings { NoPublish: true })
             {
-                publish = new PendingPublish(spec.PublishTarget!(preview), ct => PublishAsync(spec, input, preview, publishCt => publishAsync(auth, preview, publishCt), ct));
+                publish = new PendingPublish(spec.PublishTarget!(preview), ct => PublishAsync(spec, input, publishCt => publishAsync(auth, preview, publishCt), ct));
             }
 
             return new PreparedImport(ImportOutcome.Changed, ct => ApplyAsync(spec, auth, input, preview, ct)) { Publish = publish };
@@ -209,14 +206,14 @@ public sealed class ImportRunner(IAuthenticationService authenticationService)
         }
     }
 
-    private static async Task<bool> PublishAsync<TSettings, TInput, TPreview>(ImportFlowSpec<TSettings, TInput, TPreview> spec, TInput input, TPreview preview, Func<CancellationToken, Task> publishAsync, CancellationToken cancellationToken)
+    private static async Task<bool> PublishAsync<TSettings, TInput, TPreview>(ImportFlowSpec<TSettings, TInput, TPreview> spec, TInput input, Func<CancellationToken, Task> publishAsync, CancellationToken cancellationToken)
         where TSettings : ImportSettingsBase
         where TInput : class
     {
         try
         {
             await ShowPublishingAsync(publishAsync, cancellationToken);
-            spec.PrintPublished?.Invoke(input, preview);
+            spec.PrintPublished?.Invoke();
             return true;
         }
         catch (Exception ex) when (TryReport(ex, spec, input))

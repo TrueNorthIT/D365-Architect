@@ -94,7 +94,7 @@ public sealed class ImportRibbonCommand(IRibbonImportService ribbonImportService
 
         PublishTarget = preview => preview.Live.Table.LogicalName,
 
-        PrintPublished = (_, _) => PrintPublishReminder(),
+        PrintPublished = PrintPublishReminder,
 
         FormatDomainException = (exception, ribbon) => exception switch
         {
