@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using D365Architect.Infrastructure;
 using D365Architect.Services.Conversion.Models;
 using D365Architect.Services.Dataverse;
 
@@ -12,7 +13,7 @@ namespace D365Architect.Services.Conversion;
 /// back, because Dataverse accepts a schema-invalid diff with a success and applies nothing
 /// (<c>docs/ribbon-design.md</c>, "Table diff (write)").
 /// </summary>
-public sealed class RibbonImportService(IRibbonSolutionGateway gateway, IRibbonDiffMerger merger, IDataverseClient dataverseClient, IRibbonWarningReporter warnings) : IRibbonImportService
+public sealed class RibbonImportService(IRibbonSolutionGateway gateway, IRibbonDiffMerger merger, IDataverseClient dataverseClient, IRibbonWarningReporter warnings, IInterruptWindow? interruptWindow = null) : IRibbonImportService
 {
     /// <summary>As the options-taking overload with no solution and no removals: <c>ribbon import</c> always passes its options.</summary>
     public Task<RibbonImportPreview> PreviewAsync(Uri environmentUrl, string accessToken, RibbonDefinition input, CancellationToken cancellationToken) =>

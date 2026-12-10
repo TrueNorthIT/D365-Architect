@@ -54,6 +54,9 @@ internal sealed class FakeRibbonSolutionGateway : IRibbonSolutionGateway
     /// </summary>
     public Action? OnEnsureTableRibbonInSolution { get; set; }
 
+    /// <summary>Runs at every <see cref="ReadTableRibbonAsync"/> (the preview's read and the read-back after a publish).</summary>
+    public Action? OnRead { get; set; }
+
     /// <summary>Runs at the start of every <see cref="WriteTableRibbonAsync"/>, given the attempt's number (1 for the first), before the token is looked at: a test cancels its token here to model Ctrl+C arriving while the write is in flight.</summary>
     public Action<int>? OnWriteStarted { get; set; }
 
@@ -80,6 +83,7 @@ internal sealed class FakeRibbonSolutionGateway : IRibbonSolutionGateway
     public Task<LiveTableRibbon> ReadTableRibbonAsync(Uri environmentUrl, string accessToken, string tableLogicalName, CancellationToken cancellationToken)
     {
         ReadCalls.Add(tableLogicalName);
+        OnRead?.Invoke();
         if (!TableExists)
         {
             throw new InvalidDataException($"The table '{tableLogicalName}' doesn't exist in this environment.");

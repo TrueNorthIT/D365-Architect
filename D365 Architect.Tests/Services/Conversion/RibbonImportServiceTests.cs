@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using D365Architect.Infrastructure;
 using D365Architect.Services.Conversion;
 using D365Architect.Services.Conversion.Models;
 using D365Architect.Services.Dataverse;
@@ -712,6 +713,157 @@ public sealed class RibbonImportServiceTests
         await service.PublishAsync(EnvironmentUrl, "token", preview, CancellationToken.None);
 
         Expect.Equal(readsBefore + 1, gateway.ReadCalls.Count, "REQ-18: one read-back of the table's diff after the publish.");
+    }
+
+    // ---- The interrupt window ----
+
+    // docs/ribbon-design.md "Rollback": the first Ctrl+C is intercepted (cancels the token instead of ending the process) only while the import writes, rolls back, makes
+    // the table part of the solution, publishes or reads back, so the import holds the interrupt window open over exactly those steps and leaves it however they end.
+
+    private static (RibbonImportService Service, FakeRibbonSolutionGateway Gateway, FakeDataverseClient Client, InterruptWindow Window) CreateWithInterruptWindow(Action<FakeRibbonSolutionGateway> configure)
+    {
+        var gateway = new FakeRibbonSolutionGateway { LiveDiff = LiveDiffBasic(), EffectiveIncludesLiveDiff = true };
+        configure(gateway);
+        var client = new FakeDataverseClient();
+        var window = new InterruptWindow();
+        return (new RibbonImportService(gateway, new RibbonDiffMerger(), client, new RecordingRibbonWarningReporter(), window), gateway, client, window);
+    }
+
+    // Code path: RibbonImportService.ApplyAsync (the window around WriteTableRibbonAsync and the --solution step).
+    [Fact]
+    [Trait("Requirement", "REQ-18")]
+    public async Task ApplyAsync_HoldsTheInterruptWindowOpenForTheWriteAndTheSolutionStepAndLeavesItOnSuccess()
+    {
+        var openAt = new List<string>();
+        InterruptWindow? window = null;
+        var (service, gateway, _, created) = CreateWithInterruptWindow(fake =>
+        {
+            fake.Membership = new SolutionEntityMembership(false, null);
+            fake.OnRead = () => openAt.Add($"read:{window!.IsOpen}");
+            fake.Effective = location =>
+            {
+                openAt.Add($"effective:{window!.IsOpen}");
+                return Effective(location, liveDiffApplied: true);
+            };
+            fake.OnWriteStarted = _ => openAt.Add($"write:{window!.IsOpen}");
+            fake.OnEnsureTableRibbonInSolution = () => openAt.Add($"solution:{window!.IsOpen}");
+        });
+        window = created;
+        var preview = await Preview(service, ExtendOnly(), new RibbonImportOptions("qadsolution", false));
+
+        await service.ApplyAsync(EnvironmentUrl, "token", preview, CancellationToken.None);
+
+        Expect.True(openAt.Where(step => step.StartsWith("read:", StringComparison.Ordinal) || step.StartsWith("effective:", StringComparison.Ordinal)).All(step => step.EndsWith(":False", StringComparison.Ordinal)),
+            $"REQ-18: the preview runs outside the window, so Ctrl+C there ends the process. Steps: <{string.Join(", ", openAt)}>.");
+        Expect.True(openAt.Contains("write:True"), $"REQ-18: the write runs inside the window. Steps: <{string.Join(", ", openAt)}>.");
+        Expect.True(openAt.Contains("solution:True"), $"REQ-18: so does the --solution step after it. Steps: <{string.Join(", ", openAt)}>.");
+        Expect.Equal(1, gateway.Written.Count, "the write went through.");
+        Expect.True(!window.IsOpen, "REQ-18: the window is left once the import has succeeded.");
+    }
+
+    // Code path: RibbonImportService.ApplyAsync (catch -> ResetUnpublishedLayerAsync, inside the window).
+    [Fact]
+    [Trait("Requirement", "REQ-18")]
+    public async Task ApplyAsync_WhenTheWriteFails_HoldsTheWindowOpenForTheResetAndLeavesIt()
+    {
+        var openAtWrite = new List<bool>();
+        InterruptWindow? window = null;
+        var (service, gateway, _, created) = CreateWithInterruptWindow(fake =>
+        {
+            fake.FirstWriteFailure = new RibbonImportFailedException("rejected");
+            fake.OnWriteStarted = _ => openAtWrite.Add(window!.IsOpen);
+        });
+        window = created;
+        var preview = await Preview(service, ExtendOnly());
+
+        await Assert.ThrowsAsync<RibbonImportFailedException>(() => service.ApplyAsync(EnvironmentUrl, "token", preview, CancellationToken.None));
+
+        Expect.Equal(2, gateway.WriteAttempts.Count, "the failed write is followed by the reset.");
+        Expect.Sequence([true, true], openAtWrite, "REQ-18: the write and the reset both run inside the window.");
+        Expect.True(!window.IsOpen, "REQ-18: the window is left once the failed import has been reset.");
+    }
+
+    // Code path: RibbonImportService.ApplyAsync (catch of the cancellation -> ResetUnpublishedLayerAsync, inside the window).
+    [Fact]
+    [Trait("Requirement", "REQ-18")]
+    public async Task ApplyAsync_WhenCancelled_HoldsTheWindowOpenForTheResetAndLeavesIt()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var openAtWrite = new List<bool>();
+        InterruptWindow? window = null;
+        var (service, gateway, _, created) = CreateWithInterruptWindow(fake => fake.OnWriteStarted = attempt =>
+        {
+            openAtWrite.Add(window!.IsOpen);
+            if (attempt == 1)
+            {
+                cancellation.Cancel();
+            }
+        });
+        window = created;
+        var preview = await Preview(service, ExtendOnly());
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.ApplyAsync(EnvironmentUrl, "token", preview, cancellation.Token));
+
+        Expect.Equal(2, gateway.WriteAttempts.Count, "the cancelled write is followed by the reset.");
+        Expect.Sequence([true, true], openAtWrite, "REQ-18: the cancelled write and the reset both run inside the window, so a second Ctrl+C during the reset ends the process.");
+        Expect.True(!window.IsOpen, "REQ-18: the window is left once the cancelled import has been reset.");
+    }
+
+    // Code path: RibbonImportService.PublishAsync (the window around PublishEntityAsync and the read-back).
+    [Fact]
+    [Trait("Requirement", "REQ-18")]
+    public async Task PublishAsync_HoldsTheInterruptWindowOpenForThePublishAndTheReadBackAndLeavesItOnSuccess()
+    {
+        var openAt = new List<string>();
+        var (service, gateway, client, window) = CreateWithInterruptWindow(_ => { });
+        var preview = await Preview(service, ExtendOnly());
+        await service.ApplyAsync(EnvironmentUrl, "token", preview, CancellationToken.None);
+        client.OnPublishEntity = _ => openAt.Add($"publish:{window.IsOpen}");
+        gateway.OnRead = () => openAt.Add($"read-back:{window.IsOpen}");
+
+        await service.PublishAsync(EnvironmentUrl, "token", preview, CancellationToken.None);
+
+        Expect.Sequence(["publish:True", "read-back:True"], openAt, "REQ-18: the publish and the read-back run inside the window.");
+        Expect.True(!window.IsOpen, "REQ-18: the window is left once the publish has succeeded.");
+    }
+
+    // Code path: RibbonImportService.PublishAsync (the read-back finds the import ignored and throws, inside the window).
+    [Fact]
+    [Trait("Requirement", "REQ-18")]
+    public async Task PublishAsync_WhenTheReadBackFails_LeavesTheInterruptWindow()
+    {
+        var openAtReadBack = new List<bool>();
+        var (service, gateway, _, window) = CreateWithInterruptWindow(fake => fake.WritesAreIgnored = true);
+        var preview = await Preview(service, ExtendOnly());
+        await service.ApplyAsync(EnvironmentUrl, "token", preview, CancellationToken.None);
+        gateway.OnRead = () => openAtReadBack.Add(window.IsOpen);
+
+        await Assert.ThrowsAsync<RibbonImportFailedException>(() => service.PublishAsync(EnvironmentUrl, "token", preview, CancellationToken.None));
+
+        Expect.Sequence([true], openAtReadBack, "REQ-18: the read-back runs inside the window.");
+        Expect.True(!window.IsOpen, "REQ-18: the window is left when the read-back fails.");
+    }
+
+    // Code path: RibbonImportService.PublishAsync (catch of the cancellation, inside the window).
+    [Fact]
+    [Trait("Requirement", "REQ-18")]
+    public async Task PublishAsync_WhenCancelled_LeavesTheInterruptWindow()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var openAtPublish = new List<bool>();
+        var (service, _, client, window) = CreateWithInterruptWindow(_ => { });
+        var preview = await Preview(service, ExtendOnly());
+        await service.ApplyAsync(EnvironmentUrl, "token", preview, CancellationToken.None);
+        client.OnPublishEntity = _ =>
+        {
+            openAtPublish.Add(window.IsOpen);
+            cancellation.Cancel();
+        };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.PublishAsync(EnvironmentUrl, "token", preview, cancellation.Token));
+
+        Expect.Sequence([true], openAtPublish, "REQ-18: the publish runs inside the window.");
+        Expect.True(!window.IsOpen, "REQ-18: the window is left when the publish is cancelled.");
     }
 
     // ---- The whole flow ----

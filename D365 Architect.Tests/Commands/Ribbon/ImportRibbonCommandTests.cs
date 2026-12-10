@@ -538,19 +538,19 @@ public sealed class ImportRibbonCommandTests : IDisposable
         PublishAssertions.NothingPublished(client, "REQ-18: nothing is published after Ctrl+C.");
     }
 
-    // REQ-18: Ctrl+C before the confirmation is answered. The prompt doesn't watch the token, so a Ctrl+C pressed while it waits has the same effect as one pressed just
-    // before it (here, during the preview): the token is already cancelled when the answer comes. Whatever the answer, nothing is sent, so there is nothing to reset and
-    // no import job to wait for, and the command ends with the "Cancelled" line and exit code 1, as any other cancelled command does.
-    // Code path: CommandLineHost -> ImportRunner.RunAsync (after the prompt) -> RibbonImportService.ApplyAsync.
+    // REQ-18: Ctrl+C before the write (here during the preview; at the confirmation prompt it is the same) is outside the interrupt window, so it is not intercepted: in the
+    // real app it ends the process at once, as Ctrl+C at any other command's prompt does, and nothing has been written. A test's process can't end, so the command carries
+    // on here, as it would if nobody had pressed: the press was left to end the process, the command's token wasn't cancelled and nothing says it is being cancelled.
+    // Code path: ManualInterruptSignal.Raise during RibbonImportService.PreviewAsync -> InterruptWindow.TryIntercept (no window open until ApplyAsync).
     [Theory]
     [Trait("Requirement", "REQ-18")]
     [InlineData("y")]
     [InlineData("n")]
-    public async Task RibbonImport_WhenCtrlCIsPressedBeforeTheConfirmationIsAnswered_WritesNothingAndEndsCancelledWithExitCode1(string answer)
+    public async Task RibbonImport_WhenCtrlCIsPressedBeforeTheWrite_IsNotInterceptedSoItEndsTheProcess(string answer)
     {
         using var console = new ConsoleHarness(answer);
         var interrupt = new ManualInterruptSignal();
-        var (host, gateway) = Create(fakeGateway =>
+        var (host, _) = Create(fakeGateway =>
         {
             fakeGateway.LiveDiff = LiveDiffBasic();
             fakeGateway.EffectiveIncludesLiveDiff = true;
@@ -560,17 +560,13 @@ public sealed class ImportRibbonCommandTests : IDisposable
                 return Effective(location, liveDiffApplied: true);
             };
         });
-        var exitCode = -1;
 
-        var escaped = await Record.ExceptionAsync(async () => exitCode = await host.RunAsync(console, interrupt, "ribbon", "import", "--input", WriteYaml(ExtendOnly())));
+        var exitCode = await host.RunAsync(console, interrupt, "ribbon", "import", "--input", WriteYaml(ExtendOnly()));
 
-        Expect.True(escaped is null, $"REQ-18 ({answer}): no exception escapes a cancelled command. Escaped: <{escaped?.GetType().Name}: {escaped?.Message}>. Output: <{console.Output}>");
-        Expect.Equal(1, exitCode, $"REQ-18 ({answer}): a cancelled import fails the command (exit code 1). Output: <{console.Output}>");
-        Expect.Contains("Cancelled", console.Output, $"REQ-18 ({answer}): the command says it was cancelled. Output: <{console.Output}>");
-        Expect.Empty(gateway.WriteAttempts, $"REQ-18 ({answer}): nothing is sent after Ctrl+C, so nothing needs resetting. Output: <{console.Output}>");
-        Expect.Empty(gateway.ImportJobWaits, $"REQ-18 ({answer}): no import job was started, so none is waited for. Output: <{console.Output}>");
-        Expect.True(!console.Output.Contains("unpublished ribbon layer", StringComparison.Ordinal), $"REQ-18 ({answer}): nothing was written, so there is no warning about the unpublished layer. Output: <{console.Output}>");
-        PublishAssertions.NothingPublished(host.Client, $"REQ-18 ({answer}): nothing is published.");
+        Expect.True(interrupt.PressesThatEndTheProcess > 0, $"REQ-18 ({answer}): Ctrl+C before the write is left to end the process. Output: <{console.Output}>");
+        Expect.Equal(0, interrupt.InterceptedPresses, $"REQ-18 ({answer}): it is not intercepted. Output: <{console.Output}>");
+        Expect.Equal(0, exitCode, $"REQ-18 ({answer}): the command's token was not cancelled, so the command isn't ended as cancelled. Output: <{console.Output}>");
+        Expect.True(!console.Output.Contains("Cancel", StringComparison.Ordinal), $"REQ-18 ({answer}): nothing says the command is being cancelled. Output: <{console.Output}>");
     }
 
     // REQ-18: Ctrl+C while publishing, after the "Imported" line. The ribbon was written and is not rolled back; whether the publish went through is unknown. The output says

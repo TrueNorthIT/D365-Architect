@@ -15,14 +15,27 @@ namespace D365Architect.Tests.Infrastructure;
 [Collection(ConsoleCollection.Name)]
 public sealed class CommandLineHostTests
 {
-    /// <summary>A command that raises the interrupt it is given and then waits until its token is cancelled.</summary>
+    /// <summary>A command that opens the interrupt window, raises the interrupt it is given and then waits until its token is cancelled.</summary>
     internal sealed class InterruptedCommand(ManualInterruptSignal interrupt) : AsyncCommand
     {
         protected override async Task<int> ExecuteAsync(CommandContext context, CancellationToken cancellationToken)
         {
+            using var window = interrupt.Window.Open();
             interrupt.Raise();
             await Task.Delay(Timeout.Infinite, cancellationToken);
             return 0;
+        }
+    }
+
+    /// <summary>A command that raises the interrupt without opening the interrupt window, then exits with 0 when its token is still not cancelled (2 when it is).</summary>
+    internal sealed class InterruptedOutsideTheWindowCommand(ManualInterruptSignal interrupt) : AsyncCommand
+    {
+        public const int TokenCancelledExitCode = 2;
+
+        protected override Task<int> ExecuteAsync(CommandContext context, CancellationToken cancellationToken)
+        {
+            interrupt.Raise();
+            return Task.FromResult(cancellationToken.IsCancellationRequested ? TokenCancelledExitCode : 0);
         }
     }
 
@@ -42,6 +55,7 @@ public sealed class CommandLineHostTests
         {
             config.ConfigureConsole(console.Console);
             config.AddCommand<InterruptedCommand>("interrupted");
+            config.AddCommand<InterruptedOutsideTheWindowCommand>("interrupted-outside-the-window");
             config.AddCommand<QuietCommand>("quiet");
         });
         return app;
@@ -61,6 +75,24 @@ public sealed class CommandLineHostTests
 
         Expect.Equal(CommandLineHost.CancelledExitCode, exitCode, $"REQ-18: a command ended by Ctrl+C exits with code 1. Output: <{console.Output}>");
         Expect.Contains("Cancelled", console.Output, $"REQ-18: and says it was cancelled. Output: <{console.Output}>");
+    }
+
+    // REQ-18: outside the interrupt window Ctrl+C is not intercepted (in the real app it ends the process, as on develop), so the host doesn't cancel the command's
+    // token or print the "Cancelling" line: the command carries on as if nothing happened until the process ends.
+    // Code path: ManualInterruptSignal.Raise -> InterruptWindow.TryIntercept (no window open), so CommandLineHost's handler is never called.
+    [Fact]
+    [Trait("Requirement", "REQ-18")]
+    public async Task RunAsync_AnInterruptOutsideTheInterruptWindow_IsNotInterceptedAndLeavesTheCommandsTokenUncancelled()
+    {
+        using var console = new ConsoleHarness();
+        var interrupt = new ManualInterruptSignal();
+
+        var exitCode = await CommandLineHost.RunAsync(ProductionLikeApp(console, interrupt), ["interrupted-outside-the-window"], interrupt);
+
+        Expect.Equal(1, interrupt.PressesThatEndTheProcess, "REQ-18: Ctrl+C outside the window is left to end the process.");
+        Expect.Equal(0, interrupt.InterceptedPresses, "REQ-18: it is not intercepted.");
+        Expect.Equal(0, exitCode, $"REQ-18: the command's token is not cancelled. Output: <{console.Output}>");
+        Expect.True(!console.Output.Contains("Cancel", StringComparison.Ordinal), $"REQ-18: nothing says the command is being cancelled. Output: <{console.Output}>");
     }
 
     // The host stops listening for the interrupt once the app has run, so a later Ctrl+C (or a second run in the same process) isn't handled by a finished run.

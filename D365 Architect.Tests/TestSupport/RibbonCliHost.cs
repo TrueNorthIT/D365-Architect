@@ -13,7 +13,7 @@ namespace D365Architect.Tests.TestSupport;
 /// the way <c>Program.cs</c> wires them, with only Dataverse (<see cref="Client"/>), sign-in and, optionally, the
 /// ribbon gateway faked. Without <see cref="Gateway"/> the real <see cref="RibbonSolutionGateway"/> runs over <see cref="Client"/>.
 /// Arguments are the command line as typed. The app runs through <see cref="CommandLineHost"/>, as in <c>Program.cs</c>, given a
-/// <see cref="ManualInterruptSignal"/> for Ctrl+C. Exceptions propagate, so a command that throws fails the test with that exception,
+/// <see cref="ManualInterruptSignal"/> for Ctrl+C, whose <see cref="ManualInterruptSignal.Window"/> is the app's interrupt window. Exceptions propagate, so a command that throws fails the test with that exception,
 /// except a cancellation after an interrupt, which <see cref="CommandLineHost"/> ends with exit code 1, as for the real app.
 /// The ribbon services are registered by interface and class name only, so the host doesn't fix their constructors: if a command gains a
 /// dependency, register it here as <c>Program.cs</c> does.
@@ -25,13 +25,14 @@ internal sealed class RibbonCliHost
     /// <summary>When set, registered as <see cref="IRibbonSolutionGateway"/> in place of the real one.</summary>
     public IRibbonSolutionGateway? Gateway { get; init; }
 
-    public ServiceProvider BuildServices() => Register(new ServiceCollection()).BuildServiceProvider();
+    public ServiceProvider BuildServices() => Register(new ServiceCollection(), new InterruptWindow()).BuildServiceProvider();
 
-    private ServiceCollection Register(ServiceCollection services)
+    private ServiceCollection Register(ServiceCollection services, InterruptWindow interruptWindow)
     {
         services.AddSingleton<IAuthenticationService>(new FakeAuthenticationService());
         services.AddSingleton<IDataverseClient>(Client);
         services.AddSingleton<ImportRunner>();
+        services.AddSingleton<IInterruptWindow>(interruptWindow);
 
         // The ribbon pieces.
         services.AddSingleton<IRibbonDiffMerger, RibbonDiffMerger>();
@@ -66,9 +67,9 @@ internal sealed class RibbonCliHost
     }
 
     /// <summary>As <see cref="RunAsync(ConsoleHarness, string[])"/>, with <paramref name="interrupt"/> as the Ctrl+C the app listens for: a test raises it to model the user pressing Ctrl+C.</summary>
-    public Task<int> RunAsync(ConsoleHarness console, IInterruptSignal interrupt, params string[] args)
+    public Task<int> RunAsync(ConsoleHarness console, ManualInterruptSignal interrupt, params string[] args)
     {
-        var app = new CommandApp(new TypeRegistrar(Register(new ServiceCollection())));
+        var app = new CommandApp(new TypeRegistrar(Register(new ServiceCollection(), interrupt.Window)));
         app.Configure(config =>
         {
             config.ConfigureConsole(console.Console);
