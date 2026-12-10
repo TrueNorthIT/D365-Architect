@@ -49,7 +49,7 @@ public sealed class SolutionExportServiceSecurityTests
     {
         var security = new FakeSecurityExportService();
         var dataverse = new FakeDataverseClient { SolutionEntityLogicalNames = _ => tables };
-        return (new SolutionExportService(dataverse, new NoTableExport(), new NoViewExport(), new NoFormExport(), new NoChoiceExport(), security, new NoRibbonExportService()), security);
+        return (new SolutionExportService(dataverse, new NoTableExport(), new NoViewExport(), new NoFormExport(), new NoChoiceExport(), security), security);
     }
 
     // REQ-1: "`solution export` writes a security file into each table's folder..." and REQ-4: a table with no security file gets none.

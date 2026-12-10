@@ -20,15 +20,11 @@ public sealed class RibbonSolutionGateway(IDataverseClient dataverseClient, IRib
     /// <summary>The unique name of the solution every environment has; its publisher is the one every temporary solution is created under (open question 15).</summary>
     private const string DefaultSolutionUniqueName = "Default";
 
-    public async Task<IReadOnlyDictionary<string, LiveTableRibbon>> ReadTableRibbonsAsync(Uri environmentUrl, string accessToken, IReadOnlyList<string> tableLogicalNames, CancellationToken cancellationToken)
+    public async Task<LiveTableRibbon> ReadTableRibbonAsync(Uri environmentUrl, string accessToken, string tableLogicalName, CancellationToken cancellationToken)
     {
-        // Every table is resolved first, so a missing one is reported before anything is created.
-        var identities = new List<EntitySolutionIdentity>();
-        foreach (var tableLogicalName in tableLogicalNames)
-        {
-            identities.Add(await dataverseClient.TryGetEntitySolutionIdentityAsync(environmentUrl, accessToken, tableLogicalName, cancellationToken)
-                ?? throw new InvalidDataException($"Table '{tableLogicalName}' was not found in this environment."));
-        }
+        // The table is resolved first, so a missing one is reported before anything is created.
+        var identity = await dataverseClient.TryGetEntitySolutionIdentityAsync(environmentUrl, accessToken, tableLogicalName, cancellationToken)
+            ?? throw new InvalidDataException($"Table '{tableLogicalName}' was not found in this environment.");
 
         // The publisher makes no difference to what is read or written (live, open question 15), so every temporary
         // solution, and the package a write builds from its export, uses the Default solution's publisher.
@@ -40,11 +36,8 @@ public sealed class RibbonSolutionGateway(IDataverseClient dataverseClient, IRib
         byte[] exportedZip;
         try
         {
-            foreach (var identity in identities)
-            {
-                await dataverseClient.AddSolutionComponentAsync(environmentUrl, accessToken, identity.MetadataId, SolutionComponentTypes.Entity, temporaryName,
-                    addRequiredComponents: false, doNotIncludeSubcomponents: true, cancellationToken);
-            }
+            await dataverseClient.AddSolutionComponentAsync(environmentUrl, accessToken, identity.MetadataId, SolutionComponentTypes.Entity, temporaryName,
+                addRequiredComponents: false, doNotIncludeSubcomponents: true, cancellationToken);
 
             exportedZip = await dataverseClient.ExportSolutionAsync(environmentUrl, accessToken, temporaryName, managed: false, cancellationToken);
         }
@@ -53,16 +46,9 @@ public sealed class RibbonSolutionGateway(IDataverseClient dataverseClient, IRib
             await DeleteTemporarySolutionAsync(temporaryName, () => dataverseClient.DeleteSolutionAsync(environmentUrl, accessToken, temporaryId, CancellationToken.None));
         }
 
-        var exportedTables = RibbonSolutionPackage.ReadTables(exportedZip);
-        var result = new Dictionary<string, LiveTableRibbon>(StringComparer.OrdinalIgnoreCase);
-        foreach (var identity in identities)
-        {
-            var exported = exportedTables.GetValueOrDefault(identity.SchemaName)
-                ?? throw new InvalidDataException($"The export of '{temporaryName}' has no entry for table '{identity.LogicalName}' ({identity.SchemaName}).");
-            result[identity.LogicalName] = new LiveTableRibbon(identity, exported.RibbonDiffXml, exported, exportedZip);
-        }
-
-        return result;
+        var exported = RibbonSolutionPackage.ReadTables(exportedZip).GetValueOrDefault(identity.SchemaName)
+            ?? throw new InvalidDataException($"The export of '{temporaryName}' has no entry for table '{identity.LogicalName}' ({identity.SchemaName}).");
+        return new LiveTableRibbon(identity, exported.RibbonDiffXml, exported, exportedZip);
     }
 
     public async Task<EffectiveRibbon> GetEffectiveRibbonAsync(Uri environmentUrl, string accessToken, string tableLogicalName, string location, CancellationToken cancellationToken)

@@ -52,8 +52,7 @@ public sealed class ImportSolutionCommandViewRenameTests : IDisposable
             new FormImportService(client, new FormJsonDefinitionReader()),
             new GlobalChoiceImportService(client),
             new SecurityImportService(client),
-            new ImportRunner(new FakeAuthenticationService()),
-            new RibbonImportService(new FakeRibbonSolutionGateway(), new RibbonDiffMerger(), client, new RecordingRibbonWarningReporter()));
+            new ImportRunner(new FakeAuthenticationService()));
         return new ImportSolutionCommand.StepRunner(command, new ImportSolutionCommand.Settings { Input = "unused", Solution = Solution, Yes = true, WhatIf = whatIf });
     }
 

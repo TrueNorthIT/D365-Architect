@@ -5,8 +5,8 @@ using D365Architect.Services.Conversion.Models;
 namespace D365Architect.Services.Conversion;
 
 /// <summary>
-/// <see cref="IRibbonExportService"/>: reads each table's own diff through one temporary solution
-/// (<see cref="IRibbonSolutionGateway.ReadTableRibbonsAsync"/>) and turns it into a
+/// <see cref="IRibbonExportService"/>: reads the table's own diff through a temporary solution
+/// (<see cref="IRibbonSolutionGateway.ReadTableRibbonAsync"/>) and turns it into a
 /// <see cref="RibbonDefinition"/> with <see cref="IRibbonDiffReader"/>. A table whose diff holds no
 /// fragment (the default empty diff) gives null (REQ-2). When the diff adds controls to a container, the
 /// table's three effective ribbons are read too, as import reads them (one <c>RetrieveEntityRibbon</c> per
@@ -16,25 +16,8 @@ public sealed class RibbonExportService(IRibbonSolutionGateway gateway, IRibbonD
 {
     public async Task<RibbonDefinition?> ExportAsync(Uri environmentUrl, string accessToken, string tableLogicalName, CancellationToken cancellationToken)
     {
-        var tables = await ReadTableRibbonsAsync(environmentUrl, accessToken, [tableLogicalName], cancellationToken);
-        return await ToDefinitionAsync(environmentUrl, accessToken, tableLogicalName, tables[tableLogicalName].RibbonDiffXml, cancellationToken);
-    }
-
-    public async Task<IReadOnlyDictionary<string, RibbonDefinition?>> ExportManyAsync(Uri environmentUrl, string accessToken, IReadOnlyList<string> tableLogicalNames, CancellationToken cancellationToken)
-    {
-        var result = new Dictionary<string, RibbonDefinition?>(StringComparer.OrdinalIgnoreCase);
-        if (tableLogicalNames.Count == 0)
-        {
-            return result;
-        }
-
-        var tables = await ReadTableRibbonsAsync(environmentUrl, accessToken, tableLogicalNames, cancellationToken);
-        foreach (var tableLogicalName in tableLogicalNames)
-        {
-            result[tableLogicalName] = await ToDefinitionAsync(environmentUrl, accessToken, tableLogicalName, tables[tableLogicalName].RibbonDiffXml, cancellationToken);
-        }
-
-        return result;
+        var ribbonDiffXml = await ReadTableRibbonAsync(environmentUrl, accessToken, tableLogicalName, cancellationToken);
+        return await ToDefinitionAsync(environmentUrl, accessToken, tableLogicalName, ribbonDiffXml, cancellationToken);
     }
 
     private async Task<RibbonDefinition?> ToDefinitionAsync(Uri environmentUrl, string accessToken, string tableLogicalName, XElement ribbonDiffXml, CancellationToken cancellationToken)
@@ -55,7 +38,7 @@ public sealed class RibbonExportService(IRibbonSolutionGateway gateway, IRibbonD
                 }
                 catch (Exception failure) when (failure is TimeoutException or XmlException)
                 {
-                    throw new RibbonExportFailedException([tableLogicalName], failure);
+                    throw new RibbonExportFailedException(tableLogicalName, failure);
                 }
             }
         }
@@ -63,16 +46,16 @@ public sealed class RibbonExportService(IRibbonSolutionGateway gateway, IRibbonD
         return reader.Read(tableLogicalName, ribbonDiffXml, effectiveRibbons);
     }
 
-    /// <summary>The temporary solution's export can time out; that is reported as a failure of these tables' ribbon export.</summary>
-    private async Task<IReadOnlyDictionary<string, LiveTableRibbon>> ReadTableRibbonsAsync(Uri environmentUrl, string accessToken, IReadOnlyList<string> tableLogicalNames, CancellationToken cancellationToken)
+    /// <summary>The temporary solution's export can time out; that is reported as a failure of the table's ribbon export.</summary>
+    private async Task<XElement> ReadTableRibbonAsync(Uri environmentUrl, string accessToken, string tableLogicalName, CancellationToken cancellationToken)
     {
         try
         {
-            return await gateway.ReadTableRibbonsAsync(environmentUrl, accessToken, tableLogicalNames, cancellationToken);
+            return (await gateway.ReadTableRibbonAsync(environmentUrl, accessToken, tableLogicalName, cancellationToken)).RibbonDiffXml;
         }
         catch (TimeoutException failure)
         {
-            throw new RibbonExportFailedException(tableLogicalNames, failure);
+            throw new RibbonExportFailedException(tableLogicalName, failure);
         }
     }
 

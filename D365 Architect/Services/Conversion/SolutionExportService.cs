@@ -1,5 +1,4 @@
 using D365Architect.Services.Caching;
-using D365Architect.Services.Conversion.Models;
 using D365Architect.Services.Dataverse;
 
 namespace D365Architect.Services.Conversion;
@@ -11,7 +10,6 @@ public sealed class SolutionExportService(
     IFormExportService formExportService,
     IGlobalChoiceExportService globalChoiceExportService,
     ISecurityExportService securityExportService,
-    IRibbonExportService ribbonExportService,
     IImportCache? importCache = null) : ISolutionExportService
 {
     public async Task<SolutionExportResult> ExportSolutionAsync(Uri environmentUrl, string accessToken, string solutionUniqueName, CancellationToken cancellationToken, IReadOnlyCollection<string>? tables = null)
@@ -27,11 +25,6 @@ public sealed class SolutionExportService(
         // Security is limited exactly as the tables are: --table gives only those tables' security files and no role files.
         var security = await securityExportService.ExportSecurityAsync(environmentUrl, accessToken, solutionUniqueName, tables is { Count: > 0 } ? entityLogicalNames : null, roles: null, cancellationToken);
         var securityByTable = security.Tables.ToDictionary(t => t.TableLogicalName, t => t.Yaml, StringComparer.OrdinalIgnoreCase);
-
-        // Every table's ribbon through one temporary solution (REQ-19); null for an empty diff, so no file is written.
-        IReadOnlyDictionary<string, RibbonDefinition?> ribbonsByTable = entityLogicalNames.Count == 0
-            ? new Dictionary<string, RibbonDefinition?>()
-            : await ribbonExportService.ExportManyAsync(environmentUrl, accessToken, entityLogicalNames, cancellationToken);
 
         var entities = new List<SolutionExportEntity>();
         var cacheEntries = new List<ImportCacheEntry>();
@@ -76,9 +69,7 @@ public sealed class SolutionExportService(
                 }
             }
 
-            var ribbon = ribbonsByTable.GetValueOrDefault(entityLogicalName);
-            entities.Add(new SolutionExportEntity(entityLogicalName, tableYaml, views, forms, securityByTable.GetValueOrDefault(entityLogicalName),
-                ribbon is null ? null : RibbonYamlSerializer.ToYaml(ribbon)));
+            entities.Add(new SolutionExportEntity(entityLogicalName, tableYaml, views, forms, securityByTable.GetValueOrDefault(entityLogicalName)));
         }
 
         importCache?.Record(environmentUrl, cacheEntries);

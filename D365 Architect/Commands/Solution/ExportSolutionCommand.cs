@@ -23,9 +23,7 @@ namespace D365Architect.Commands.Solution;
 /// already one file, not one per choice. Each table folder also gets the
 /// table's <c>*.security.yml</c> when a role of the solution holds a privilege
 /// on it, and <c>roles/</c> at the root holds one <c>*.role.yml</c> per role
-/// of the solution (see <see cref="ISecurityExportService"/>). A table whose
-/// own ribbon diff is not empty also gets its <c>*.ribbon.yml</c>
-/// (see <see cref="IRibbonExportService"/>).
+/// of the solution (see <see cref="ISecurityExportService"/>).
 ///
 /// Which tables to export is discovered from the solution itself (its
 /// Entity solution components), not passed in — unlike `table export`/`view
@@ -48,7 +46,7 @@ public sealed class ExportSolutionCommand(IAuthenticationService authenticationS
         public string? Output { get; init; }
 
         [CommandOption("-t|--table <LOGICAL_NAME>")]
-        [Description("Limit the export to this table (logical name, case-insensitive). Repeat for several. Only those tables' table/view/form/security/ribbon files are written; global choices and role files are skipped. Errors if a name matches no table in the solution.")]
+        [Description("Limit the export to this table (logical name, case-insensitive). Repeat for several. Only those tables' table/view/form/security files are written; global choices and role files are skipped. Errors if a name matches no table in the solution.")]
         public string[] Tables { get; init; } = [];
     }
 
@@ -74,7 +72,6 @@ public sealed class ExportSolutionCommand(IAuthenticationService authenticationS
             var viewCount = 0;
             var formCount = 0;
             var securityCount = 0;
-            var ribbonCount = 0;
 
             foreach (var entity in result.Entities)
             {
@@ -108,19 +105,11 @@ public sealed class ExportSolutionCommand(IAuthenticationService authenticationS
                     AnsiConsole.MarkupLine($"[green]Exported.[/] Wrote {securityPath}");
                     securityCount++;
                 }
-
-                if (entity.RibbonYaml is not null)
-                {
-                    var ribbonPath = Path.Combine(entityDirectory, $"{entity.EntityLogicalName}.ribbon.yml");
-                    await File.WriteAllTextAsync(ribbonPath, entity.RibbonYaml, cancellationToken);
-                    AnsiConsole.MarkupLine($"[green]Exported.[/] Wrote {ribbonPath.EscapeMarkup()}");
-                    ribbonCount++;
-                }
             }
 
             await ExportSecurityCommand.WriteRoleFilesAsync(solutionDirectory, result.Roles, cancellationToken);
 
-            AnsiConsole.MarkupLine($"[green]Done.[/] Exported {result.Entities.Count} table(s), {viewCount} view(s), {formCount} form(s), {securityCount} table security file(s), {ribbonCount} ribbon file(s), {result.Roles?.Count ?? 0} role file(s) to {solutionDirectory}");
+            AnsiConsole.MarkupLine($"[green]Done.[/] Exported {result.Entities.Count} table(s), {viewCount} view(s), {formCount} form(s), {securityCount} table security file(s), {result.Roles?.Count ?? 0} role file(s) to {solutionDirectory}");
             return 0;
         }
         catch (AuthenticationRequiredException ex)
@@ -146,12 +135,6 @@ public sealed class ExportSolutionCommand(IAuthenticationService authenticationS
         catch (HttpRequestException ex)
         {
             ErrorConsole.Print(ex);
-            return 1;
-        }
-        catch (RibbonExportFailedException ribbonFailure)
-        {
-            // A table's ribbon read timed out or returned unparseable XML. Every read happens before the first file is written, so nothing has been written.
-            ErrorConsole.Print($"{ribbonFailure.Message}");
             return 1;
         }
     }

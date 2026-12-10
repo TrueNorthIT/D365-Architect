@@ -92,7 +92,6 @@ public sealed class ImportSolutionCommandSkipUnchangedTests : IDisposable
                 new GlobalChoiceImportService(client),
                 new SecurityImportService(client),
                 new ImportRunner(new FakeAuthenticationService()),
-                new RibbonImportService(new FakeRibbonSolutionGateway(), new RibbonDiffMerger(), client, new RecordingRibbonWarningReporter()),
                 client,
                 cache),
             new ImportSolutionCommand.Settings { Input = "unused", Solution = Solution, Yes = yes, WhatIf = whatIf, NoSkip = noSkip });

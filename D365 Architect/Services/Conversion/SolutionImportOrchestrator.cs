@@ -21,10 +21,7 @@ public enum SolutionImportStage
     /// <summary>A <c>*.form.yml</c> (<c>form import</c>'s flow).</summary>
     ImportForm,
 
-    /// <summary>A <c>*.ribbon.yml</c> in a table's folder (<c>ribbon import</c>'s flow, with the solution's name as <c>--solution</c>), run after that folder's forms and before its security file.</summary>
-    ImportRibbon,
-
-    /// <summary>A <c>*.security.yml</c> in a table's folder (<c>security import</c>'s flow), run after that folder's forms and ribbon.</summary>
+    /// <summary>A <c>*.security.yml</c> in a table's folder (<c>security import</c>'s flow), run after that folder's forms.</summary>
     ImportSecurity,
 
     /// <summary>A <c>*.role.yml</c> in the <c>roles</c> folder at the root (<c>security import</c>'s flow), run after every table folder. Never run under <c>--table</c>.</summary>
@@ -94,7 +91,7 @@ public sealed record SolutionImportResult(int Succeeded, int Failed, string? Sto
 /// one transaction), then (each stage reading live
 /// state afresh, because no preview is built before creation finishes) the
 /// same sequence as before - choices, then per table folder its table, views,
-/// forms, ribbon file and security file, then the role files in <c>roles/</c> (which is not
+/// forms and security file, then the role files in <c>roles/</c> (which is not
 /// a table folder). Never writes to the input folder. Behaviour pinned by
 /// <c>SolutionImportOrchestratorTests</c>.
 ///
@@ -109,7 +106,7 @@ public sealed record SolutionImportResult(int Succeeded, int Failed, string? Sto
 ///
 /// Under <c>--whatif</c> nothing is created, so a table that would be is
 /// still missing when the later stages preview: every later step in that
-/// table's folder (its own table import, views, forms, ribbon and security file - the layout
+/// table's folder (its own table import, views, forms and security file - the layout
 /// <c>solution export</c> writes) is skipped and reported as such rather
 /// than counted as a failure.
 /// </summary>
@@ -157,7 +154,6 @@ public sealed class SolutionImportOrchestrator
             steps.AddRange(Sorted(Directory.GetFiles(directory, "*.table.yml")).Select(p => (SolutionImportStage.ImportTable, p)));
             steps.AddRange(Sorted(Directory.GetFiles(directory, "*.view.yml")).Select(p => (SolutionImportStage.ImportView, p)));
             steps.AddRange(Sorted(Directory.GetFiles(directory, "*.form.yml")).Select(p => (SolutionImportStage.ImportForm, p)));
-            steps.AddRange(Sorted(Directory.GetFiles(directory, "*.ribbon.yml")).Select(path => (SolutionImportStage.ImportRibbon, path)));
             steps.AddRange(Sorted(Directory.GetFiles(directory, "*.security.yml")).Select(p => (SolutionImportStage.ImportSecurity, p)));
         }
 

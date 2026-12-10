@@ -69,7 +69,7 @@ internal sealed class FakeRibbonSolutionGateway : IRibbonSolutionGateway
     /// <summary>One call of <see cref="WaitForImportJobToFinishAsync"/>.</summary>
     public sealed record ImportJobWait(Guid ImportJobId, TimeSpan MaximumWait, bool TokenWasCancelled);
 
-    public List<IReadOnlyList<string>> ReadCalls { get; } = [];
+    public List<string> ReadCalls { get; } = [];
     public List<(string Table, string Location)> EffectiveCalls { get; } = [];
     public List<(string Table, XElement Diff)> Written { get; } = [];
     public List<WriteAttempt> WriteAttempts { get; } = [];
@@ -77,16 +77,15 @@ internal sealed class FakeRibbonSolutionGateway : IRibbonSolutionGateway
     public List<(string Table, string Solution)> MembershipCalls { get; } = [];
     public List<(string Table, string Solution)> EnsureCalls { get; } = [];
 
-    public Task<IReadOnlyDictionary<string, LiveTableRibbon>> ReadTableRibbonsAsync(Uri environmentUrl, string accessToken, IReadOnlyList<string> tableLogicalNames, CancellationToken cancellationToken)
+    public Task<LiveTableRibbon> ReadTableRibbonAsync(Uri environmentUrl, string accessToken, string tableLogicalName, CancellationToken cancellationToken)
     {
-        ReadCalls.Add(tableLogicalNames);
+        ReadCalls.Add(tableLogicalName);
         if (!TableExists)
         {
-            throw new InvalidDataException($"The table '{tableLogicalNames[0]}' doesn't exist in this environment.");
+            throw new InvalidDataException($"The table '{tableLogicalName}' doesn't exist in this environment.");
         }
 
-        IReadOnlyDictionary<string, LiveTableRibbon> result = tableLogicalNames.ToDictionary(name => name, name => RibbonFixtures.LiveTable(LiveDiff, name, SchemaNameOf(name)), StringComparer.OrdinalIgnoreCase);
-        return Task.FromResult(result);
+        return Task.FromResult(RibbonFixtures.LiveTable(LiveDiff, tableLogicalName, SchemaNameOf(tableLogicalName)));
     }
 
     public Task<EffectiveRibbon> GetEffectiveRibbonAsync(Uri environmentUrl, string accessToken, string tableLogicalName, string location, CancellationToken cancellationToken)

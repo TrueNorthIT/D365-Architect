@@ -9,8 +9,8 @@ using Spectre.Console.Cli;
 namespace D365Architect.Tests.TestSupport;
 
 /// <summary>
-/// Runs the real command tree (<see cref="CommandAppConfiguration"/>) for <c>ribbon list|export|import|regenerate-metadata</c>, <c>solution export|import</c>
-/// and <c>schema export</c> the way <c>Program.cs</c> wires them, with only Dataverse (<see cref="Client"/>), sign-in and, optionally, the
+/// Runs the real command tree (<see cref="CommandAppConfiguration"/>) for <c>ribbon list|export|import|regenerate-metadata</c>
+/// the way <c>Program.cs</c> wires them, with only Dataverse (<see cref="Client"/>), sign-in and, optionally, the
 /// ribbon gateway faked. Without <see cref="Gateway"/> the real <see cref="RibbonSolutionGateway"/> runs over <see cref="Client"/>.
 /// Arguments are the command line as typed. The app runs through <see cref="CommandLineHost"/>, as in <c>Program.cs</c>, given a
 /// <see cref="ManualInterruptSignal"/> for Ctrl+C. Exceptions propagate, so a command that throws fails the test with that exception,
@@ -25,26 +25,13 @@ internal sealed class RibbonCliHost
     /// <summary>When set, registered as <see cref="IRibbonSolutionGateway"/> in place of the real one.</summary>
     public IRibbonSolutionGateway? Gateway { get; init; }
 
-    /// <summary>When set, registered as <see cref="ISolutionExportService"/> (what <c>solution export</c> asks).</summary>
-    public ISolutionExportService? SolutionExport { get; init; }
-
     public ServiceProvider BuildServices() => Register(new ServiceCollection()).BuildServiceProvider();
 
     private ServiceCollection Register(ServiceCollection services)
     {
-        var client = Client;
         services.AddSingleton<IAuthenticationService>(new FakeAuthenticationService());
-        services.AddSingleton<IDataverseClient>(client);
+        services.AddSingleton<IDataverseClient>(Client);
         services.AddSingleton<ImportRunner>();
-        services.AddSingleton<ISecurityExportService, SecurityExportService>();
-        services.AddSingleton<ISecurityImportService, SecurityImportService>();
-
-        // What `solution import` needs to be built (as Program.cs registers them).
-        services.AddSingleton<ITableCreateService>(new TableCreateService(client));
-        services.AddSingleton<ITableImportService>(new TableImportService(client, new EntityJsonDefinitionReader(), new AttributeOptionSetFetcher(client)));
-        services.AddSingleton<IViewImportService>(new ViewImportService(client));
-        services.AddSingleton<IFormImportService>(new FormImportService(client, new FormJsonDefinitionReader()));
-        services.AddSingleton<IGlobalChoiceImportService>(new GlobalChoiceImportService(client));
 
         // The ribbon pieces.
         services.AddSingleton<IRibbonDiffMerger, RibbonDiffMerger>();
@@ -61,11 +48,6 @@ internal sealed class RibbonCliHost
 
         services.AddSingleton<IRibbonImportService, RibbonImportService>();
         services.AddSingleton<IRibbonExportService, RibbonExportService>();
-
-        if (SolutionExport is not null)
-        {
-            services.AddSingleton(SolutionExport);
-        }
 
         return (ServiceCollection)services;
     }

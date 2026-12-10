@@ -37,16 +37,16 @@ public sealed class RibbonSolutionGatewayTests
 
     private static RibbonSolutionGateway GatewayOver(FakeDataverseClient client, RecordingRibbonWarningReporter? warnings = null) => new(client, warnings ?? new RecordingRibbonWarningReporter());
 
-    // ---- ReadTableRibbonsAsync ----
+    // ---- ReadTableRibbonAsync ----
 
     // REQ-18, "Table diff (read)": create the temporary solution under the Default solution's publisher (never another solution's: open question 15), add the table (type 1, subcomponents not included), export it unmanaged, read it, delete it.
     [Fact]
     [Trait("Requirement", "REQ-18")]
-    public async Task ReadTableRibbonsAsync_UsesATemporarySolutionAndDeletesItAfterwards()
+    public async Task ReadTableRibbonAsync_UsesATemporarySolutionAndDeletesItAfterwards()
     {
         var client = ClientWithTable();
 
-        var result = await GatewayOver(client).ReadTableRibbonsAsync(EnvironmentUrl, "token", [Table], CancellationToken.None);
+        var result = await GatewayOver(client).ReadTableRibbonAsync(EnvironmentUrl, "token", Table, CancellationToken.None);
 
         var created = client.CreateSolutionCalls.Single();
         Expect.True(created.UniqueName.StartsWith(TempPrefix, StringComparison.Ordinal), $"REQ-18: the temporary solution's name should start with '{TempPrefix}'. Actual: <{created.UniqueName}>.");
@@ -56,18 +56,18 @@ public sealed class RibbonSolutionGatewayTests
         Expect.Sequence([(created.UniqueName, false)], client.ExportSolutionCalls, "REQ-18: the temporary solution is exported unmanaged.");
         Expect.Sequence([$"create:{created.UniqueName}", $"add:{created.UniqueName}", $"export:{created.UniqueName}", $"delete:{created.UniqueName}"], client.SolutionCallLog, "REQ-18: create, add, export, delete, in that order.");
         Expect.True(client.CreatedSolutions.Count == 0, "REQ-18: nothing is left behind.");
-        Expect.Equal(1, result.Count, "one table read.");
+        Expect.Equal(Table, result.Table.LogicalName, "the one table read.");
     }
 
     [Fact]
     [Trait("Requirement", "REQ-18")]
-    public async Task ReadTableRibbonsAsync_ReturnsTheTablesOwnDiffIdentityAndTheExport()
+    public async Task ReadTableRibbonAsync_ReturnsTheTablesOwnDiffIdentityAndTheExport()
     {
         var client = ClientWithTable(LiveDiffFull());
 
-        var result = await GatewayOver(client).ReadTableRibbonsAsync(EnvironmentUrl, "token", [Table], CancellationToken.None);
+        var result = await GatewayOver(client).ReadTableRibbonAsync(EnvironmentUrl, "token", Table, CancellationToken.None);
 
-        var live = result[Table];
+        var live = result;
         Expect.Equal(Identity(), live.Table, "REQ-18: the table's identity is carried with its diff.");
         Expect.True(Equivalent(live.RibbonDiffXml, LiveDiffFull()), "REQ-18: the table's own diff, as exported.");
         Expect.Equal(SchemaName, live.Exported.SchemaName, "REQ-18: the exported entry is the table's, by SchemaName.");
@@ -77,42 +77,24 @@ public sealed class RibbonSolutionGatewayTests
     // A table with no RibbonDiffXml in the export reads as the empty diff.
     [Fact]
     [Trait("Requirement", "REQ-18")]
-    public async Task ReadTableRibbonsAsync_ATableWithNoCustomisations_HasTheEmptyDiff()
+    public async Task ReadTableRibbonAsync_ATableWithNoCustomisations_HasTheEmptyDiff()
     {
         var client = ClientWithTable();
         client.ExportSolution = (solution, _) => ExportedSolutionZip(solution, (SchemaName, null));
 
-        var result = await GatewayOver(client).ReadTableRibbonsAsync(EnvironmentUrl, "token", [Table], CancellationToken.None);
+        var result = await GatewayOver(client).ReadTableRibbonAsync(EnvironmentUrl, "token", Table, CancellationToken.None);
 
-        Expect.True(Equivalent(result[Table].RibbonDiffXml, EmptyDiff()), "REQ-2: a table with no customisations has the empty default diff.");
-    }
-
-    // Solution export reads every table through one temporary solution.
-    [Fact]
-    [Trait("Requirement", "REQ-19")]
-    public async Task ReadTableRibbonsAsync_SeveralTables_UseOneTemporarySolutionAndOneExport()
-    {
-        var client = ClientWithTable();
-        var otherId = new Guid("77777777-7777-7777-7777-777777777777");
-        client.RibbonTableIdentities["tn_other"] = new EntitySolutionIdentity("tn_other", "tn_Other", otherId);
-        client.ExportSolution = (solution, _) => ExportedSolutionZip(solution, (SchemaName, LiveDiffBasic()), ("tn_Other", LiveDiffFull()));
-
-        var result = await GatewayOver(client).ReadTableRibbonsAsync(EnvironmentUrl, "token", [Table, "tn_other"], CancellationToken.None);
-
-        Expect.Equal(1, client.CreateSolutionCalls.Count, "REQ-19: one temporary solution for all the tables.");
-        Expect.Equal(1, client.ExportSolutionCalls.Count, "REQ-19: one export.");
-        Expect.Sequence([Identity().MetadataId, otherId], client.AddSolutionComponentCalls.Select(call => call.ComponentId).ToList(), "REQ-19: each table is added.");
-        Expect.True(Equivalent(result["tn_other"].RibbonDiffXml, LiveDiffFull()) && Equivalent(result[Table].RibbonDiffXml, LiveDiffBasic()), "REQ-19: each table gets its own diff, keyed by logical name.");
+        Expect.True(Equivalent(result.RibbonDiffXml, EmptyDiff()), "REQ-2: a table with no customisations has the empty default diff.");
     }
 
     // REQ-17 error 26: "Table not found".
     [Fact]
     [Trait("Requirement", "REQ-17")]
-    public async Task ReadTableRibbonsAsync_ATableThatDoesNotExist_ThrowsNamingItAndCreatesNothing()
+    public async Task ReadTableRibbonAsync_ATableThatDoesNotExist_ThrowsNamingItAndCreatesNothing()
     {
         var client = ClientWithTable();
 
-        var thrown = await Assert.ThrowsAsync<InvalidDataException>(() => GatewayOver(client).ReadTableRibbonsAsync(EnvironmentUrl, "token", ["tn_nothing"], CancellationToken.None));
+        var thrown = await Assert.ThrowsAsync<InvalidDataException>(() => GatewayOver(client).ReadTableRibbonAsync(EnvironmentUrl, "token", "tn_nothing", CancellationToken.None));
 
         Expect.Contains("tn_nothing", thrown.Message, "REQ-17: the message should name the table.");
         Expect.True(client.CreateSolutionCalls.Count == 0, "REQ-17: nothing should be created for a table that isn't there.");
@@ -121,25 +103,25 @@ public sealed class RibbonSolutionGatewayTests
     // "Delete the temporary solution in a finally": also when the export fails.
     [Fact]
     [Trait("Requirement", "REQ-18")]
-    public async Task ReadTableRibbonsAsync_WhenTheExportFails_StillDeletesTheTemporarySolution()
+    public async Task ReadTableRibbonAsync_WhenTheExportFails_StillDeletesTheTemporarySolution()
     {
         var client = ClientWithTable();
         client.ExportSolution = (_, _) => throw new HttpRequestException("export failed");
 
-        await Assert.ThrowsAsync<HttpRequestException>(() => GatewayOver(client).ReadTableRibbonsAsync(EnvironmentUrl, "token", [Table], CancellationToken.None));
+        await Assert.ThrowsAsync<HttpRequestException>(() => GatewayOver(client).ReadTableRibbonAsync(EnvironmentUrl, "token", Table, CancellationToken.None));
 
         Expect.True(client.CreatedSolutions.Count == 0 && client.DeleteSolutionCalls.Count == 1, $"REQ-18: the temporary solution should be deleted even when the export throws. Calls: <{string.Join(", ", client.SolutionCallLog)}>.");
     }
 
     [Fact]
     [Trait("Requirement", "REQ-18")]
-    public async Task ReadTableRibbonsAsync_TwoReads_UseDifferentTemporarySolutionNames()
+    public async Task ReadTableRibbonAsync_TwoReads_UseDifferentTemporarySolutionNames()
     {
         var client = ClientWithTable();
         var gateway = GatewayOver(client);
 
-        await gateway.ReadTableRibbonsAsync(EnvironmentUrl, "token", [Table], CancellationToken.None);
-        await gateway.ReadTableRibbonsAsync(EnvironmentUrl, "token", [Table], CancellationToken.None);
+        await gateway.ReadTableRibbonAsync(EnvironmentUrl, "token", Table, CancellationToken.None);
+        await gateway.ReadTableRibbonAsync(EnvironmentUrl, "token", Table, CancellationToken.None);
 
         Expect.Equal(2, client.CreateSolutionCalls.Select(call => call.UniqueName).Distinct().Count(), "REQ-18: each read uses a fresh solution name, so two runs never collide.");
     }
@@ -168,7 +150,7 @@ public sealed class RibbonSolutionGatewayTests
     private static async Task<(FakeDataverseClient Client, LiveTableRibbon Live)> ReadLive(XElement? diff = null)
     {
         var client = ClientWithTable(diff);
-        var live = (await GatewayOver(client).ReadTableRibbonsAsync(EnvironmentUrl, "token", [Table], CancellationToken.None))[Table];
+        var live = await GatewayOver(client).ReadTableRibbonAsync(EnvironmentUrl, "token", Table, CancellationToken.None);
         client.SolutionCallLog.Clear();
         client.CreateSolutionCalls.Clear();
         client.DeleteSolutionCalls.Clear();
@@ -412,14 +394,14 @@ public sealed class RibbonSolutionGatewayTests
     // A failed export is the error the user sees, even when deleting the temporary solution afterwards fails too; the leftover solution is named in a warning.
     [Fact]
     [Trait("Requirement", "REQ-18")]
-    public async Task ReadTableRibbonsAsync_WhenTheExportAndTheDeleteBothFail_ThrowsTheExportFailureAndWarnsNamingTheSolution()
+    public async Task ReadTableRibbonAsync_WhenTheExportAndTheDeleteBothFail_ThrowsTheExportFailureAndWarnsNamingTheSolution()
     {
         var client = ClientWithTable();
         var warnings = new RecordingRibbonWarningReporter();
         client.ExportSolution = (_, _) => throw new HttpRequestException("export failed");
         client.DeleteSolutionFailure = new HttpRequestException("delete failed");
 
-        var thrown = await Assert.ThrowsAsync<HttpRequestException>(() => GatewayOver(client, warnings).ReadTableRibbonsAsync(EnvironmentUrl, "token", [Table], CancellationToken.None));
+        var thrown = await Assert.ThrowsAsync<HttpRequestException>(() => GatewayOver(client, warnings).ReadTableRibbonAsync(EnvironmentUrl, "token", Table, CancellationToken.None));
 
         Expect.Equal("export failed", thrown.Message, "REQ-18: the clean-up failure must not replace the export's error.");
         ExpectAWarningNaming(warnings, TemporarySolutionOf(client), "REQ-18: the temporary solution left behind should be named so it can be deleted by hand.");
@@ -428,15 +410,15 @@ public sealed class RibbonSolutionGatewayTests
     // The read worked, so a failed delete is a warning, not a failed command.
     [Fact]
     [Trait("Requirement", "REQ-18")]
-    public async Task ReadTableRibbonsAsync_WhenOnlyTheDeleteFails_ReturnsTheDiffAndWarnsNamingTheSolution()
+    public async Task ReadTableRibbonAsync_WhenOnlyTheDeleteFails_ReturnsTheDiffAndWarnsNamingTheSolution()
     {
         var client = ClientWithTable();
         var warnings = new RecordingRibbonWarningReporter();
         client.DeleteSolutionFailure = new HttpRequestException("delete failed");
 
-        var result = await GatewayOver(client, warnings).ReadTableRibbonsAsync(EnvironmentUrl, "token", [Table], CancellationToken.None);
+        var result = await GatewayOver(client, warnings).ReadTableRibbonAsync(EnvironmentUrl, "token", Table, CancellationToken.None);
 
-        Expect.True(Equivalent(result[Table].RibbonDiffXml, LiveDiffBasic()), "REQ-18: the diff is still returned.");
+        Expect.True(Equivalent(result.RibbonDiffXml, LiveDiffBasic()), "REQ-18: the diff is still returned.");
         ExpectAWarningNaming(warnings, TemporarySolutionOf(client), "REQ-18: the temporary solution left behind should be named in a warning.");
     }
 

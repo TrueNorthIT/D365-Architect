@@ -47,8 +47,7 @@ public sealed class ImportSolutionCommandNoPublishTests : IDisposable
                 new FormImportService(client, new FormJsonDefinitionReader()),
                 new GlobalChoiceImportService(client),
                 new SecurityImportService(client),
-                new ImportRunner(new FakeAuthenticationService()),
-                new RibbonImportService(new FakeRibbonSolutionGateway(), new RibbonDiffMerger(), client, new RecordingRibbonWarningReporter())),
+                new ImportRunner(new FakeAuthenticationService())),
             new ImportSolutionCommand.Settings { Input = "unused", Solution = "TNCore", Yes = true, NoPublish = noPublish });
 
     private string Write(string name, string content)

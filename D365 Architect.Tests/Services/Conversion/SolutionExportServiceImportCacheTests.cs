@@ -69,7 +69,7 @@ public sealed class SolutionExportServiceImportCacheTests
         public Harness(params string[] tables)
         {
             Dataverse = new FakeDataverseClient { SolutionEntityLogicalNames = _ => tables };
-            Service = new SolutionExportService(Dataverse, new FakeTableExport(), ViewExport, FormExport, new NoChoiceExport(), new FakeSecurityExportService(), new NoRibbonExportService(), Cache);
+            Service = new SolutionExportService(Dataverse, new FakeTableExport(), ViewExport, FormExport, new NoChoiceExport(), new FakeSecurityExportService(), Cache);
         }
 
         public Task ExportAsync() => Service.ExportSolutionAsync(EnvironmentUrl, "token", "TNCore", CancellationToken.None);

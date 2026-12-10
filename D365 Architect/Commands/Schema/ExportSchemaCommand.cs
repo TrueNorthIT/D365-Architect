@@ -53,7 +53,7 @@ public sealed class ExportSchemaCommand : Command<ExportSchemaCommand.Settings>
         ["choice"] = new AssetType(typeof(IReadOnlyList<GlobalChoiceDefinition>), "D365 Architect global choice list",
             $"Declarative YAML shape for a list of Dynamics global choices, produced by `d365architect choice export`. {RoundTripContract}", "choice.schema.json"),
         ["ribbon"] = new AssetType(typeof(RibbonDefinition), "D365 Architect ribbon definition",
-            "Declarative YAML shape for one table's own classic ribbon customisations (form, home grid and subgrid ribbons): new buttons and groups, hidden and modified controls, commands and rules, with a raw XML passthrough for anything not modelled. Only what the table's own diff holds is written; import merges this file into the live diff and keeps anything it doesn't mention unless --allow-removals. Produced by `d365architect ribbon export` and `solution export`.", "ribbon.schema.json"),
+            "Declarative YAML shape for one table's own classic ribbon customisations (form, home grid and subgrid ribbons): new buttons and groups, hidden and modified controls, commands and rules, with a raw XML passthrough for anything not modelled. Only what the table's own diff holds is written; import merges this file into the live diff and keeps anything it doesn't mention unless --allow-removals. Produced by `d365architect ribbon export`.", "ribbon.schema.json"),
     };
 
     public sealed class Settings : CommandSettings

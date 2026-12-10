@@ -45,7 +45,7 @@ public sealed class RibbonImportServiceTests
 
         var preview = await Preview(service, ExtendOnly());
 
-        Expect.True(gateway.ReadCalls.Count == 1 && gateway.ReadCalls[0].SequenceEqual([Table]), $"REQ-15: one read of the table's own diff, through the gateway's temporary solution. Reads: <{gateway.ReadCalls.Count}>.");
+        Expect.True(gateway.ReadCalls.Count == 1 && gateway.ReadCalls[0] == Table, $"REQ-15: one read of the table's own diff, through the gateway's temporary solution. Reads: <{gateway.ReadCalls.Count}>.");
         Expect.True(Equivalent(preview.Live.RibbonDiffXml, LiveDiffBasic()), "REQ-15: the preview carries the live diff it merged into.");
         Expect.True(preview.Merge.Errors.Count == 0, $"REQ-15: no errors expected. Errors: <{Describe(preview.Merge.Errors)}>.");
         Expect.True(preview.Merge.HasChanges, "REQ-15: a new button is a change.");

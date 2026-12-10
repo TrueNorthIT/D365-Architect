@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "D365 Architect ribbon definition",
-  "description": "Declarative YAML shape for one table's own classic ribbon customisations (form, home grid and subgrid ribbons): new buttons and groups, hidden and modified controls, commands and rules, with a raw XML passthrough for anything not modelled. Only what the table's own diff holds is written; import merges this file into the live diff and keeps anything it doesn't mention unless --allow-removals. Produced by `d365architect ribbon export` and `solution export`.",
+  "description": "Declarative YAML shape for one table's own classic ribbon customisations (form, home grid and subgrid ribbons): new buttons and groups, hidden and modified controls, commands and rules, with a raw XML passthrough for anything not modelled. Only what the table's own diff holds is written; import merges this file into the live diff and keeps anything it doesn't mention unless --allow-removals. Produced by `d365architect ribbon export`.",
   "type": "object",
   "properties": {
     "table": {

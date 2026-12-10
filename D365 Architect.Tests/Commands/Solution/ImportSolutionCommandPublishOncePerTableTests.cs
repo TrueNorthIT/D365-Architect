@@ -55,8 +55,7 @@ public sealed class ImportSolutionCommandPublishOncePerTableTests : IDisposable
             new FormImportService(client, new FormJsonDefinitionReader()),
             new GlobalChoiceImportService(client),
             new SecurityImportService(client),
-            new ImportRunner(new FakeAuthenticationService()),
-            new RibbonImportService(new FakeRibbonSolutionGateway(), new RibbonDiffMerger(), client, new RecordingRibbonWarningReporter()));
+            new ImportRunner(new FakeAuthenticationService()));
 
     private Task<int> RunSolutionImport(FakeDataverseClient client, bool yes = true, bool whatIf = false, bool noPublish = false) =>
         CreateCommand(client).RunAsync(

@@ -388,7 +388,7 @@ internal static class RibbonFixtures
         return client;
     }
 
-    /// <summary>A table's live diff as <see cref="IRibbonSolutionGateway.ReadTableRibbonsAsync"/> returns it.</summary>
+    /// <summary>A table's live diff as <see cref="IRibbonSolutionGateway.ReadTableRibbonAsync"/> returns it.</summary>
     public static LiveTableRibbon LiveTable(XElement? diff = null, string logicalName = Table, string schemaName = SchemaName, string temporarySolution = "tn_ribbon_0000abcd")
     {
         var effectiveDiff = diff ?? EmptyDiff();

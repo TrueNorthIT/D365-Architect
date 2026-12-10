@@ -20,7 +20,7 @@ public sealed class RibbonImportService(IRibbonSolutionGateway gateway, IRibbonD
 
     public async Task<RibbonImportPreview> PreviewAsync(Uri environmentUrl, string accessToken, RibbonDefinition ribbon, RibbonImportOptions options, CancellationToken cancellationToken)
     {
-        var live = (await gateway.ReadTableRibbonsAsync(environmentUrl, accessToken, [ribbon.Table], cancellationToken))[ribbon.Table];
+        var live = await gateway.ReadTableRibbonAsync(environmentUrl, accessToken, ribbon.Table, cancellationToken);
 
         var effectiveRibbons = new Dictionary<string, EffectiveRibbon>(StringComparer.Ordinal);
         foreach (var location in EffectiveRibbonsNeeded(ribbon))
@@ -144,7 +144,7 @@ public sealed class RibbonImportService(IRibbonSolutionGateway gateway, IRibbonD
             await dataverseClient.PublishEntityAsync(environmentUrl, accessToken, table, cancellationToken);
 
             // The read-back: the only check that catches an import Dataverse reported as a success but ignored (live, open question 4).
-            readBackDiff = (await gateway.ReadTableRibbonsAsync(environmentUrl, accessToken, [table], cancellationToken))[table].RibbonDiffXml;
+            readBackDiff = (await gateway.ReadTableRibbonAsync(environmentUrl, accessToken, table, cancellationToken)).RibbonDiffXml;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

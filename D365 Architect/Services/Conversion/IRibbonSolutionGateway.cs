@@ -20,13 +20,13 @@ public sealed record LiveTableRibbon(EntitySolutionIdentity Table, XElement Ribb
 public interface IRibbonSolutionGateway
 {
     /// <summary>
-    /// Reads each table's own unmanaged diff in one temporary solution: create it under the
-    /// Default solution's publisher (the publisher has no effect on the ribbon, live), add each table (component type 1, subcomponents not included: the export still carries
+    /// Reads the table's own unmanaged diff through a temporary solution: create it under the
+    /// Default solution's publisher (the publisher has no effect on the ribbon, live), add the table (component type 1, subcomponents not included: the export still carries
     /// <c>RibbonDiffXml</c>, live),
-    /// export it unmanaged, read every <c>&lt;Entity&gt;</c>, delete the solution (always, also on failure).
-    /// Keyed by logical name. A table that doesn't exist throws <see cref="InvalidDataException"/> naming it.
+    /// export it unmanaged, read the table's <c>&lt;Entity&gt;</c>, delete the solution (always, also on failure).
+    /// A table that doesn't exist throws <see cref="InvalidDataException"/> naming it.
     /// </summary>
-    Task<IReadOnlyDictionary<string, LiveTableRibbon>> ReadTableRibbonsAsync(Uri environmentUrl, string accessToken, IReadOnlyList<string> tableLogicalNames, CancellationToken cancellationToken);
+    Task<LiveTableRibbon> ReadTableRibbonAsync(Uri environmentUrl, string accessToken, string tableLogicalName, CancellationToken cancellationToken);
 
     /// <summary>One ribbon of a table as rendered (<c>RetrieveEntityRibbon</c> with that location's filter), parsed.</summary>
     Task<EffectiveRibbon> GetEffectiveRibbonAsync(Uri environmentUrl, string accessToken, string tableLogicalName, string location, CancellationToken cancellationToken);

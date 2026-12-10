@@ -123,7 +123,7 @@ public sealed class RibbonSolutionPackageTests
         }
     }
 
-    // Several tables in one package (solution export reads them through one temporary solution).
+    // Several tables in one package: each keeps its own merged diff.
     [Fact]
     [Trait("Requirement", "REQ-18")]
     public void BuildImportPackage_SeveralTables_EachGetItsOwnMergedDiff()

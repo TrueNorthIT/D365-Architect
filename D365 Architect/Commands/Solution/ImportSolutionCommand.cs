@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using D365Architect.Commands.Choice;
 using D365Architect.Commands.Form;
-using D365Architect.Commands.Ribbon;
 using D365Architect.Commands.Security;
 using D365Architect.Commands.Table;
 using D365Architect.Commands.View;
@@ -27,7 +26,7 @@ namespace D365Architect.Commands.Solution;
 /// transaction — see <see cref="StepRunner.CreateTablesAsync"/>. Then
 /// everything is previewed in the same order `solution export` would have
 /// written it (choices first, then each table folder's own table, then its
-/// views, then its forms, then its ribbon file, then its security file; then the role files in
+/// views, then its forms, then its security file; then the role files in
 /// <c>roles/</c>). Each of those previews reads live state afresh,
 /// so it sees the tables just created.
 ///
@@ -46,9 +45,7 @@ namespace D365Architect.Commands.Solution;
 /// column/choice plan and safety gate (e.g. the form schema-violation
 /// gate); only the prompt is shared. Once every change is applied, each
 /// table that had one (a created table included) is published once, and
-/// the global choices in one call, unless <c>--no-publish</c>. A table's ribbon
-/// is published on its own, with its read-back, so a table with a ribbon change
-/// and another change is published twice. <c>--yes</c> skips
+/// the global choices in one call, unless <c>--no-publish</c>. <c>--yes</c> skips
 /// both prompts; <c>--whatif</c> prints the diffs and never prompts or
 /// writes. <c>--solution</c> is required (not optional the way it is on the
 /// individual `table create`/`table import`/`choice import` commands) and is
@@ -91,7 +88,6 @@ public sealed class ImportSolutionCommand(
     IGlobalChoiceImportService globalChoiceImportService,
     ISecurityImportService securityImportService,
     ImportRunner importRunner,
-    IRibbonImportService ribbonImportService,
     IDataverseClient? dataverseClient = null,
     IImportCache? importCache = null) : AsyncCommand<ImportSolutionCommand.Settings>
 {
@@ -102,11 +98,11 @@ public sealed class ImportSolutionCommand(
         public required string Input { get; init; }
 
         [CommandOption("-s|--solution <UNIQUE_NAME>")]
-        [Description("Unique name of the solution these files came from. Forwarded to every table/choice/view/form/ribbon import so any brand-new column/lookup relationship/global choice this run creates, and any view, form or table ribbon it creates or changes, actually joins the solution, rather than silently landing outside it.")]
+        [Description("Unique name of the solution these files came from. Forwarded to every table/choice/view/form import so any brand-new column/lookup relationship/global choice this run creates, and any view or form it creates or changes, actually joins the solution, rather than silently landing outside it.")]
         public required string Solution { get; init; }
 
         [CommandOption("-t|--table <LOGICAL_NAME>")]
-        [Description("Limit the import to this table's table/view/form/ribbon/security files (folder name, case-insensitive). Repeat for several. Global choices and role files are skipped. Errors if a name matches no table folder.")]
+        [Description("Limit the import to this table's table/view/form/security files (folder name, case-insensitive). Repeat for several. Global choices and role files are skipped. Errors if a name matches no table folder.")]
         public string[] Tables { get; init; } = [];
 
         [CommandOption("-y|--yes")]
@@ -130,7 +126,7 @@ public sealed class ImportSolutionCommand(
         public bool AllowSchemaViolations { get; init; }
 
         [CommandOption("--allow-removals")]
-        [Description("For every form import: remove what's on the live form but missing from the YAML (and not just moved), instead of keeping it. For every ribbon file: remove live ribbon customisations of the table the file doesn't mention. For every security and role file: remove a privilege the role holds live but the file leaves out or sets to None, instead of keeping it.")]
+        [Description("For every form import: remove what's on the live form but missing from the YAML (and not just moved), instead of keeping it. For every security and role file: remove a privilege the role holds live but the file leaves out or sets to None, instead of keeping it.")]
         public bool AllowRemovals { get; init; }
 
         [CommandOption("--allow-unexpected")]
@@ -138,7 +134,7 @@ public sealed class ImportSolutionCommand(
         public bool AllowUnexpected { get; init; }
 
         [CommandOption("--no-publish")]
-        [Description("For every table/choice/view/form/ribbon import: don't publish after importing.")]
+        [Description("For every table/choice/view/form import: don't publish after importing.")]
         public bool NoPublish { get; init; }
 
         [CommandOption("--no-skip")]
@@ -184,7 +180,7 @@ public sealed class ImportSolutionCommand(
 
         if (result.StoppedAtAssetPath is { } stoppedAt)
         {
-            ErrorConsole.Print($"Stopped: creating the tables failed at '{stoppedAt}', so none was created and no choices, columns, views, forms, ribbons or security were imported.");
+            ErrorConsole.Print($"Stopped: creating the tables failed at '{stoppedAt}', so none was created and no choices, columns, views, forms or security were imported.");
             return 1;
         }
 
@@ -192,11 +188,11 @@ public sealed class ImportSolutionCommand(
         {
             if (limitedToTables)
             {
-                ErrorConsole.Warn($"The selected table folder(s) under '{settings.Input}' contain no *.table.yml, *.view.yml, *.form.yml, *.ribbon.yml or *.security.yml files — nothing to import.");
+                ErrorConsole.Warn($"The selected table folder(s) under '{settings.Input}' contain no *.table.yml, *.view.yml, *.form.yml or *.security.yml files — nothing to import.");
             }
             else
             {
-                ErrorConsole.Warn($"No choices.yml, roles/*.role.yml, or table sub-folders containing *.table.yml/*.view.yml/*.form.yml/*.ribbon.yml/*.security.yml files, found under '{settings.Input}' — nothing to import.");
+                ErrorConsole.Warn($"No choices.yml, roles/*.role.yml, or table sub-folders containing *.table.yml/*.view.yml/*.form.yml/*.security.yml files, found under '{settings.Input}' — nothing to import.");
             }
 
             return 0;
@@ -211,7 +207,7 @@ public sealed class ImportSolutionCommand(
     /// the single place a stage maps to a command so the orchestrator (the
     /// ordering) and the per-asset commands (the safety) stay separate.
     /// </summary>
-    private Task<PreparedImport> PreviewStepAsync(Settings settings, SolutionImportStage stage, string assetPath, bool printUnchanged, IReadOnlySet<string> pendingChoiceNames, SecurityImportBatch securityBatch, Action onRibbonPublished, CancellationToken cancellationToken) => stage switch
+    private Task<PreparedImport> PreviewStepAsync(Settings settings, SolutionImportStage stage, string assetPath, bool printUnchanged, IReadOnlySet<string> pendingChoiceNames, SecurityImportBatch securityBatch, CancellationToken cancellationToken) => stage switch
     {
         SolutionImportStage.ImportChoices => new ImportChoiceCommand(globalChoiceImportService, importRunner).PreviewAsync(
             new ImportChoiceCommand.Settings { Input = assetPath, Yes = settings.Yes, WhatIf = settings.WhatIf, NoPublish = settings.NoPublish, Solution = settings.Solution }, printUnchanged, cancellationToken),
@@ -221,8 +217,6 @@ public sealed class ImportSolutionCommand(
             new ImportViewCommand.Settings { Input = assetPath, Yes = settings.Yes, WhatIf = settings.WhatIf, NoPublish = settings.NoPublish, Solution = settings.Solution }, printUnchanged, cancellationToken),
         SolutionImportStage.ImportForm => new ImportFormCommand(formImportService, importRunner).PreviewAsync(
             new ImportFormCommand.Settings { Input = assetPath, Yes = settings.Yes, WhatIf = settings.WhatIf, NoPublish = settings.NoPublish, Solution = settings.Solution, AllowSchemaViolations = settings.AllowSchemaViolations, AllowRemovals = settings.AllowRemovals, AllowUnexpected = settings.AllowUnexpected }, printUnchanged, cancellationToken),
-        SolutionImportStage.ImportRibbon => new ImportRibbonCommand(ribbonImportService, importRunner).PreviewAsync(
-            new ImportRibbonCommand.Settings { Input = assetPath, Yes = settings.Yes, WhatIf = settings.WhatIf, NoPublish = settings.NoPublish, Solution = settings.Solution, AllowRemovals = settings.AllowRemovals }, printUnchanged, onRibbonPublished, cancellationToken),
         SolutionImportStage.ImportSecurity => new SecurityFilePreviewer(securityImportService, importRunner.GetContextAsync).PreviewAsync(
             assetPath, SecurityFileKind.TableSecurity, settings.Solution, settings.AllowRemovals, printUnchanged, cancellationToken, expectedTable: Path.GetFileName(Path.GetDirectoryName(assetPath)), batch: securityBatch),
         SolutionImportStage.ImportRole => new SecurityFilePreviewer(securityImportService, importRunner.GetContextAsync).PreviewAsync(
@@ -366,7 +360,6 @@ public sealed class ImportSolutionCommand(
         private readonly List<string> _viewPaths = [];
         private readonly IReadOnlySet<string> _pendingChoiceNames;
         private readonly ImportCacheCheck? _importCacheCheck;
-        private bool _ribbonPublished;
 
         public StepRunner(ImportSolutionCommand command, Settings settings)
         {
@@ -394,7 +387,7 @@ public sealed class ImportSolutionCommand(
             var item = new SolutionImportItem(assetPath, (printUnchanged, ct) =>
             {
                 Task<PreparedImport> FullPreviewAsync(CancellationToken token) =>
-                    _command.PreviewStepAsync(_settings, stage, assetPath, printUnchanged, _pendingChoiceNames, _securityBatch, () => _ribbonPublished = true, token);
+                    _command.PreviewStepAsync(_settings, stage, assetPath, printUnchanged, _pendingChoiceNames, _securityBatch, token);
 
                 return _importCacheCheck is not null && cachedKind is { } kind
                     ? _importCacheCheck.PreviewAsync(kind, assetPath, printUnchanged, FullPreviewAsync, ct)
@@ -405,10 +398,7 @@ public sealed class ImportSolutionCommand(
                 : SolutionImportStepOutcome.Succeeded;
         }
 
-        /// <summary>
-        /// Asks once (unless <c>--yes</c>; never under <c>--whatif</c>) and applies every change <see cref="RunAsync"/> previewed. Returns the exit code.
-        /// When at least one ribbon was published, ends with the ribbon reminder, once for the run.
-        /// </summary>
+        /// <summary>Asks once (unless <c>--yes</c>; never under <c>--whatif</c>) and applies every change <see cref="RunAsync"/> previewed. Returns the exit code.</summary>
         public async Task<int> ConfirmAndApplyAsync(CancellationToken cancellationToken)
         {
             // The cross-file steps: security and role files disagreeing about one privilege, and view files sharing a savedQueryId,
@@ -420,11 +410,6 @@ public sealed class ImportSolutionCommand(
             if (_importCacheCheck is not null)
             {
                 await _importCacheCheck.RecordAsync(cancellationToken);
-            }
-
-            if (_ribbonPublished)
-            {
-                ImportRibbonCommand.PrintPublishReminder();
             }
 
             return exitCode;
