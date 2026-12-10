@@ -597,6 +597,79 @@ public sealed class ImportRibbonCommandTests : IDisposable
         Expect.Equal(1, gateway.WriteAttempts.Count, $"REQ-18: the write worked, so it is not reset. Output: <{console.Output}>");
     }
 
+    // REQ-18: one interrupt window covers the import from the start of the write to the end of the publish and read-back, including the stretch between them, where
+    // "Imported." is printed and "Publishing..." starts. Ctrl+C there is intercepted as during the publish: the ribbon was written and is not rolled back, the publish
+    // isn't sent, the output says the ribbon was written but may not be published, and the command ends with the "Cancelled." line and exit code 1.
+    // Code path: ImportRibbonCommand (the window opened by the write and held until the publish ends) -> ImportRunner (PrintSuccess, then the publish) -> RibbonImportService.PublishAsync.
+    [Fact]
+    [Trait("Requirement", "REQ-18")]
+    public async Task RibbonImport_WhenCtrlCIsPressedBetweenTheWriteAndThePublish_IsInterceptedSaysTheRibbonWasWrittenButMayNotBePublishedAndEndsCancelled()
+    {
+        using var console = new ConsoleHarness();
+        var interrupt = new ManualInterruptSignal();
+        var (host, gateway) = Create(fakeGateway =>
+        {
+            fakeGateway.LiveDiff = LiveDiffBasic();
+            fakeGateway.EffectiveIncludesLiveDiff = true;
+        });
+        PressOnOutputConsole.Install(console, "Imported.", interrupt.Raise);
+        var exitCode = -1;
+
+        var escaped = await Record.ExceptionAsync(async () => exitCode = await host.RunAsync(console, interrupt, "ribbon", "import", "--input", WriteYaml(ExtendOnly()), "--yes"));
+
+        var output = System.Text.RegularExpressions.Regex.Replace(console.Output, @"\s+", " ");
+        Expect.True(escaped is null, $"REQ-18: no exception escapes a cancelled command. Escaped: <{escaped?.GetType().Name}: {escaped?.Message}>. Output: <{console.Output}>");
+        Expect.Equal(1, interrupt.InterceptedPresses, $"REQ-18: Ctrl+C between the write and the publish is intercepted. Output: <{console.Output}>");
+        Expect.Equal(0, interrupt.PressesThatEndTheProcess, $"REQ-18: it doesn't end the process, which would leave the ribbon unpublished without a word. Output: <{console.Output}>");
+        Expect.Equal(1, exitCode, $"REQ-18: the cancelled import fails the command (exit code 1). Output: <{console.Output}>");
+        Expect.Contains("was written but may not be published", output, $"REQ-18: the output says the ribbon was written and may not be published. Output: <{console.Output}>");
+        Expect.Contains("Cancelled.", output, $"REQ-18: the command says it was cancelled. Output: <{console.Output}>");
+        Expect.Equal(1, gateway.WriteAttempts.Count, $"REQ-18: the write worked, so it is not reset. Output: <{console.Output}>");
+        Expect.Empty(host.Client.PublishEntityCalls, "REQ-18: the publish isn't sent once Ctrl+C has cancelled the token.");
+        Expect.True(!interrupt.Window.IsOpen, "REQ-18: the window is closed once the command has ended.");
+    }
+
+    // REQ-18: the window is closed however the import ends, so Ctrl+C after it ends the process as for any other command: with --whatif (never opened), after a
+    // declined prompt (never opened), with --no-publish (closed when the write ends), after the publish and read-back, and after a failed write (closed before the
+    // error is printed). Each case presses at the last line the command prints and expects the press to be left to end the process.
+    // Code path: ImportRibbonCommand (the window's opening in the write and closing in the publish, on a failure, without a publish and when the command returns).
+    [Theory]
+    [Trait("Requirement", "REQ-18")]
+    [InlineData("whatif", "--whatif: nothing was written", 0)]
+    [InlineData("declined", "Aborted.", 0)]
+    [InlineData("no-publish", "Imported.", 0)]
+    [InlineData("published", "Published.", 0)]
+    [InlineData("write-failed", "Import failed", 1)]
+    public async Task RibbonImport_OnceItHasEndedOrNeverWrote_LeavesCtrlCToEndTheProcess(string ending, string lastLine, int expectedExitCode)
+    {
+        using var console = ending == "declined" ? new ConsoleHarness("n") : new ConsoleHarness();
+        var interrupt = new ManualInterruptSignal();
+        var (host, _) = Create(fakeGateway =>
+        {
+            fakeGateway.LiveDiff = LiveDiffBasic();
+            fakeGateway.EffectiveIncludesLiveDiff = true;
+            if (ending == "write-failed")
+            {
+                fakeGateway.WriteFailure = new RibbonImportFailedException("Dataverse rejected it.");
+            }
+        });
+        string[] options = ending switch
+        {
+            "whatif" => ["--whatif"],
+            "declined" => [],
+            "no-publish" => ["--yes", "--no-publish"],
+            _ => ["--yes"],
+        };
+        PressOnOutputConsole.Install(console, lastLine, interrupt.Raise);
+
+        var exitCode = await host.RunAsync(console, interrupt, ["ribbon", "import", "--input", WriteYaml(ExtendOnly()), .. options]);
+
+        Expect.Equal(expectedExitCode, exitCode, $"REQ-18 ({ending}): the command ends as it would without the press. Output: <{console.Output}>");
+        Expect.Equal(1, interrupt.PressesThatEndTheProcess, $"REQ-18 ({ending}): Ctrl+C at '{lastLine}' is left to end the process. Output: <{console.Output}>");
+        Expect.Equal(0, interrupt.InterceptedPresses, $"REQ-18 ({ending}): it is not intercepted. Output: <{console.Output}>");
+        Expect.True(!interrupt.Window.IsOpen, $"REQ-18 ({ending}): no window is left open. Output: <{console.Output}>");
+    }
+
     // REQ-19 with REQ-18: Ctrl+C while the table is being made part of the --solution solution, after the write. The ribbon was written and is not rolled back; the output
     // says so and that the solution step was cancelled, not that it "failed (the error follows)", and the command ends with the "Cancelled" line and exit code 1.
     // Code path: CommandLineHost -> ImportRunner -> RibbonImportService.ApplyAsync (EnsureTableRibbonInSolutionAsync after WriteTableRibbonAsync).

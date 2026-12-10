@@ -39,6 +39,12 @@ public sealed class CommandLineHostTests
         }
     }
 
+    /// <summary>A command that throws <see cref="OperationCanceledException"/> with no interrupt, as any command can (a timeout's cancellation, say).</summary>
+    internal sealed class ThrowsCancellationCommand : AsyncCommand
+    {
+        protected override Task<int> ExecuteAsync(CommandContext context, CancellationToken cancellationToken) => throw new OperationCanceledException();
+    }
+
     /// <summary>A command that does nothing and succeeds.</summary>
     internal sealed class QuietCommand : AsyncCommand
     {
@@ -56,6 +62,7 @@ public sealed class CommandLineHostTests
             config.ConfigureConsole(console.Console);
             config.AddCommand<InterruptedCommand>("interrupted");
             config.AddCommand<InterruptedOutsideTheWindowCommand>("interrupted-outside-the-window");
+            config.AddCommand<ThrowsCancellationCommand>("throws-cancellation");
             config.AddCommand<QuietCommand>("quiet");
         });
         return app;
@@ -93,6 +100,24 @@ public sealed class CommandLineHostTests
         Expect.Equal(0, interrupt.InterceptedPresses, "REQ-18: it is not intercepted.");
         Expect.Equal(0, exitCode, $"REQ-18: the command's token is not cancelled. Output: <{console.Output}>");
         Expect.True(!console.Output.Contains("Cancel", StringComparison.Ordinal), $"REQ-18: nothing says the command is being cancelled. Output: <{console.Output}>");
+    }
+
+    // Every command keeps develop's exit codes unless an intercepted Ctrl+C ended it: an OperationCanceledException that escapes a command with no interrupt ends
+    // the run with Spectre.Console.Cli's own exit code for it (130), exactly what app.RunAsync alone returns, and nothing says "Cancelled".
+    // Code path: CommandLineHost.RunAsync (no change to the app's configuration; exit code 1 only when its own token was cancelled).
+    [Fact]
+    [Trait("Requirement", "REQ-18")]
+    public async Task RunAsync_ACancellationWithoutAnInterrupt_EndsWithTheExitCodeTheAppItselfReturns()
+    {
+        using var console = new ConsoleHarness();
+        var interrupt = new ManualInterruptSignal();
+
+        var plainExitCode = await ProductionLikeApp(console, interrupt).RunAsync(["throws-cancellation"]);
+        var hostedExitCode = await CommandLineHost.RunAsync(ProductionLikeApp(console, interrupt), ["throws-cancellation"], interrupt);
+
+        Expect.Equal(130, plainExitCode, $"Spectre.Console.Cli's own exit code for a cancellation. Output: <{console.Output}>");
+        Expect.Equal(plainExitCode, hostedExitCode, $"REQ-18: without an intercepted Ctrl+C the host returns what the app itself returns. Output: <{console.Output}>");
+        Expect.True(!console.Output.Contains("Cancelled", StringComparison.Ordinal), $"REQ-18: and doesn't say the command was cancelled. Output: <{console.Output}>");
     }
 
     // The host stops listening for the interrupt once the app has run, so a later Ctrl+C (or a second run in the same process) isn't handled by a finished run.
