@@ -84,7 +84,7 @@ own options.
 | `ribbon`      | Work with a table's classic ribbon customisations (form, home grid and subgrid command bars). |
 | `choice`      | Work with D365 global choice (option set) definitions.         |
 | `security`    | Work with the security roles of a solution — who can do what to each table, and each role's other privileges. |
-| `solution`    | Work with a whole D365 solution — every table, view, form, ribbon, global choice and security role it customizes. |
+| `solution`    | Work with a whole D365 solution — every table, view, form, global choice and security role it customizes. |
 | `schema`      | Work with this tool's YAML schema.                             |
 
 ### `auth`
@@ -817,6 +817,8 @@ Every `ribbon` command needs `auth login` first.
 The `ribbon` commands are for building ribbons in development environments.
 They aren't a deployment tool: to move a ribbon to test or production, ship
 the table in a solution (`--solution` makes the ribbon part of one).
+Ribbons are not part of `solution export` or `solution import`: export and
+import each table's ribbon with `ribbon export` and `ribbon import`.
 
 There is no Web API read or write for a table's ribbon diff, so `export` and
 `import` go through a temporary unmanaged solution named `tn_ribbon_<8 hex>`,
@@ -923,18 +925,18 @@ publishing anything. It also names the import's temporary solution
 (`tn_ribbon_<hex>`), which the import may leave behind: delete it if it is
 still there once the import has finished.
 
-Ctrl+C during `ribbon import`'s write cancels it the same way: the layer is
-reset, the temporary solution is deleted, nothing is published, and the command
-ends with "Cancelled." and exit code 1. This can take a few minutes; a second
-Ctrl+C ends the tool at once, without the reset. Ctrl+C before the import is
-sent, including at `ribbon import`'s confirmation prompt (whatever the answer),
-writes nothing, so there is nothing to reset: the command ends with
-"Cancelled." and exit code 1. Ctrl+C while publishing, after the "Imported."
-line, isn't rolled back: a warning says the ribbon was written but may not be
-published (publish the table, or run `ribbon import` again), then the command
-ends the same way. In `solution import` the same holds for a ribbon file's
-write and publish once the run's "Import N changes?" question has been
-answered yes; Ctrl+C at that question is not covered by these rules.
+Ctrl+C ends the tool at once, as for every other command, except while
+`ribbon import` writes the ribbon, resets it after a failed write, adds the
+table to the `--solution` solution, publishes or reads back. There the first
+Ctrl+C cancels the step instead. A cancelled write is handled as a failed
+import is: the layer is reset, the temporary solution is deleted, nothing is
+published, and the command ends with "Cancelled." and exit code 1.
+This can take a few minutes; a second Ctrl+C ends the tool at once, without the
+reset. Ctrl+C while publishing, after the "Imported." line, isn't rolled back:
+a warning says the ribbon was written but may not be published (publish the
+table, or run `ribbon import` again), then the command ends the same way.
+Ctrl+C before the write, during the preview or at the confirmation prompt,
+ends the tool at once; nothing has been written by then.
 
 Run one ribbon import of a table at a time. Dataverse refuses a solution
 import while another one is running, so the second import fails and resets
@@ -965,8 +967,8 @@ merges against the older published diff and overwrites the pending change.
 After a publish, the form's command bar can take up to 15 minutes to show
 ribbon changes. If it hasn't by then, run `ribbon regenerate-metadata`, then
 clear the browser's site data for the environment and reload the form.
-`ribbon export` shows what is published straight away. `ribbon import` and
-`solution import` print a one-line reminder of this after they publish.
+`ribbon export` shows what is published straight away. `ribbon import` prints
+a one-line reminder of this after it publishes.
 
 #### `ribbon regenerate-metadata`
 
@@ -1015,7 +1017,6 @@ examplesolution/
     active-accounts.view.yml
     account-main-form.form.yml
     account.security.yml            (only written if a role of the solution holds a privilege on the table)
-    account.ribbon.yml              (only written if the table has ribbon customisations)
   contact/
     contact.table.yml
     ...
@@ -1052,7 +1053,7 @@ file found, in stages. First, every `*.table.yml` is checked, the tables that
 don't exist live yet are listed, and after one "Create these N tables?" they
 are all created in one Dataverse transaction. Then `choices.yml`, then, for
 each table sub-folder, its `*.table.yml` (columns), then its `*.view.yml`
-file(s), then its `*.form.yml` file(s), then its `*.ribbon.yml`, then its `*.security.yml`. Last come
+file(s), then its `*.form.yml` file(s), then its `*.security.yml`. Last come
 the role files in `roles/` (which is not a table folder), after every table
 folder. Each preview reads live state afresh, so a table created in the first
 stage is visible to the rest.
@@ -1066,14 +1067,14 @@ d365architect solution import --input ./examplesolution --solution examplesoluti
 | `-i, --input`                | Path to a solution folder previously written by `solution export`        | Yes      |
 | `-s, --solution`             | Unique name of the solution these files came from                        | Yes      |
 | `-y, --yes`                  | Skip both confirmation prompts (create tables, import changes) and go ahead immediately | No |
-| `-t, --table`                | Limit the import to this table's table/view/form/ribbon/security files (folder name, case-insensitive; repeatable). Skips `choices.yml` and the role files. Errors on a name with no folder | No |
+| `-t, --table`                | Limit the import to this table's table/view/form/security files (folder name, case-insensitive; repeatable). Skips `choices.yml` and the role files. Errors on a name with no folder | No |
 | `--verbose`                  | Also print "No changes" for every unchanged asset (silent by default)    | No       |
-| `--whatif`                   | Only show each changed asset's diff/plan — never prompt and never change anything. A ribbon file's preview still creates and deletes a temporary solution | No       |
+| `--whatif`                   | Only show each changed asset's diff/plan — never prompt and never write anything | No       |
 | `--no-transaction`           | For every table import: send column create/update one request at a time instead of as a single atomic Dataverse changeset | No |
 | `--allow-schema-violations`  | For every form import: proceed even if the rebuilt FormXML has a schema violation Dataverse might reject outright | No |
-| `--allow-removals`           | For every form import: remove what's live but missing from the YAML instead of keeping it. For every ribbon file: remove live ribbon customisations of the table the file doesn't mention. For every security and role file: remove a privilege the role holds live but the file leaves out or sets to `None` | No |
+| `--allow-removals`           | For every form import: remove what's live but missing from the YAML instead of keeping it. For every security and role file: remove a privilege the role holds live but the file leaves out or sets to `None` | No |
 | `--allow-unexpected`         | For every form import: proceed even if the rebuilt FormXML changes something outside what the YAML changed | No |
-| `--no-publish`               | For every table, choice, view, form and ribbon import: don't publish after importing | No |
+| `--no-publish`               | For every table, choice, view and form import: don't publish after importing | No |
 | `--no-skip`                  | Fully preview every view and form file, even one the import cache says can't have changed | No |
 
 After the create stage, every file is previewed, through the same logic as
@@ -1083,12 +1084,10 @@ files that changed are printed (unchanged ones are silent unless `--verbose`),
 then you're asked once — "Import N changes?" — and yes applies them all, in
 the order above. Once every change is applied, each table that had one (a
 table created in this run included) is published once, and the global
-choices in one call, rather than once per changed file. A table's ribbon is
-published on its own, followed by its read-back, so a table with a ribbon
-change and another change is published twice. A table whose publish
+choices in one call, rather than once per changed file. A table whose publish
 fails is reported, the rest still publish, and the exit code is non-zero.
 `--no-publish` turns publishing off for all of them. `--yes` skips both
-prompts; `--whatif` prints the diffs and never prompts or changes anything (a ribbon file's preview still creates and deletes a temporary solution). The run ends
+prompts; `--whatif` prints the diffs and never prompts or writes. The run ends
 with a summary, e.g. `5 changed, 55 unchanged, 0 failed`. `--solution` is
 forwarded to every table create, table import, choice import, view import and
 form import as their own `--solution`, so any brand-new column/lookup
@@ -1140,18 +1139,6 @@ roles are found by name and never created, and `--solution` names the
 solution whose tables a role file leaves alone. The check that no two files
 disagree about one privilege (see [shared privileges](#security-import)) runs
 across every security and role file of the run before you are asked.
-
-Ribbon files go through the same preview as `ribbon import`, with the
-solution's name as its `--solution`: a table not yet in the solution is added
-to it without its subcomponents. `solution export` writes a table's
-`<table>.ribbon.yml` only when the table has ribbon customisations, reading
-every table's ribbon through one temporary solution. Every table's ribbon is
-read before any file is written, so if one table's ribbon can't be read (its
-diff, or a published ribbon export needs to place its controls: the read
-failed, timed out, or returned XML that can't be parsed) the whole export
-fails with that error and exit code 1 ("Couldn't export the ribbon of
-'<table>': ..." for a timeout or unparseable XML), and writes nothing, for any
-table.
 
 ### `security`
 

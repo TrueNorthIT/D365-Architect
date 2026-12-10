@@ -433,17 +433,14 @@ a diff that adds nothing at a `*.Controls._children` location needs none.
   entry. Anything else goes to `raw`: the menu of a flyout or split button
   (`Mscrm.Form.tn_example.AddConnection.Controls._children`), and a group the diff adds that
   is itself kept in `raw` (its controls inline, for example), which an import can't place
-  into. So `ribbon export` and `solution export` read the table's three effective ribbons
+  into. So `ribbon export` reads the table's three effective ribbons
   (`RetrieveEntityRibbon`, one call per ribbon, as import does) when the diff adds anything
   at a `*.Controls._children` location; `IRibbonDiffReader.Read` takes them, and a diff
   with nothing there makes no `RetrieveEntityRibbon` call. A read that fails, or returns
   XML that can't be parsed, fails the export without writing a file: `ribbon export`
-  reports it ("Couldn't export the ribbon of 'X': ...", exit code 1), and `solution export`
-  reads every table's ribbon before it writes anything, so one table's failed read (a
-  failed request, a timeout of the temporary solution's export, or unparseable XML) stops
-  the whole export with exit code 1 ("Couldn't export the ribbon of 'X': ..." for a timeout
-  or unparseable XML, which `RibbonExportService` throws as `RibbonExportFailedException`
-  naming the table) and nothing is written for any table.
+  reports it with exit code 1 ("Couldn't export the ribbon of 'X': ..." for a timeout or
+  unparseable XML, which `RibbonExportService` throws as `RibbonExportFailedException`
+  naming the table).
 - An in-place override is exported as `modify` only when it overrides a control (an element
   a group's `Controls` can hold). An in-place override of a group or a tab goes to `raw`.
 - Added groups are read first (so a control added to one knows whether the group is
@@ -471,7 +468,6 @@ a diff that adds nothing at a `*.Controls._children` location needs none.
 - A live fragment no YAML entry or `raw` entry claims is **kept** and printed as
   `~ would remove <kind>:<key>` (its identity, as in the plan). With `--allow-removals` it is
   removed (REQ-14).
-  `solution import` follows the same rule.
 - A fragment that is removed but still referenced (a command still used by a kept button,
   for example) is an error.
 - **HideCustomAction caveat.** Learn says a managed solution patch can't remove a
@@ -511,8 +507,11 @@ listed and its YAML path.
    the live diff: "hidden by this table's ribbon (a hide in its live diff)").
 
    The live diff's hides cover the whole table, so its "hidden" messages (errors 3, 5 and 10)
-   are given only for an id of the ribbon being built: a home grid entry naming a form group
-   or control the live diff hides gets the home grid's "not found" message.
+   are given only for an id of the ribbon being built, as far as can be told: an id that no
+   other effective ribbon contains and whose platform prefix (`Mscrm.Form.`,
+   `Mscrm.HomepageGrid.`, `Mscrm.SubGrid.`) names no other ribbon counts as this ribbon's.
+   A home grid entry naming a form group or control the live diff hides, or a control the
+   live diff added to a form group it hides, gets the home grid's "not found" message.
 6. No sequence gap between the neighbours: give `sequence` explicitly.
 7. `sequence` not positive, on a button, a group or a flyout/split menu item.
 8. Duplicate id within the file: two entries giving fragments with one identity, or a
@@ -606,7 +605,7 @@ state only.
 
 There is no Web API read for a table's `RibbonDiffXml`. Only a solution export carries it
 ([export-prepare-edit-import-ribbon](https://learn.microsoft.com/power-apps/developer/model-driven-apps/export-prepare-edit-import-ribbon)).
-`IRibbonSolutionGateway.ReadTableRibbonsAsync`:
+`IRibbonSolutionGateway.ReadTableRibbonAsync`:
 
 1. Resolve the table's SchemaName and MetadataId (`EntityDefinitions`).
 2. Look up the Default solution's publisher (decision 2, open question 15).
@@ -633,8 +632,6 @@ There is no Web API read for a table's `RibbonDiffXml`. Only a solution export c
 the export, `ribbondiffs` and `RetrieveEntityRibbon` show nothing of it until a publish. So
 after `ribbon import --no-publish`, a second import would merge against the older published
 diff and overwrite the pending change. `--no-publish` must print a warning saying this.
-
-`solution export` adds all its tables to one temporary solution.
 
 ### Table diff (write)
 
@@ -703,23 +700,20 @@ export rather than writing table XML from scratch.
    import's 10-minute timeout), so it completes after a Ctrl+C too. Nothing is published in
    any of these cases. The original error (or the cancellation) is what the command reports;
    the reset's outcome, including any failure of the reset, is an additional warning.
-   The first Ctrl+C cancels the command's token (`CommandLineHost`) without ending the
-   process, so the reset and the temporary solution's delete run; the command then ends with
-   "Cancelled." and exit code 1. A second Ctrl+C ends the process at once, without them.
-   A cancellation before the import is sent writes nothing, so there is no reset and no job
-   to wait for: `ApplyAsync` checks the token before the write, and the gateway checks it
-   again once the package is built, just before `ImportSolution`, throwing
+   Ctrl+C is intercepted only inside the interrupt window (`InterruptWindow`), which
+   `RibbonImportService` holds open for the whole of `ApplyAsync` (the write, the reset, the
+   `--solution` step) and of `PublishAsync` (the publish and the read-back). There the first
+   Ctrl+C cancels the command's token (`ConsoleInterruptSignal`, `CommandLineHost`) without
+   ending the process, so the reset and the temporary solution's delete run; the command then
+   ends with "Cancelled." and exit code 1. A second Ctrl+C ends the process at once, without
+   them. Anywhere else (the preview, the confirmation prompt, any other command) Ctrl+C ends
+   the process at once, and nothing has been written.
+   A cancellation that reaches `ApplyAsync` before the import is sent writes nothing, so there
+   is no reset and no job to wait for: `ApplyAsync` checks the token before the write, and the
+   gateway checks it again once the package is built, just before `ImportSolution`, throwing
    `RibbonImportNotSentException`, which `ApplyAsync` lets through without a reset. Once
    `ImportSolution` has been called, a cancellation can't tell whether the request reached
    Dataverse, so it is handled as above: wait for the job, then reset.
-
-   These Ctrl+C rules are those of `ribbon import`. Its confirmation prompt doesn't watch the
-   token, so `ImportRunner` checks it once the prompt is answered: a Ctrl+C pressed at the
-   prompt ends the command with "Cancelled." and exit code 1, whatever the answer, and
-   nothing is sent. In `solution import` they apply to the ribbon stage's write, its
-   `--solution` step and its publish, once the run's own "Import N changes?" question has
-   been answered yes; that question and what happens to a Ctrl+C pressed at it belong to
-   `solution import` itself, not to the ribbon stage.
 
    **Concurrent imports.** Dataverse refuses a solution import while another one is running,
    so an import started alongside another fails, and the CLI resets the unpublished layer as
@@ -753,9 +747,9 @@ command bar went on showing the old buttons for 30 minutes and more, while label
 first; regenerating the ribbon metadata (`ribbon regenerate-metadata`, the same call as
 Command Checker's "Regenerate ribbon metadata") cleared that within about 5 minutes. In the
 browser, the stored copy of the app (its site data) can hold a stale command bar for many
-hours until the site data is cleared (developer tools > Application > Clear site data). Both
-imports print a reminder after publishing that uses 15 minutes as the point to regenerate
-and clear the site data.
+hours until the site data is cleared (developer tools > Application > Clear site data).
+`ribbon import` prints a reminder after publishing that uses 15 minutes as the point to
+regenerate and clear the site data.
 
 The temporary solution's publisher has no effect on the ribbon. Learn's
 [remove-an-unmanaged-layer-for-ribbon](https://learn.microsoft.com/troubleshoot/power-platform/power-apps/create-and-use-apps/remove-an-unmanaged-layer-for-ribbon)
@@ -819,8 +813,7 @@ ribbon regenerate-metadata [--yes]
   - the `ImportFlowSpec` prints the plan (`+ add`, `* change`, `- remove`, `~ would remove`), then the warnings, then a unified diff of `ComparableLiveDiff` vs `MergedDiff`;
   - errors block the import;
   - `--whatif` stops after the diff and `--yes` skips the prompt (REQ-13);
-  - `--no-publish` prints a warning that later reads and imports see the published diff only (live finding);
-  - `RunAsync`/`PreviewAsync` are exposed for `solution import`.
+  - `--no-publish` prints a warning that later reads and imports see the published diff only (live finding).
 - **`regenerate-metadata`** starts ribbon metadata regeneration for the whole environment, the
   same as Command Checker's "Regenerate ribbon metadata": a POST of the unbound action
   `RegenerateRibbonMetadataForAllEntities` with an empty JSON body. The action isn't in
@@ -831,18 +824,11 @@ ribbon regenerate-metadata [--yes]
 
 ## Solution export and import
 
-The REQ-19 integration:
-
-- **`solution export`** calls `IRibbonExportService.ExportManyAsync` for the solution's
-  tables through one temporary solution, under the Default solution's publisher. It
-  writes `<table>/<table>.ribbon.yml` when the diff is non-empty.
-- **`solution import`**:
-  - the `SolutionImportStage.ImportRibbon` stage runs after `ImportForm` and before `ImportSecurity`, for each table folder's `*.ribbon.yml`;
-  - the order is table, then view, then form, then **ribbon**, then security, then `roles/`;
-  - a ribbon can reference forms and web resources, but nothing later depends on it;
-  - the stage passes the solution's name as `--solution` (membership is settled, open question 1).
-- Each temporary solution (the preview's read and the read-back after publish) looks up the
-  Default solution's publisher when it is created.
+REQ-19: ribbons are not part of `solution export` or `solution import`. `solution export`
+writes no `*.ribbon.yml` and `solution import` doesn't read one: export and import each
+table's ribbon with `ribbon export` and `ribbon import`. To make a table's ribbon travel with
+a solution, give `ribbon import` that solution as `--solution` ([`--solution`
+membership](#--solution-membership-decision-1)).
 
 ## JSON schema
 

@@ -22,7 +22,7 @@ covers the code around that YAML, not the YAML's own design rules.
 | `Services/Conversion/` (+ `Models/`) | Table/view/form ↔ YAML readers, writers, and the curated models themselves. The biggest folder by far. |
 | `Services/Schema/` | Generates `schema/*.schema.json` from the curated models via reflection. |
 | `Services/EnvironmentService.cs` | **Placeholder scaffolding** — see below, don't mistake it for real config. |
-| `Infrastructure/` | Five types: `TypeRegistrar` and `TypeResolver`, the bridge wiring Spectre.Console.Cli to Microsoft.Extensions.DependencyInjection; `CommandLineHost`, which runs the app with a token Ctrl+C cancels; `IInterruptSignal`, the Ctrl+C signal it listens to; and `ConsoleInterruptSignal`, its implementation over `Console.CancelKeyPress`. |
+| `Infrastructure/` | Seven types: `TypeRegistrar` and `TypeResolver`, the bridge wiring Spectre.Console.Cli to Microsoft.Extensions.DependencyInjection; `CommandLineHost`, which runs the app with a token an intercepted Ctrl+C cancels; `IInterruptSignal`, the signal it listens to; `ConsoleInterruptSignal`, its implementation over `Console.CancelKeyPress`; and `IInterruptWindow`/`InterruptWindow`, the window outside which Ctrl+C isn't intercepted. |
 | `Resources/FormXmlSchema/` | Microsoft's own FormXML XSD, vendored verbatim, embedded into the build. |
 | `Properties/PublishProfiles/` | The standalone single-file publish profile(s). |
 | `schema/` (repo root) | Generated JSON Schemas, committed — output of `schema export`, not hand-maintained. |
@@ -53,15 +53,20 @@ composition root, in four explicit steps:
    `WhoAmICommand` self-registers as a standalone top-level command (no
    branch).
 4. **Run it** through `Infrastructure/CommandLineHost.cs`, with a
-   `ConsoleInterruptSignal` (`Console.CancelKeyPress`). The first Ctrl+C is
-   cancelled, so the process keeps running, and cancels the token every
-   command's `ExecuteAsync` is given; the command stops through its own
-   cancellation handling (a ribbon import resets the table's unpublished layer
-   and deletes its temporary solution) and ends with a red "Cancelled." line
-   and exit code 1. A second Ctrl+C ends the process at once. A cleanup that
-   must survive Ctrl+C runs on a token of its own, never the command's.
-   Tests raise the interrupt themselves through `IInterruptSignal`
-   (`TestSupport/ManualInterruptSignal.cs`, used by `RibbonCliHost`).
+   `ConsoleInterruptSignal` (`Console.CancelKeyPress`) over the
+   `InterruptWindow` registered in step 1 as `IInterruptWindow`. Ctrl+C ends
+   the process at once, as Spectre.Console.Cli leaves it, unless a window is
+   open: only `RibbonImportService` opens one, for its write, reset,
+   `--solution` step, publish and read-back. The first Ctrl+C inside a window
+   is intercepted, so the process keeps running, and cancels the token every
+   command's `ExecuteAsync` is given; the ribbon import stops through its own
+   cancellation handling (it resets the table's unpublished layer and deletes
+   its temporary solution) and ends with a red "Cancelled." line and exit
+   code 1. A second Ctrl+C ends the process at once. A cleanup that must
+   survive Ctrl+C runs on a token of its own, never the command's. Tests
+   raise the interrupt themselves (`TestSupport/ManualInterruptSignal.cs`,
+   which decides through its own `InterruptWindow` whether a press is
+   intercepted, used by `RibbonCliHost`).
 
 The doc comments in `Program.cs` are explicit about the intent: commands never
 construct their own services or reach for a static/singleton instance, and
@@ -109,7 +114,7 @@ BlockReason) without prompting or writing, returning a `PreparedImport`
 prompt + apply + publish.
 
 `SolutionImportOrchestrator` owns the stage ordering (creates first, then
-choices, then each table's columns, views, forms, ribbon file and security file, then the
+choices, then each table's columns, views, forms and security file, then the
 role files in `roles/`) and hands each step to an
 `ISolutionImportStepRunner`. The production runner
 (`ImportSolutionCommand.StepRunner`) previews each step through the matching
@@ -185,14 +190,14 @@ verdict fails on a non-2xx response, a job `succeeded` other than `success`, or
 any `result="failure"` entry, and the solution the import re-creates is deleted
 again. `RibbonImportService` publishes only after a successful write, then
 reads the diff back and fails if it isn't the merged diff, because a
-schema-invalid diff imports with `success` and changes nothing. After a failed
-write (rejected, timed out, unconfirmed or cancelled) it re-imports the pre-import
-diff to reset the unpublished layer, first waiting for the import job when the
-import may still be running (ribbon-design.md, "Table diff (write)").
-`ImportRibbonCommand` wraps the service in an adapter so `ImportRunner` can
-pass `--solution`/`--allow-removals` to the preview, and
-`solution import` runs it as stage `ImportRibbon` (after forms, before
-security) with the solution's name as `--solution`.
+schema-invalid diff imports with `success` and changes nothing. After a write
+that was sent and failed (rejected, timed out, unconfirmed or cancelled) it
+re-imports the pre-import diff to reset the unpublished layer, first waiting for
+the import job when the import may still be running; a cancellation before
+`ImportSolution` is sent writes nothing and resets nothing (ribbon-design.md,
+"Table diff (write)"). `ImportRibbonCommand` wraps the service in an adapter so
+`ImportRunner` can pass `--solution`/`--allow-removals` to the preview. Ribbons
+are not part of `solution export` or `solution import`.
 
 ### The diff-before-confirm pattern
 
@@ -242,9 +247,7 @@ a parse error rather than silently ignored.
 
 `PreviewAsync` hands the publish back as `PreparedImport.Publish`, a
 `PendingPublish` whose `Target` is the table's logical name (the spec's
-`PublishTarget`) or `ImportRunner.GlobalChoicesTarget`. A ribbon's target is
-`<table> ribbon`, so its publish and read-back always run, apart from the
-table's plain publish. Single-file imports run
+`PublishTarget`) or `ImportRunner.GlobalChoicesTarget`. Single-file imports run
 it straight after the apply. `SolutionImportFlow` collects the publishes of
 the changes that applied (plus one per table the create stage created, via
 `AddPublish`) and, after the last apply, runs one per distinct target, so a

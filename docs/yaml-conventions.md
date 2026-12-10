@@ -1714,8 +1714,9 @@ unit is an error rather than a guess.
 
 ## Ribbons (`ribbon export`/`ribbon import`)
 
-A table's classic ribbon customisations are one file, `<table>.ribbon.yml`
-(in a solution folder, `<table>/<table>.ribbon.yml`). The shape, mapping and
+A table's classic ribbon customisations are one file, `<table>.ribbon.yml`,
+exported and imported per table by the `ribbon` commands; ribbons are not part
+of `solution export` or `solution import`. The shape, mapping and
 sequence rules, merge algorithm and validation errors are in
 [`ribbon-design.md`](ribbon-design.md); a complete example is
 [`examples/tn_example.ribbon.yml`](examples/tn_example.ribbon.yml). The
