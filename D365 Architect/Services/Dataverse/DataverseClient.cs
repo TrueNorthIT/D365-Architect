@@ -9,7 +9,7 @@ using System.Xml.Linq;
 
 namespace D365Architect.Services.Dataverse;
 
-public sealed class DataverseClient(HttpClient httpClient) : IDataverseClient
+public sealed partial class DataverseClient(HttpClient httpClient) : IDataverseClient
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -1007,7 +1007,7 @@ public sealed class DataverseClient(HttpClient httpClient) : IDataverseClient
             .ToHashSet();
     }
 
-    private async Task<Guid?> TryGetSolutionIdAsync(Uri environmentUrl, string accessToken, string solutionUniqueName, CancellationToken cancellationToken)
+    public async Task<Guid?> TryGetSolutionIdAsync(Uri environmentUrl, string accessToken, string solutionUniqueName, CancellationToken cancellationToken)
     {
         var relativePath = $"solutions?$select=solutionid&$filter=uniquename eq '{Uri.EscapeDataString(solutionUniqueName)}'";
 

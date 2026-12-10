@@ -1711,3 +1711,30 @@ there (e.g. `prvWritetn_complaint`) is refused. In a folder import a table's
 security file must sit in that table's folder (`table:` matches the folder
 name), and a role name that matches more than one role in the root business
 unit is an error rather than a guess.
+
+## Ribbons (`ribbon export`/`ribbon import`)
+
+A table's classic ribbon customisations are one file, `<table>.ribbon.yml`,
+exported and imported per table by the `ribbon` commands; ribbons are not part
+of `solution export` or `solution import`. The shape, mapping and
+sequence rules, merge algorithm and validation errors are in
+[`ribbon-design.md`](ribbon-design.md); a complete example is
+[`examples/tn_example.ribbon.yml`](examples/tn_example.ribbon.yml). The
+conventions that differ from the other asset types:
+
+- **The file is merged, never written alone.** The table's whole unmanaged
+  diff is replaced by every import, so import merges the file into the live
+  diff. A live fragment the file doesn't claim is kept and shown as
+  `~ would remove`; `--allow-removals` removes it.
+- **Only the table's own diff is exported**, never the out-of-the-box ribbon.
+  A table with no customisations gets no file (Rule 1: absent means nothing
+  of that kind).
+- **Structured or raw, never lossy.** A fragment becomes structured YAML only
+  if building it back gives an equivalent fragment; otherwise it is kept
+  verbatim under `raw`. So export then import changes nothing, and importing
+  the same file twice reports "No changes" the second time.
+- **Placement is exported as `group` + `sequence`**, since the diff stores only
+  sequences; `before`/`after` are for hand-written entries.
+- **Reads see the published layer only.** An import followed by
+  `--no-publish` leaves a pending change that the next export or import can't
+  see, so publish before importing that table's ribbon again.

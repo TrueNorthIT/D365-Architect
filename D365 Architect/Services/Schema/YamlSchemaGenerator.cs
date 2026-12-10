@@ -54,6 +54,18 @@ public static class YamlSchemaGenerator
 
     private static JsonObject BuildObjectSchema(Type type, XDocument? xmlDocs, HashSet<Type> ancestors)
     {
+        // A string or a map of arbitrary keys to strings: the class's own properties are
+        // how the converter holds the two shapes, not YAML keys, so they aren't offered.
+        if (type.GetCustomAttribute<SchemaStringOrStringMapAttribute>() is not null)
+        {
+            return new JsonObject
+            {
+                ["anyOf"] = new JsonArray(
+                    new JsonObject { ["type"] = "string" },
+                    new JsonObject { ["type"] = "object", ["additionalProperties"] = new JsonObject { ["type"] = "string" } }),
+            };
+        }
+
         if (!ancestors.Add(type))
         {
             throw new NotSupportedException($"Circular reference through '{type.Name}' — this generator doesn't support recursive shapes.");
@@ -93,9 +105,61 @@ public static class YamlSchemaGenerator
             schema["required"] = required;
         }
 
-        return type.GetCustomAttribute<SchemaPlainStringShorthandAttribute>() is null
-            ? schema
-            : new JsonObject { ["anyOf"] = new JsonArray(new JsonObject { ["type"] = "string" }, schema) };
+        if (type.GetCustomAttribute<SchemaPlainStringShorthandAttribute>() is not { } shorthand)
+        {
+            return schema;
+        }
+
+        var alternatives = new JsonArray();
+        if (BuildSuggestionsSchema(type, shorthand) is { } suggestions)
+        {
+            alternatives.Add(suggestions);
+        }
+
+        alternatives.Add(new JsonObject { ["type"] = "string" });
+        if (shorthand.AlsoIntegerOrBoolean)
+        {
+            alternatives.Add(new JsonObject { ["type"] = "integer" });
+            alternatives.Add(new JsonObject { ["type"] = "boolean" });
+        }
+
+        alternatives.Add(schema);
+        return new JsonObject { ["anyOf"] = alternatives };
+    }
+
+    /// <summary>
+    /// The <c>oneOf</c> of <c>{const, description, markdownDescription}</c> for a shorthand's
+    /// <see cref="SchemaPlainStringShorthandAttribute.SuggestionsProviderType"/>, or null when it
+    /// names none. It sits beside a plain <c>{type: string}</c>, so it only adds suggestions.
+    /// </summary>
+    private static JsonObject? BuildSuggestionsSchema(Type type, SchemaPlainStringShorthandAttribute shorthand)
+    {
+        if (shorthand.SuggestionsProviderType is not { } providerType)
+        {
+            return null;
+        }
+
+        var suggestions = (IEnumerable<SchemaSuggestion>?)(providerType.GetMember(shorthand.SuggestionsMemberName ?? "", BindingFlags.Public | BindingFlags.Static)
+                .FirstOrDefault()
+            switch
+            {
+                FieldInfo field => field.GetValue(null),
+                PropertyInfo provider => provider.GetValue(null),
+                _ => null,
+            })
+            ?? throw new InvalidOperationException($"'{providerType.Name}.{shorthand.SuggestionsMemberName}' (named by a {nameof(SchemaPlainStringShorthandAttribute)} on '{type.Name}') isn't a public static field or property listing {nameof(SchemaSuggestion)}s.");
+
+        return new JsonObject
+        {
+            ["oneOf"] = new JsonArray(suggestions
+                .Select(suggestion => (JsonNode)new JsonObject
+                {
+                    ["const"] = suggestion.Value,
+                    ["description"] = suggestion.Description,
+                    ["markdownDescription"] = suggestion.Description,
+                })
+                .ToArray()),
+        };
     }
 
     private static JsonObject BuildPropertySchema(PropertyInfo property, string? description, XDocument? xmlDocs, HashSet<Type> ancestors)

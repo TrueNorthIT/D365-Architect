@@ -22,7 +22,7 @@ covers the code around that YAML, not the YAML's own design rules.
 | `Services/Conversion/` (+ `Models/`) | Table/view/form ↔ YAML readers, writers, and the curated models themselves. The biggest folder by far. |
 | `Services/Schema/` | Generates `schema/*.schema.json` from the curated models via reflection. |
 | `Services/EnvironmentService.cs` | **Placeholder scaffolding** — see below, don't mistake it for real config. |
-| `Infrastructure/` | The two-class bridge wiring Spectre.Console.Cli to Microsoft.Extensions.DependencyInjection. |
+| `Infrastructure/` | Eight types: `TypeRegistrar` and `TypeResolver`, the bridge wiring Spectre.Console.Cli to Microsoft.Extensions.DependencyInjection; `CommandLineHost`, which runs the app with a token an intercepted Ctrl+C cancels; `IInterruptSignal`, the signal it listens to; `ConsoleInterruptSignal`, its implementation over `Console.CancelKeyPress`; `IInterruptWindow`/`InterruptWindow`, the window outside which Ctrl+C isn't intercepted; and `InterruptWiring`, which registers a signal's window as the app's `IInterruptWindow`. |
 | `Resources/FormXmlSchema/` | Microsoft's own FormXML XSD, vendored verbatim, embedded into the build. |
 | `Properties/PublishProfiles/` | The standalone single-file publish profile(s). |
 | `schema/` (repo root) | Generated JSON Schemas, committed — output of `schema export`, not hand-maintained. |
@@ -32,7 +32,7 @@ covers the code around that YAML, not the YAML's own design rules.
 ## Entry point & DI wiring
 
 `Program.cs` is top-level statements (no `Main` method), and is the entire
-composition root, in three explicit steps:
+composition root, in four explicit steps:
 
 1. **Register services** into a plain `ServiceCollection` — `IEnvironmentService`,
    `AuthenticationOptions.FromEnvironment()`, `IAuthenticationService` →
@@ -49,9 +49,31 @@ composition root, in three explicit steps:
 3. **Configure the command tree** — `app.Configure(config => { ... })` calls
    one `Configure(IConfigurator)` static method per feature area
    (`AuthCommands`, `EnvironmentCommands`, `TableCommands`, `ViewCommands`,
-   `FormCommands`, `ChoiceCommands`, `SolutionCommands`, `SchemaCommands`);
+   `FormCommands`, `RibbonCommands`, `ChoiceCommands`, `SolutionCommands`, `SchemaCommands`);
    `WhoAmICommand` self-registers as a standalone top-level command (no
    branch).
+4. **Run it** through `Infrastructure/CommandLineHost.cs`, with the
+   `ConsoleInterruptSignal` (`Console.CancelKeyPress`) wired in during step 1 by
+   `InterruptWiring.AddInterruptSignal`, which registers the signal's own
+   `InterruptWindow` as `IInterruptWindow`, so the window a command opens is
+   the one the signal consults. Ctrl+C ends the process at once, as
+   Spectre.Console.Cli leaves it, unless a window is open: only
+   `ImportRibbonCommand` opens one, from the start of its write to the end of
+   its publish and read-back (the reset, the `--solution` step and the stretch
+   between the write and the publish included). The first Ctrl+C inside a window
+   is intercepted, so the process keeps running, and cancels the token every
+   command's `ExecuteAsync` is given; the ribbon import stops through its own
+   cancellation handling (it resets the table's unpublished layer and deletes
+   its temporary solution) and ends with a red "Cancelled." line and exit
+   code 1. Only such a run gets exit code 1 from the host: it leaves the app's
+   configuration alone, so every other run exits with the code
+   `CommandApp.RunAsync` returns (130 for an `OperationCanceledException` that
+   ends a command without an intercepted press). A second Ctrl+C ends the
+   process at once. A cleanup that must survive Ctrl+C runs on a token of its
+   own, never the command's. Tests raise the interrupt themselves (`TestSupport/ManualInterruptSignal.cs`,
+   which decides through its own `InterruptWindow` whether a press is
+   intercepted, wired into `RibbonCliHost` by `InterruptWiring` as in
+   `Program.cs`).
 
 The doc comments in `Program.cs` are explicit about the intent: commands never
 construct their own services or reach for a static/singleton instance, and
@@ -75,6 +97,7 @@ injection, and defines a nested `Settings : CommandSettings` with
 | `form` | `export`, `build-xml`, `import` | `Commands/Form/ExportFormCommand.cs`, `BuildFormXmlCommand.cs`, `ImportFormCommand.cs` |
 | `choice` | `export`, `import` | `Commands/Choice/ExportChoiceCommand.cs`, `ImportChoiceCommand.cs` |
 | `security` | `export`, `import` | `Commands/Security/ExportSecurityCommand.cs`, `ImportSecurityCommand.cs` (shared preview: `SecurityFilePreviewer.cs`) |
+| `ribbon` | `list`, `export`, `import`, `regenerate-metadata` | `Commands/Ribbon/ListRibbonCommand.cs`, `ExportRibbonCommand.cs`, `ImportRibbonCommand.cs`, `RegenerateRibbonMetadataCommand.cs` |
 | `solution` | `export`, `import` | `Commands/Solution/ExportSolutionCommand.cs`, `ImportSolutionCommand.cs` |
 | `schema` | `export`, `configure-vscode` | `Commands/Schema/ExportSchemaCommand.cs`, `ConfigureVsCodeCommand.cs` |
 
@@ -153,6 +176,35 @@ tells table privileges from the rest with each table's
 `EntityDefinitions` `Privileges` metadata, and writes with
 `AddPrivilegesRole`/`RemovePrivilegeRole` only - never `ReplacePrivilegesRole`,
 which would drop every privilege not listed.
+
+### Ribbons: pure XML logic, one gateway for Dataverse
+
+The contract is [`docs/ribbon-design.md`](ribbon-design.md). The XML work
+(effective ribbon parser, sequence calculator, `RibbonDiffMerger`/reader/
+validator, `RibbonSolutionPackage`) is pure and never calls Dataverse. Every
+Dataverse call goes through `IRibbonSolutionGateway` (`RibbonSolutionGateway`
+over `IDataverseClient`, whose ribbon calls are in `DataverseClient.Ribbon.cs`;
+`ExportSolution` and `ImportSolution` use `TransactionTimeout`). Tests fake the
+gateway (`FakeRibbonSolutionGateway`) for services and commands, and
+`FakeDataverseClient` for the gateway itself.
+
+There is no Web API read or write of a table's `RibbonDiffXml`, so the gateway
+reads through a temporary solution (`tn_ribbon_<8 hex>`, the table added as
+component type 1 without subcomponents, exported unmanaged, deleted in a
+`finally`) and writes by importing a package built from that export
+(`OverwriteUnmanagedCustomizations`, a client-chosen `ImportJobId`). The import
+verdict fails on a non-2xx response, a job `succeeded` other than `success`, or
+any `result="failure"` entry, and the solution the import re-creates is deleted
+again. `RibbonImportService` publishes only after a successful write, then
+reads the diff back and fails if it isn't the merged diff, because a
+schema-invalid diff imports with `success` and changes nothing. After a write
+that was sent and failed (rejected, timed out, unconfirmed or cancelled) it
+re-imports the pre-import diff to reset the unpublished layer, first waiting for
+the import job when the import may still be running; a cancellation before
+`ImportSolution` is sent writes nothing and resets nothing (ribbon-design.md,
+"Table diff (write)"). `ImportRibbonCommand` wraps the service in an adapter so
+`ImportRunner` can pass `--solution`/`--allow-removals` to the preview. Ribbons
+are not part of `solution export` or `solution import`.
 
 ### The diff-before-confirm pattern
 
@@ -448,7 +500,7 @@ Schema, rather than hand-maintaining a second copy that could drift:
 
 **`schema/*.schema.json` regenerates itself automatically** — the `.csproj`'s
 own `RegenerateSchemas` target runs `schema export --for` each of `table`,
-`view`, `form`, `choice`, `security` and `role`
+`view`, `form`, `choice`, `security`, `role` and `ribbon`
 after every ordinary `dotnet build`/`dotnet publish`, so these
 committed files can no longer silently drift from a model's actual shape the
 way they previously could when regenerating them meant a developer had to

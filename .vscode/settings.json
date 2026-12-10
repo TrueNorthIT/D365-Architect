@@ -5,6 +5,7 @@
     "./schema/form.schema.json": "*.form.yml",
     "./schema/choice.schema.json": "*.choice.yml",
     "./schema/security.schema.json": "*.security.yml",
-    "./schema/role.schema.json": "*.role.yml"
+    "./schema/role.schema.json": "*.role.yml",
+    "./schema/ribbon.schema.json": "*.ribbon.yml"
   }
 }

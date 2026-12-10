@@ -81,6 +81,7 @@ own options.
 | `table`       | Work with D365 table definitions.                              |
 | `view`        | Work with D365 view (saved query) definitions.                 |
 | `form`        | Work with D365 form definitions.                               |
+| `ribbon`      | Work with a table's classic ribbon customisations (form, home grid and subgrid command bars). |
 | `choice`      | Work with D365 global choice (option set) definitions.         |
 | `security`    | Work with the security roles of a solution — who can do what to each table, and each role's other privileges. |
 | `solution`    | Work with a whole D365 solution — every table, view, form, global choice and security role it customizes. |
@@ -803,6 +804,194 @@ like at export time). See
 [`docs/yaml-conventions.md`](docs/yaml-conventions.md#importing-formxml-form-import)
 for the full detail.
 
+### `ribbon`
+
+Work with a table's classic ribbon customisations: its own `RibbonDiffXml`
+for the form, home grid and subgrid command bars, as `<table>.ribbon.yml`.
+Modern commanding (the command designer) and application ribbons are out of
+scope. The file shape, mapping rules and validation errors are in
+[`docs/ribbon-design.md`](docs/ribbon-design.md), with a complete example in
+[`docs/examples/tn_example.ribbon.yml`](docs/examples/tn_example.ribbon.yml).
+Every `ribbon` command needs `auth login` first.
+
+The `ribbon` commands are for building ribbons in development environments.
+They aren't a deployment tool: to move a ribbon to test or production, ship
+the table in a solution (`--solution` makes the ribbon part of one).
+Ribbons are not part of `solution export` or `solution import`: export and
+import each table's ribbon with `ribbon export` and `ribbon import`.
+
+There is no Web API read or write for a table's ribbon diff, so `export` and
+`import` go through a temporary unmanaged solution named `tn_ribbon_<8 hex>`,
+which is deleted afterwards. If the delete fails, a warning names the
+solution so it can be deleted by hand; deleting it doesn't change the table.
+It is created under the Default solution's publisher; the publisher makes no
+difference to the ribbon that is read or written.
+
+Both commands work from the **published** ribbon only. An import replaces
+the table's whole unmanaged ribbon layer, so unpublished ribbon edits (from
+the ribbon workbench, another tool, or `--no-publish`) are overwritten:
+publish the table first. Published changes made by other tools are kept,
+unless the preview lists them as `~ would remove` and you remove them with
+`--allow-removals`.
+
+Two imports of the same table at once: Dataverse refuses the second, which
+fails and resets as any failed import does. Imports one after another that
+were each previewed against an older published ribbon: the last one wins.
+
+New tabs aren't supported: a `tabs:` entry is refused. In testing, a tab
+added to a table's ribbon was stored but never appeared in the ribbon the
+platform renders, while a new group added in the same import did. Add new
+groups to an existing tab instead.
+
+#### `ribbon list`
+
+Shows a table's ribbons as the platform renders them, every layer applied:
+each tab, its groups, and each group's controls (flyout and split items
+indented under them), with id, label as given (`$Resources:` and
+`$LocLabels:` tokens are shown raw), sequence and command id. Use it to find
+the ids to anchor, hide or modify.
+
+```
+d365architect ribbon list --table account
+d365architect ribbon list --table account --ribbon form
+```
+
+| Option          | Description                                                          | Required |
+|-----------------|------------------------------------------------------------------------|----------|
+| `-t, --table`   | Logical name of the table                                              | Yes      |
+| `-r, --ribbon`  | Only this ribbon: `form`, `homeGrid` or `subGrid`. All three by default | No       |
+
+#### `ribbon export`
+
+Writes `<output>/<table>.ribbon.yml` holding only what the table's own
+unmanaged diff contains: a table with one custom button exports one button
+and nothing out-of-the-box. A fragment this tool can't model exactly is kept
+verbatim under `raw`, so exporting and importing again changes nothing. A
+table with no ribbon customisations writes no file and says so.
+
+When the diff adds controls to a group, the table's three published ribbons
+are read too, to tell which containers are groups. If one of those reads fails
+or returns XML that can't be parsed, the command says it couldn't export the
+table's ribbon and why, writes no file, and exits with 1.
+
+```
+d365architect ribbon export --table account
+```
+
+| Option            | Description                                                                | Required |
+|-------------------|------------------------------------------------------------------------------|----------|
+| `-t, --table`     | Logical name of the table                                                    | Yes      |
+| `-o, --output`    | Directory to write into. Defaults to the current directory                  | No       |
+
+#### `ribbon import`
+
+Merges a `*.ribbon.yml` into the table's live diff and writes the merged diff
+back by importing a solution package. The imported diff replaces the table's
+whole diff, so the file is never written on its own: a live customisation the
+file doesn't mention is kept and listed as `~ would remove`, and removed only
+with `--allow-removals`.
+
+```
+d365architect ribbon import --input account.ribbon.yml --solution examplesolution
+d365architect ribbon import --input account.ribbon.yml --whatif
+```
+
+Before anything is written it prints the plan (`+` add, `*` change,
+`- remove`, `~ would remove`), one line per fragment, naming the fragment and
+the file entry it comes from, such as
+`+ CustomAction:tn.tn_example.Form.Extend (button tn.tn_example.Form.Extend)`.
+An override of an existing control in its place has `(in place)` after its
+id, before the entry: `* CustomAction:X (in place) (modify X)`. Then any
+warnings, and a line diff
+of the live and merged diff. Adding or changing a command or rule that other controls share
+is a warning listing those controls, not a block. A file with validation
+errors is refused with every reason and its YAML path, and nothing is
+written. Then you're asked to confirm (`--yes` skips the question, `--whatif`
+stops after the diff). A second import of the same file reports "No changes".
+
+The CLI checks what the file itself defines: its commands, rule references,
+anchors and targets. References inside `raw` entries (`Location` targets,
+`$LocLabels:`) are left to Dataverse, which rejects a broken one on import.
+
+After a successful import the table is published and its diff read back:
+Dataverse accepts a diff it can't use (for example one that fails the ribbon
+schema) with a success and applies nothing, and the read-back is what catches
+that. A failed import is reported with Dataverse's reason and is never
+published. The table's unpublished layer is then reset to the published diff
+read at preview. If the import timed out or was cancelled and its job can't be
+confirmed as finished within 5 minutes, there is no reset: a warning says the
+unpublished layer may have changed, and to run `ribbon import` again before
+publishing anything. It also names the import's temporary solution
+(`tn_ribbon_<hex>`), which the import may leave behind: delete it if it is
+still there once the import has finished.
+
+Ctrl+C ends the tool at once, as for every other command, except while
+`ribbon import` is writing: from the start of the write to the end of the
+publish and read-back, which covers the reset after a failed write, adding the
+table to the `--solution` solution and the moment between the "Imported." line
+and the publish. There the first Ctrl+C cancels the step instead. A
+cancelled write is handled as a failed import is: the layer is reset, the
+temporary solution is deleted, nothing is published, and the command ends
+with "Cancelled." and exit code 1.
+This can take a few minutes; a second Ctrl+C ends the tool at once, without the
+reset. Ctrl+C after the "Imported." line, before or while publishing, isn't
+rolled back: a warning says the ribbon was written but may not be published
+(publish the table, or run `ribbon import` again), then the command ends the
+same way. Ctrl+C before the write, during the preview or at the confirmation
+prompt, ends the tool at once; nothing has been written by then. With
+`--no-publish`, Ctrl+C after the "Imported." line ends the tool at once too.
+
+Run one ribbon import of a table at a time. Dataverse refuses a solution
+import while another one is running, so the second import fails and resets
+the table's unpublished layer to the diff it read at preview. That reset can
+overwrite the first import's change before it is published, and the first
+import's read-back then reports that the published diff differs.
+
+With `--solution`, if adding the table to the solution fails after the
+ribbon was written, a warning says the ribbon was written but not published,
+the error is reported and the exit code is 1. Run `ribbon import` again, or
+publish the table. Ctrl+C during that step gives the same warning, saying the
+step was cancelled rather than failed, and the command ends with "Cancelled."
+and exit code 1.
+
+| Option             | Description                                                                | Required |
+|--------------------|------------------------------------------------------------------------------|----------|
+| `-i, --input`      | Path to the `*.ribbon.yml` file                                              | Yes      |
+| `-s, --solution`   | Solution the ribbon becomes part of: the table is added to it without its subcomponents when it isn't in it yet. A table in it as a shell is refused | No |
+| `-y, --yes`        | Skip the confirmation prompt                                                 | No       |
+| `--whatif`         | Only show the plan and diff; never prompt or change the table's ribbon. The preview still creates and deletes a temporary solution, so it needs those privileges | No |
+| `--no-publish`     | Write but don't publish                                                      | No       |
+| `--allow-removals` | Remove live customisations the file doesn't mention instead of keeping them | No       |
+
+With `--no-publish` the command warns that later reads and imports see only
+the published diff: importing the table's ribbon again before publishing
+merges against the older published diff and overwrites the pending change.
+
+After a publish, the form's command bar can take up to 15 minutes to show
+ribbon changes. If it hasn't by then, run `ribbon regenerate-metadata`, then
+clear the browser's site data for the environment and reload the form.
+`ribbon export` shows what is published straight away. `ribbon import` prints
+a one-line reminder of this after it publishes.
+
+#### `ribbon regenerate-metadata`
+
+Starts ribbon metadata regeneration for the whole environment, the same as
+Command Checker's "Regenerate ribbon metadata" button. Use it when a form's
+command bar still shows an old ribbon after a publish. It affects every table
+and runs in the background for several minutes, so the command says so and
+asks for confirmation first. Once it has started, wait a few minutes, then
+clear the browser's site data for the environment and reload the form. The
+command doesn't wait for the regeneration to finish.
+
+```
+d365architect ribbon regenerate-metadata
+d365architect ribbon regenerate-metadata --yes
+```
+
+| Option      | Description                  | Required |
+|-------------|------------------------------|----------|
+| `-y, --yes` | Skip the confirmation prompt | No       |
+
 ### `solution`
 
 Work with a whole D365 solution — every table, view, form, and global
@@ -1124,11 +1313,12 @@ d365architect schema export --for form
 d365architect schema export --for choice
 d365architect schema export --for security
 d365architect schema export --for role
+d365architect schema export --for ribbon
 ```
 
 | Option         | Description                                  | Required |
 |----------------|------------------------------------------------|----------|
-| `-f, --for`    | Which asset type to generate a schema for: `table`, `view`, `form`, `choice`, `security` or `role`. Defaults to `table` | No |
+| `-f, --for`    | Which asset type to generate a schema for: `table`, `view`, `form`, `choice`, `security`, `role` or `ribbon`. Defaults to `table` | No |
 | `-o, --output` | Path to write the schema to. Defaults to `schema/<asset-type>.schema.json` | No |
 
 A dev-time-only detail: descriptions come from this assembly's own
@@ -1144,17 +1334,18 @@ This repository commits its generated schemas at
 [`schema/view.schema.json`](schema/view.schema.json),
 [`schema/form.schema.json`](schema/form.schema.json),
 [`schema/choice.schema.json`](schema/choice.schema.json),
-[`schema/security.schema.json`](schema/security.schema.json) and
-[`schema/role.schema.json`](schema/role.schema.json) — a `dotnet build`
+[`schema/security.schema.json`](schema/security.schema.json),
+[`schema/role.schema.json`](schema/role.schema.json) and
+[`schema/ribbon.schema.json`](schema/ribbon.schema.json) — a `dotnet build`
 regenerates all of them automatically (see `docs/DEVELOPING.md`), so they stay
 in sync with a model's shape without anyone needing to remember to run this
 command by hand. D365 developers can point their editor at them for inline
 validation and autocomplete while hand-editing or reviewing
-`*.table.yml`/`*.view.yml`/`*.form.yml`/`*.choice.yml`/`*.security.yml`/`*.role.yml` files:
+`*.table.yml`/`*.view.yml`/`*.form.yml`/`*.choice.yml`/`*.security.yml`/`*.role.yml`/`*.ribbon.yml` files:
 
 - **If you have this repo cloned**, it's already wired up — `.vscode/settings.json`
   maps `*.table.yml`, `*.view.yml`, `*.form.yml`, `*.choice.yml`,
-  `*.security.yml` and `*.role.yml` files to their local
+  `*.security.yml`, `*.role.yml` and `*.ribbon.yml` files to their local
   schemas, so VS Code's
   [YAML extension](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml)
   validates them automatically.
@@ -1167,7 +1358,7 @@ validation and autocomplete while hand-editing or reviewing
 #### `schema configure-vscode`
 
 Writes (or merges into) `.vscode/settings.json` in a folder so VS Code's YAML
-extension validates `*.table.yml`/`*.view.yml`/`*.form.yml`/`*.choice.yml`/`*.security.yml`/`*.role.yml` files there
+extension validates `*.table.yml`/`*.view.yml`/`*.form.yml`/`*.choice.yml`/`*.security.yml`/`*.role.yml`/`*.ribbon.yml` files there
 automatically — no sign-in needed, and no local clone of this repo required
 either: it points at this repository's raw schema files on GitHub, the same
 URLs documented under [Setting this up without the CLI](#setting-this-up-without-the-cli)
@@ -1186,7 +1377,7 @@ d365architect schema configure-vscode --pre-release
 | `-p, --path`     | Folder to write `.vscode/settings.json` into. Defaults to the current directory | No |
 
 Only ever touches the `yaml.schemas` entries for `*.table.yml`/
-`*.view.yml`/`*.form.yml`/`*.choice.yml`/`*.security.yml`/`*.role.yml` — any other setting already in the file, and any
+`*.view.yml`/`*.form.yml`/`*.choice.yml`/`*.security.yml`/`*.role.yml`/`*.ribbon.yml` — any other setting already in the file, and any
 other `yaml.schemas` entry (your own schemas for other file types), is left
 alone. Re-running it (e.g. switching from `--release` to `--pre-release`)
 replaces just those entries rather than adding duplicates. One
@@ -1207,7 +1398,8 @@ above writes: add a workspace setting pointing at the raw files on GitHub:
     "https://raw.githubusercontent.com/TrueNorthIT/D365-Architect/main/schema/form.schema.json": "*.form.yml",
     "https://raw.githubusercontent.com/TrueNorthIT/D365-Architect/main/schema/choice.schema.json": "*.choice.yml",
     "https://raw.githubusercontent.com/TrueNorthIT/D365-Architect/main/schema/security.schema.json": "*.security.yml",
-    "https://raw.githubusercontent.com/TrueNorthIT/D365-Architect/main/schema/role.schema.json": "*.role.yml"
+    "https://raw.githubusercontent.com/TrueNorthIT/D365-Architect/main/schema/role.schema.json": "*.role.yml",
+    "https://raw.githubusercontent.com/TrueNorthIT/D365-Architect/main/schema/ribbon.schema.json": "*.ribbon.yml"
   }
 }
 ```

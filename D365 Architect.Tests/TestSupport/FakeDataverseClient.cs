@@ -317,6 +317,12 @@ public sealed class FakeDataverseClient : IDataverseClient
         return Task.CompletedTask;
     }
 
+    /// <summary>
+    /// Runs when <see cref="PublishEntityAsync"/> is called, given the table, before the call returns: a test raises Ctrl+C here to model it arriving while the
+    /// publish is running. The call then throws <see cref="OperationCanceledException"/> if its token was cancelled.
+    /// </summary>
+    public Action<string>? OnPublishEntity { get; set; }
+
     /// <summary>How many table, view and form writes (<see cref="WriteOrder"/>) had been made when each <see cref="PublishEntityAsync"/> call came in, in call order - what a "publish after every change is in" test reads.</summary>
     public List<int> WritesBeforeEachEntityPublish { get; } = [];
 
@@ -327,6 +333,8 @@ public sealed class FakeDataverseClient : IDataverseClient
     {
         PublishEntityCalls.Add(entityLogicalName);
         WritesBeforeEachEntityPublish.Add(WriteOrder.Count);
+        OnPublishEntity?.Invoke(entityLogicalName);
+        cancellationToken.ThrowIfCancellationRequested();
         return PublishEntityFailure?.Invoke(entityLogicalName) is { } failure ? Task.FromException(failure) : Task.CompletedTask;
     }
 
@@ -614,6 +622,174 @@ public sealed class FakeDataverseClient : IDataverseClient
     /// </summary>
     public Task<IReadOnlyList<ResolvedPrivilege?>> ResolvePrivilegesAsync(Uri environmentUrl, string accessToken, IReadOnlyList<PrivilegeIdentity> privileges, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<ResolvedPrivilege?>>(privileges.Select(Resolve).ToList());
+
+    // ---- Ribbons (docs/ribbon-design.md, "Dataverse read and write") ----
+
+    /// <summary>Answers <see cref="RetrieveEntityRibbonAsync"/>: (table, location filter) -> the still-compressed <c>CompressedEntityXml</c> bytes.</summary>
+    public Func<string, string, byte[]>? RetrieveEntityRibbon { get; set; }
+
+    /// <summary>Every (table, <c>RibbonLocationFilters</c> member) <see cref="RetrieveEntityRibbonAsync"/> was asked for, in order.</summary>
+    public List<(string Table, string Filter)> RetrieveEntityRibbonCalls { get; } = [];
+
+    /// <summary>Tables <see cref="TryGetEntitySolutionIdentityAsync"/> knows, by logical name. One that isn't listed doesn't exist.</summary>
+    public Dictionary<string, EntitySolutionIdentity> RibbonTableIdentities { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Each solution's publisher (<see cref="TryGetSolutionPublisherAsync"/>), by solution unique name. A solution that isn't listed doesn't exist.</summary>
+    public Dictionary<string, PublisherIdentity> SolutionPublishers { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The solutions that currently exist because a test or the code under test created them, by unique name.</summary>
+    public Dictionary<string, Guid> CreatedSolutions { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public List<(string UniqueName, string FriendlyName, Guid PublisherId, Guid SolutionId)> CreateSolutionCalls { get; } = [];
+    public List<Guid> DeleteSolutionCalls { get; } = [];
+
+    /// <summary>When set, <see cref="DeleteSolutionAsync"/> throws this (after recording the call) and deletes nothing.</summary>
+    public Exception? DeleteSolutionFailure { get; set; }
+
+    /// <summary>When set, <see cref="TryGetSolutionIdAsync"/> throws this instead of answering.</summary>
+    public Exception? SolutionIdLookupFailure { get; set; }
+
+    /// <summary>Every <see cref="TryGetSolutionIdAsync"/> call (the lookup before a temporary solution is deleted), by unique name.</summary>
+    public List<string> SolutionIdLookups { get; } = [];
+
+    public List<(Guid ComponentId, int ComponentType, string SolutionUniqueName, bool AddRequiredComponents, bool DoNotIncludeSubcomponents)> AddSolutionComponentCalls { get; } = [];
+
+    /// <summary>Answers <see cref="ExportSolutionAsync"/>: (solution unique name, managed) -> the solution zip.</summary>
+    public Func<string, bool, byte[]>? ExportSolution { get; set; }
+
+    public List<(string SolutionUniqueName, bool Managed)> ExportSolutionCalls { get; } = [];
+
+    /// <summary>When set, <see cref="ImportSolutionAsync"/> throws this (Dataverse rejecting the package) instead of importing it.</summary>
+    public Exception? ImportSolutionFailure { get; set; }
+
+    public List<(byte[] Zip, Guid ImportJobId, bool OverwriteUnmanagedCustomizations)> ImportSolutionCalls { get; } = [];
+
+    /// <summary>
+    /// Runs once <see cref="ImportSolutionAsync"/> has the package (the import's solution exists), given the call's number (1 for the first), before the call
+    /// returns: a test raises Ctrl+C here to model it arriving while the import is running. The call then throws <see cref="OperationCanceledException"/> if its token was cancelled.
+    /// </summary>
+    public Action<int>? OnImportSolutionSent { get; set; }
+
+    /// <summary>Answers <see cref="TryGetImportJobDataAsync"/>: import job id -> the job's <c>data</c> XML (null = no such job).</summary>
+    public Func<Guid, string?>? ImportJobData { get; set; }
+
+    /// <summary>Answers <see cref="TryGetImportJobStatusAsync"/>: import job id -> the job's status (null = no such job). Can throw, as a failed read does.</summary>
+    public Func<Guid, ImportJobStatus?>? ImportJobStatusOf { get; set; }
+
+    public List<Guid> ImportJobStatusCalls { get; } = [];
+
+    /// <summary>Answers <see cref="GetSolutionEntityMembershipAsync"/>: (solution, table) -> membership.</summary>
+    public Func<string, string, SolutionEntityMembership>? EntityMembership { get; set; }
+
+    /// <summary>
+    /// The solution calls in the order they were made (<c>create:&lt;name&gt;</c>, <c>add:&lt;name&gt;</c>, <c>export:&lt;name&gt;</c>,
+    /// <c>import:&lt;name&gt;</c>, <c>delete:&lt;name&gt;</c>), for the tests that check a temporary solution is always deleted.
+    /// </summary>
+    public List<string> SolutionCallLog { get; } = [];
+
+    public Task<byte[]> RetrieveEntityRibbonAsync(Uri environmentUrl, string accessToken, string entityLogicalName, string locationFilter, CancellationToken cancellationToken)
+    {
+        RetrieveEntityRibbonCalls.Add((entityLogicalName, locationFilter));
+        return Task.FromResult((RetrieveEntityRibbon ?? throw new NotImplementedException($"{nameof(RetrieveEntityRibbon)} wasn't configured."))(entityLogicalName, locationFilter));
+    }
+
+    /// <summary>How many times <see cref="RegenerateRibbonMetadataAsync"/> was called.</summary>
+    public int RegenerateRibbonMetadataCalls { get; private set; }
+
+    /// <summary>When set, <see cref="RegenerateRibbonMetadataAsync"/> throws this (after recording the call), as a Dataverse error does.</summary>
+    public Exception? RegenerateRibbonMetadataFailure { get; set; }
+
+    public Task RegenerateRibbonMetadataAsync(Uri environmentUrl, string accessToken, CancellationToken cancellationToken)
+    {
+        RegenerateRibbonMetadataCalls++;
+        return RegenerateRibbonMetadataFailure is not null ? Task.FromException(RegenerateRibbonMetadataFailure) : Task.CompletedTask;
+    }
+
+    public Task<EntitySolutionIdentity?> TryGetEntitySolutionIdentityAsync(Uri environmentUrl, string accessToken, string entityLogicalName, CancellationToken cancellationToken) =>
+        Task.FromResult(RibbonTableIdentities.GetValueOrDefault(entityLogicalName));
+
+    public Task<PublisherIdentity?> TryGetSolutionPublisherAsync(Uri environmentUrl, string accessToken, string solutionUniqueName, CancellationToken cancellationToken) =>
+        Task.FromResult(SolutionPublishers.GetValueOrDefault(solutionUniqueName));
+
+    public Task<Guid> CreateSolutionAsync(Uri environmentUrl, string accessToken, string uniqueName, string friendlyName, Guid publisherId, CancellationToken cancellationToken)
+    {
+        var id = Guid.NewGuid();
+        CreateSolutionCalls.Add((uniqueName, friendlyName, publisherId, id));
+        CreatedSolutions[uniqueName] = id;
+        SolutionCallLog.Add($"create:{uniqueName}");
+        return Task.FromResult(id);
+    }
+
+    public Task DeleteSolutionAsync(Uri environmentUrl, string accessToken, Guid solutionId, CancellationToken cancellationToken)
+    {
+        DeleteSolutionCalls.Add(solutionId);
+        if (DeleteSolutionFailure is not null)
+        {
+            throw DeleteSolutionFailure;
+        }
+
+        var name = CreatedSolutions.FirstOrDefault(created => created.Value == solutionId).Key;
+        if (name is not null)
+        {
+            CreatedSolutions.Remove(name);
+        }
+
+        SolutionCallLog.Add($"delete:{name ?? solutionId.ToString()}");
+        return Task.CompletedTask;
+    }
+
+    public Task<Guid?> TryGetSolutionIdAsync(Uri environmentUrl, string accessToken, string solutionUniqueName, CancellationToken cancellationToken)
+    {
+        SolutionIdLookups.Add(solutionUniqueName);
+        return SolutionIdLookupFailure is not null
+            ? Task.FromException<Guid?>(SolutionIdLookupFailure)
+            : Task.FromResult(CreatedSolutions.TryGetValue(solutionUniqueName, out var id) ? (Guid?)id : null);
+    }
+
+    public Task AddSolutionComponentAsync(Uri environmentUrl, string accessToken, Guid componentId, int componentType, string solutionUniqueName, bool addRequiredComponents, bool doNotIncludeSubcomponents, CancellationToken cancellationToken)
+    {
+        AddSolutionComponentCalls.Add((componentId, componentType, solutionUniqueName, addRequiredComponents, doNotIncludeSubcomponents));
+        SolutionCallLog.Add($"add:{solutionUniqueName}");
+        return Task.CompletedTask;
+    }
+
+    public Task<byte[]> ExportSolutionAsync(Uri environmentUrl, string accessToken, string solutionUniqueName, bool managed, CancellationToken cancellationToken)
+    {
+        ExportSolutionCalls.Add((solutionUniqueName, managed));
+        SolutionCallLog.Add($"export:{solutionUniqueName}");
+        return Task.FromResult((ExportSolution ?? throw new NotImplementedException($"{nameof(ExportSolution)} wasn't configured."))(solutionUniqueName, managed));
+    }
+
+    /// <summary>Like Dataverse, an import re-creates the solution named in the package's <c>solution.xml</c> (docs/ribbon-design.md, open question 16).</summary>
+    public Task ImportSolutionAsync(Uri environmentUrl, string accessToken, byte[] solutionZip, Guid importJobId, bool overwriteUnmanagedCustomizations, CancellationToken cancellationToken)
+    {
+        ImportSolutionCalls.Add((solutionZip, importJobId, overwriteUnmanagedCustomizations));
+        var uniqueName = RibbonFixtures.SolutionUniqueNameOf(solutionZip);
+        SolutionCallLog.Add($"import:{uniqueName}");
+        if (ImportSolutionFailure is not null)
+        {
+            throw ImportSolutionFailure;
+        }
+
+        CreatedSolutions[uniqueName] = Guid.NewGuid();
+        OnImportSolutionSent?.Invoke(ImportSolutionCalls.Count);
+
+        // The server has the package by now; a token cancelled while the call was in flight only stops the client waiting, as an HTTP call does.
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.CompletedTask;
+    }
+
+    public Task<string?> TryGetImportJobDataAsync(Uri environmentUrl, string accessToken, Guid importJobId, CancellationToken cancellationToken) =>
+        Task.FromResult((ImportJobData ?? throw new NotImplementedException($"{nameof(ImportJobData)} wasn't configured."))(importJobId));
+
+    public Task<ImportJobStatus?> TryGetImportJobStatusAsync(Uri environmentUrl, string accessToken, Guid importJobId, CancellationToken cancellationToken)
+    {
+        ImportJobStatusCalls.Add(importJobId);
+        return Task.FromResult((ImportJobStatusOf ?? throw new NotImplementedException($"{nameof(ImportJobStatusOf)} wasn't configured."))(importJobId));
+    }
+
+    public Task<SolutionEntityMembership> GetSolutionEntityMembershipAsync(Uri environmentUrl, string accessToken, string solutionUniqueName, string entityLogicalName, CancellationToken cancellationToken) =>
+        Task.FromResult((EntityMembership ?? throw new NotImplementedException($"{nameof(EntityMembership)} wasn't configured."))(solutionUniqueName, entityLogicalName));
 
     private ResolvedPrivilege? Resolve(PrivilegeIdentity privilege)
     {

@@ -4,6 +4,7 @@ using D365Architect.Commands.Auth;
 using D365Architect.Commands.Choice;
 using D365Architect.Commands.Environments;
 using D365Architect.Commands.Form;
+using D365Architect.Commands.Ribbon;
 using D365Architect.Commands.Schema;
 using D365Architect.Commands.Solution;
 using D365Architect.Commands.Table;
@@ -73,6 +74,21 @@ services.AddSingleton<IGlobalChoiceImportService, GlobalChoiceImportService>();
 services.AddSingleton<ISecurityExportService, SecurityExportService>();
 services.AddSingleton<ISecurityImportService, SecurityImportService>();
 
+// A table's classic ribbon: a *.ribbon.yml per table. The XML logic (merge,
+// read, validate) is pure; every Dataverse call goes through the gateway,
+// which reads and writes the diff through a temporary solution - see
+// docs/ribbon-design.md. A ribbon import holds the interrupt window open from
+// its write to the end of its publish and read-back, so the first Ctrl+C in
+// that window lets it clean up instead of ending the process (see step 4).
+// The window is the Ctrl+C signal's own, registered by AddInterruptSignal.
+using var interrupt = services.AddInterruptSignal(new ConsoleInterruptSignal(new InterruptWindow()));
+services.AddSingleton<IRibbonDiffMerger, RibbonDiffMerger>();
+services.AddSingleton<IRibbonDiffReader, RibbonDiffReader>();
+services.AddSingleton<IRibbonWarningReporter, ConsoleRibbonWarningReporter>();
+services.AddSingleton<IRibbonSolutionGateway, RibbonSolutionGateway>();
+services.AddSingleton<IRibbonImportService, RibbonImportService>();
+services.AddSingleton<IRibbonExportService, RibbonExportService>();
+
 // `solution export` composes the export services above (discovering
 // which tables a solution touches is the only piece none of them already
 // do) rather than reading from Dataverse itself — see
@@ -124,4 +140,8 @@ var app = new CommandApp(registrar);
 //    the same tree). Add a new command/branch by adding one line there.
 app.Configure(CommandAppConfiguration.Configure);
 
-return await app.RunAsync(args);
+// 4. Run it with a token that Ctrl+C cancels inside the interrupt window: the
+//    first press there lets the command stop and clean up (a ribbon import
+//    resets what it half-wrote), a second one ends the process at once.
+//    Outside the window Ctrl+C ends the process. See CommandLineHost.
+return await CommandLineHost.RunAsync(app, args, interrupt);

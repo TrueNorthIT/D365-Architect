@@ -213,6 +213,7 @@ public sealed class ImportRunner(IAuthenticationService authenticationService)
         try
         {
             await ShowPublishingAsync(publishAsync, cancellationToken);
+            spec.PrintPublished?.Invoke();
             return true;
         }
         catch (Exception ex) when (TryReport(ex, spec, input))

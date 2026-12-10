@@ -1,0 +1,66 @@
+<RibbonDiffXml>
+  <CustomActions>
+    <CustomAction Id="tn.tn_example.Form.Sample.CustomAction" Location="Mscrm.Form.tn_example.MainTab.Save.Controls._children" Sequence="15">
+      <CommandUIDefinition>
+        <Button Id="tn.tn_example.Form.Sample" Command="tn.tn_example.Form.Sample.Command" Sequence="15" LabelText="$LocLabels:tn.tn_example.Form.Sample.LabelText" ToolTipTitle="Sample tooltip title" ToolTipDescription="Sample tooltip" ModernImage="Lightbulb" TemplateAlias="o2" />
+      </CommandUIDefinition>
+    </CustomAction>
+    <CustomAction Id="tn.tn_example.HomeGrid.Sample.CustomAction" Location="Mscrm.HomepageGrid.tn_example.MainTab.Management.Controls._children" Sequence="15">
+      <CommandUIDefinition>
+        <Buttonz Id="tn.tn_example.HomeGrid.Sample" Command="tn.tn_example.HomeGrid.Sample.Command" Sequence="15" LabelText="Grid Sample" ModernImage="Lightbulb" TemplateAlias="o2" />
+      </CommandUIDefinition>
+    </CustomAction>
+    <CustomAction Id="Mscrm.Form.tn_example.Assign.Override.CustomAction" Location="Mscrm.Form.tn_example.Assign" Sequence="33">
+      <CommandUIDefinition>
+        <Button Id="Mscrm.Form.tn_example.Assign" Command="Mscrm.AssignPrimaryRecord" Sequence="33" LabelText="$LocLabels:Mscrm.Form.tn_example.Assign.LabelText" ToolTipTitle="$Resources:Ribbon.HomepageGrid.MainTab.Actions.Assign" ToolTipDescription="$Resources(EntityPluralDisplayName):Ribbon.Tooltip.Assign" Alt="$Resources:Ribbon.HomepageGrid.MainTab.Actions.Assign" Image16by16="/_imgs/ribbon/Assign_16.png" Image32by32="/_imgs/ribbon/Assign_32.png" TemplateAlias="o1" ModernImage="Assign" />
+      </CommandUIDefinition>
+    </CustomAction>
+    <HideCustomAction HideActionId="Mscrm.Form.tn_example.Deactivate.Hide" Location="Mscrm.Form.tn_example.Deactivate" />
+  </CustomActions>
+  <Templates>
+    <RibbonTemplates Id="Mscrm.Templates" />
+  </Templates>
+  <CommandDefinitions>
+    <CommandDefinition Id="tn.tn_example.Form.Sample.Command">
+      <EnableRules />
+      <DisplayRules />
+      <Actions>
+        <JavaScriptFunction FunctionName="TnExample.log" Library="$webresource:tn_/example.js">
+          <CrmParameter Value="PrimaryControl" />
+          <StringParameter Value="second-string" />
+          <CrmParameter Value="PrimaryEntityTypeName" />
+        </JavaScriptFunction>
+      </Actions>
+    </CommandDefinition>
+    <CommandDefinition Id="tn.tn_example.HomeGrid.Sample.Command">
+      <EnableRules />
+      <DisplayRules />
+      <Actions>
+        <JavaScriptFunction FunctionName="TnExample.log" Library="$webresource:tn_/example.js">
+          <CrmParameter Value="SelectedControl" />
+          <StringParameter Value="grid-string" />
+          <CrmParameter Value="SelectedControlSelectedItemIds" />
+        </JavaScriptFunction>
+      </Actions>
+    </CommandDefinition>
+  </CommandDefinitions>
+  <RuleDefinitions>
+    <TabDisplayRules />
+    <DisplayRules />
+    <EnableRules />
+  </RuleDefinitions>
+  <LocLabels>
+    <LocLabel Id="tn.tn_example.Form.Sample.LabelText">
+      <Titles>
+        <Title description="Sample Button" languagecode="1033" />
+        <Title description="Bouton Sample" languagecode="1036" />
+      </Titles>
+    </LocLabel>
+    <LocLabel Id="Mscrm.Form.tn_example.Assign.LabelText">
+      <Titles>
+        <Title description="Allocate" languagecode="1033" />
+        <Title description="Allouer" languagecode="1036" />
+      </Titles>
+    </LocLabel>
+  </LocLabels>
+</RibbonDiffXml>

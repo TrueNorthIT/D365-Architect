@@ -1,0 +1,80 @@
+using D365Architect.Commands;
+using D365Architect.Infrastructure;
+using D365Architect.Services.Authentication;
+using D365Architect.Services.Conversion;
+using D365Architect.Services.Dataverse;
+using Microsoft.Extensions.DependencyInjection;
+using Spectre.Console.Cli;
+
+namespace D365Architect.Tests.TestSupport;
+
+/// <summary>
+/// Runs the real command tree (<see cref="CommandAppConfiguration"/>) for <c>ribbon list|export|import|regenerate-metadata</c>
+/// the way <c>Program.cs</c> wires them, with only Dataverse (<see cref="Client"/>), sign-in and, optionally, the
+/// ribbon gateway faked. Without <see cref="Gateway"/> the real <see cref="RibbonSolutionGateway"/> runs over <see cref="Client"/>.
+/// Arguments are the command line as typed. The app runs through <see cref="CommandLineHost"/>, as in <c>Program.cs</c>, given a
+/// <see cref="ManualInterruptSignal"/> for Ctrl+C, wired in as <c>Program.cs</c> wires its signal (<see cref="InterruptWiring"/>), so its <see cref="ManualInterruptSignal.Window"/> is the app's interrupt window. Exceptions propagate, so a command that throws fails the test with that exception,
+/// except a cancellation after an interrupt, which <see cref="CommandLineHost"/> ends with exit code 1, as for the real app.
+/// The ribbon services are registered by interface and class name only, so the host doesn't fix their constructors: if a command gains a
+/// dependency, register it here as <c>Program.cs</c> does.
+/// </summary>
+internal sealed class RibbonCliHost
+{
+    public FakeDataverseClient Client { get; init; } = new();
+
+    /// <summary>When set, registered as <see cref="IRibbonSolutionGateway"/> in place of the real one.</summary>
+    public IRibbonSolutionGateway? Gateway { get; init; }
+
+    private ServiceCollection Register(ServiceCollection services, ManualInterruptSignal interrupt)
+    {
+        services.AddSingleton<IAuthenticationService>(new FakeAuthenticationService());
+        services.AddSingleton<IDataverseClient>(Client);
+        services.AddSingleton<ImportRunner>();
+        services.AddInterruptSignal(interrupt);
+
+        // The ribbon pieces.
+        services.AddSingleton<IRibbonDiffMerger, RibbonDiffMerger>();
+        services.AddSingleton<IRibbonDiffReader, RibbonDiffReader>();
+        services.AddSingleton<IRibbonWarningReporter, D365Architect.Commands.Ribbon.ConsoleRibbonWarningReporter>();
+        if (Gateway is not null)
+        {
+            services.AddSingleton(Gateway);
+        }
+        else
+        {
+            services.AddSingleton<IRibbonSolutionGateway, RibbonSolutionGateway>();
+        }
+
+        services.AddSingleton<IRibbonImportService, RibbonImportService>();
+        services.AddSingleton<IRibbonExportService, RibbonExportService>();
+
+        return (ServiceCollection)services;
+    }
+
+    public Task<int> RunAsync(ConsoleHarness console, params string[] args) => RunAsync(console, new ManualInterruptSignal(), args);
+
+    /// <summary>
+    /// As <see cref="RunAsync(ConsoleHarness, string[])"/>, with <paramref name="cancellationToken"/> standing for Ctrl+C: cancelling it raises the interrupt
+    /// <see cref="CommandLineHost"/> listens for, which cancels the token the command tree is given.
+    /// </summary>
+    public async Task<int> RunAsync(ConsoleHarness console, CancellationToken cancellationToken, params string[] args)
+    {
+        var interrupt = new ManualInterruptSignal();
+        using var registration = cancellationToken.Register(interrupt.Raise);
+        return await RunAsync(console, interrupt, args);
+    }
+
+    /// <summary>As <see cref="RunAsync(ConsoleHarness, string[])"/>, with <paramref name="interrupt"/> as the Ctrl+C the app listens for: a test raises it to model the user pressing Ctrl+C.</summary>
+    public Task<int> RunAsync(ConsoleHarness console, ManualInterruptSignal interrupt, params string[] args)
+    {
+        var app = new CommandApp(new TypeRegistrar(Register(new ServiceCollection(), interrupt)));
+        app.Configure(config =>
+        {
+            config.ConfigureConsole(console.Console);
+            config.PropagateExceptions();
+            CommandAppConfiguration.Configure(config);
+        });
+
+        return CommandLineHost.RunAsync(app, args, interrupt);
+    }
+}

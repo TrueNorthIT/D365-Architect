@@ -30,6 +30,7 @@ public sealed class ConfigureVsCodeCommand : Command<ConfigureVsCodeCommand.Sett
         ("*.choice.yml", "choice.schema.json"),
         ("*.security.yml", "security.schema.json"),
         ("*.role.yml", "role.schema.json"),
+        ("*.ribbon.yml", "ribbon.schema.json"),
     ];
 
     private static readonly JsonDocumentOptions ParseOptions = new()
@@ -136,7 +137,7 @@ public sealed class ConfigureVsCodeCommand : Command<ConfigureVsCodeCommand.Sett
 
         File.WriteAllText(settingsPath, root.ToJsonString(WriteOptions));
 
-        AnsiConsole.MarkupLine($"[green]Wrote[/] {settingsPath} — *.table.yml/*.view.yml/*.form.yml/*.choice.yml/*.security.yml/*.role.yml now validate against the [bold]{branch}[/] branch's schemas.");
+        AnsiConsole.MarkupLine($"[green]Wrote[/] {settingsPath} — *.table.yml/*.view.yml/*.form.yml/*.choice.yml/*.security.yml/*.role.yml/*.ribbon.yml now validate against the [bold]{branch}[/] branch's schemas.");
         if (fileExisted)
         {
             AnsiConsole.MarkupLine("[grey]Note: any comments in the existing settings.json were not preserved.[/]");

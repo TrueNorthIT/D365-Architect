@@ -9,7 +9,7 @@ using Spectre.Console.Cli;
 namespace D365Architect.Commands.Schema;
 
 /// <summary>
-/// `d365architect schema export [--for table|view|form|choice|security|role] [--output schema/table.schema.json]`
+/// `d365architect schema export [--for table|view|form|choice|security|role|ribbon] [--output schema/table.schema.json]`
 /// Writes the JSON Schema for one of this tool's curated YAML shapes to
 /// disk, generated straight from <see cref="YamlSchemaGenerator"/> — no live
 /// environment or sign-in needed, purely reflection over this tool's own model.
@@ -52,12 +52,14 @@ public sealed class ExportSchemaCommand : Command<ExportSchemaCommand.Settings>
             "Declarative YAML shape for one security role's privileges that no table security file covers: its non-table privileges by platform name, and its privileges on tables outside the solution. Only privileges the role holds are listed; a privilege left out is not held. Produced by `d365architect security export` and `solution export`.", "role.schema.json"),
         ["choice"] = new AssetType(typeof(IReadOnlyList<GlobalChoiceDefinition>), "D365 Architect global choice list",
             $"Declarative YAML shape for a list of Dynamics global choices, produced by `d365architect choice export`. {RoundTripContract}", "choice.schema.json"),
+        ["ribbon"] = new AssetType(typeof(RibbonDefinition), "D365 Architect ribbon definition",
+            "Declarative YAML shape for one table's own classic ribbon customisations (form, home grid and subgrid ribbons): new buttons and groups, hidden and modified controls, commands and rules, with a raw XML passthrough for anything not modelled. Only what the table's own diff holds is written; import merges this file into the live diff and keeps anything it doesn't mention unless --allow-removals. Produced by `d365architect ribbon export`.", "ribbon.schema.json"),
     };
 
     public sealed class Settings : CommandSettings
     {
         [CommandOption("-f|--for <ASSET_TYPE>")]
-        [Description("Which asset type's YAML shape to generate a schema for: 'table', 'view', 'form', 'choice', 'security' or 'role'.")]
+        [Description("Which asset type's YAML shape to generate a schema for: 'table', 'view', 'form', 'choice', 'security', 'role' or 'ribbon'.")]
         public string For { get; init; } = "table";
 
         [CommandOption("-o|--output <PATH>")]
@@ -69,7 +71,7 @@ public sealed class ExportSchemaCommand : Command<ExportSchemaCommand.Settings>
     {
         if (!AssetTypes.TryGetValue(settings.For, out var assetType))
         {
-            ErrorConsole.Print($"Unknown asset type '{settings.For}'. Expected 'table', 'view', 'form', 'choice', 'security' or 'role'.");
+            ErrorConsole.Print($"Unknown asset type '{settings.For}'. Expected 'table', 'view', 'form', 'choice', 'security', 'role' or 'ribbon'.");
             return 1;
         }
 

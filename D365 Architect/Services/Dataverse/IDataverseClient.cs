@@ -652,4 +652,77 @@ public interface IDataverseClient
     /// A privilege several tables share (the activity tables' <c>prvCreateActivity</c>) resolves to the same id from each of them.
     /// </summary>
     Task<IReadOnlyList<ResolvedPrivilege?>> ResolvePrivilegesAsync(Uri environmentUrl, string accessToken, IReadOnlyList<PrivilegeIdentity> privileges, CancellationToken cancellationToken);
+
+    // ---- Ribbons (see docs/ribbon-design.md, "Dataverse read/write") ----
+
+    /// <summary>
+    /// <c>RetrieveEntityRibbon</c> for one table and one <c>RibbonLocationFilters</c> member
+    /// (<paramref name="locationFilter"/>: "Form", "HomepageGrid", "SubGrid" or "All"), returning
+    /// <c>CompressedEntityXml</c> base64-decoded but still compressed (see
+    /// <see cref="Conversion.EffectiveRibbonParser.Decompress"/>). Parameters per
+    /// https://learn.microsoft.com/power-apps/developer/data-platform/webapi/reference/retrieveentityribbon
+    /// and https://learn.microsoft.com/power-apps/developer/data-platform/webapi/reference/ribbonlocationfilters .
+    /// The enum is passed inline as the OData literal <c>Microsoft.Dynamics.CRM.RibbonLocationFilters'Form'</c>, the
+    /// form that worked live (a bare number is a 400; docs/ribbon-design.md open question 3).
+    /// </summary>
+    Task<byte[]> RetrieveEntityRibbonAsync(Uri environmentUrl, string accessToken, string entityLogicalName, string locationFilter, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Starts ribbon metadata regeneration for the whole environment: the unbound action
+    /// <c>RegenerateRibbonMetadataForAllEntities</c>, posted with an empty JSON body. It is the call Command Checker's
+    /// "Regenerate ribbon metadata" button makes (captured from its request; not in Microsoft's public docs). It takes no
+    /// parameters and returns no operation id; the regeneration runs on in the background for several minutes.
+    /// Throws on an HTTP failure.
+    /// </summary>
+    Task RegenerateRibbonMetadataAsync(Uri environmentUrl, string accessToken, CancellationToken cancellationToken);
+
+    /// <summary>The table's SchemaName and MetadataId (<c>EntityDefinitions(LogicalName='...')?$select=LogicalName,SchemaName,MetadataId</c>), or null on 404.</summary>
+    Task<EntitySolutionIdentity?> TryGetEntitySolutionIdentityAsync(Uri environmentUrl, string accessToken, string entityLogicalName, CancellationToken cancellationToken);
+
+    /// <summary>The publisher of the solution with this unique name (<c>solutions?$filter=uniquename eq '...'&amp;$expand=publisherid(...)</c>), or null when there is no such solution.</summary>
+    Task<PublisherIdentity?> TryGetSolutionPublisherAsync(Uri environmentUrl, string accessToken, string solutionUniqueName, CancellationToken cancellationToken);
+
+    /// <summary>Creates an unmanaged solution (<c>POST solutions</c> with uniquename, friendlyname, version, publisherid@odata.bind); returns its id from OData-EntityId.</summary>
+    Task<Guid> CreateSolutionAsync(Uri environmentUrl, string accessToken, string uniqueName, string friendlyName, Guid publisherId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Deletes an unmanaged solution (<c>DELETE solutions(id)</c>); 404 is fine. Deleting an unmanaged solution removes only the
+    /// container: "All the unmanaged customizations remain in effect and belong to the default solution"
+    /// (https://learn.microsoft.com/power-platform/alm/solution-concepts-alm ).
+    /// </summary>
+    Task DeleteSolutionAsync(Uri environmentUrl, string accessToken, Guid solutionId, CancellationToken cancellationToken);
+
+    /// <summary>The id of the solution with this unique name, or null.</summary>
+    Task<Guid?> TryGetSolutionIdAsync(Uri environmentUrl, string accessToken, string solutionUniqueName, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// <c>AddSolutionComponent</c> (https://learn.microsoft.com/power-apps/developer/data-platform/webapi/reference/addsolutioncomponent ).
+    /// For a table, <paramref name="componentId"/> is its MetadataId and <paramref name="componentType"/> 1.
+    /// </summary>
+    Task AddSolutionComponentAsync(Uri environmentUrl, string accessToken, Guid componentId, int componentType, string solutionUniqueName, bool addRequiredComponents, bool doNotIncludeSubcomponents, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// <c>ExportSolution</c> (https://learn.microsoft.com/power-apps/developer/data-platform/webapi/reference/exportsolution ),
+    /// returning <c>ExportSolutionFile</c> base64-decoded: the solution zip.
+    /// </summary>
+    Task<byte[]> ExportSolutionAsync(Uri environmentUrl, string accessToken, string solutionUniqueName, bool managed, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// <c>ImportSolution</c> (https://learn.microsoft.com/power-apps/developer/data-platform/webapi/reference/importsolution )
+    /// with CustomizationFile, ImportJobId, OverwriteUnmanagedCustomizations and PublishWorkflows false. Uses the long
+    /// transaction timeout, not the ordinary request timeout. Throws on an HTTP failure.
+    /// </summary>
+    Task ImportSolutionAsync(Uri environmentUrl, string accessToken, byte[] solutionZip, Guid importJobId, bool overwriteUnmanagedCustomizations, CancellationToken cancellationToken);
+
+    /// <summary>The <c>data</c> column of <c>importjobs(id)</c>, or null when there is no such job.</summary>
+    Task<string?> TryGetImportJobDataAsync(Uri environmentUrl, string accessToken, Guid importJobId, CancellationToken cancellationToken);
+
+    /// <summary>The <c>completedon</c> column of <c>importjobs(id)</c>, or null when there is no such job.</summary>
+    Task<ImportJobStatus?> TryGetImportJobStatusAsync(Uri environmentUrl, string accessToken, Guid importJobId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Whether the table is a component (type 1) of the solution, and its rootcomponentbehavior: the same
+    /// <c>solutioncomponents</c> query as <see cref="IsSolutionEntityIncludingSubcomponentsAsync"/>, keeping the raw value.
+    /// </summary>
+    Task<SolutionEntityMembership> GetSolutionEntityMembershipAsync(Uri environmentUrl, string accessToken, string solutionUniqueName, string entityLogicalName, CancellationToken cancellationToken);
 }
