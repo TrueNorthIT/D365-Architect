@@ -68,9 +68,9 @@ public sealed class CommandLineHostTests
         return app;
     }
 
-    // REQ-18: without PropagateExceptions, Spectre.Console.Cli answers a cancelled token with its own exit code (130 by default) and says nothing. CommandLineHost
-    // sets that code to 1, the code of any command that didn't finish, and prints the "Cancelled" line.
-    // Code path: CommandLineHost.RunAsync (config.CancellationExitCode).
+    // REQ-18: without PropagateExceptions, Spectre.Console.Cli answers a cancelled token with its own exit code (130) and says nothing. When an intercepted Ctrl+C
+    // cancelled the run, CommandLineHost returns 1, the code of any command that didn't finish, in its place and prints the "Cancelled." line.
+    // Code path: CommandLineHost.RunAsync (its own token cancelled and a non-zero exit code -> CancelledExitCode).
     [Fact]
     [Trait("Requirement", "REQ-18")]
     public async Task RunAsync_ACommandEndedByAnInterrupt_EndsCancelledWithExitCode1WithoutPropagateExceptions()
