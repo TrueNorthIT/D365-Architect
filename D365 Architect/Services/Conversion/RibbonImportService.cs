@@ -1,5 +1,4 @@
 using System.Xml.Linq;
-using D365Architect.Infrastructure;
 using D365Architect.Services.Conversion.Models;
 using D365Architect.Services.Dataverse;
 
@@ -11,12 +10,10 @@ namespace D365Architect.Services.Conversion;
 /// and, with <c>--solution</c>, checks the table's membership; apply writes the merged diff and makes
 /// the table part of the solution when it is absent; publish publishes the table and reads its diff
 /// back, because Dataverse accepts a schema-invalid diff with a success and applies nothing
-/// (<c>docs/ribbon-design.md</c>, "Table diff (write)"). Apply and publish each hold <paramref name="interruptWindow"/> open
-/// from start to end, so the first Ctrl+C during the write, the rollback, the <c>--solution</c> step, the publish or the read-back
-/// cancels the token instead of ending the process ("Rollback"); the preview runs outside it. Null (tests that don't press
-/// Ctrl+C) opens no window.
+/// (<c>docs/ribbon-design.md</c>, "Table diff (write)"). A cancellation during apply or publish (the first Ctrl+C in the
+/// interrupt window <c>ImportRibbonCommand</c> holds open from the write to the end of the publish) is handled as "Rollback" says.
 /// </summary>
-public sealed class RibbonImportService(IRibbonSolutionGateway gateway, IRibbonDiffMerger merger, IDataverseClient dataverseClient, IRibbonWarningReporter warnings, IInterruptWindow? interruptWindow = null) : IRibbonImportService
+public sealed class RibbonImportService(IRibbonSolutionGateway gateway, IRibbonDiffMerger merger, IDataverseClient dataverseClient, IRibbonWarningReporter warnings) : IRibbonImportService
 {
     /// <summary>As the options-taking overload with no solution and no removals: <c>ribbon import</c> always passes its options.</summary>
     public Task<RibbonImportPreview> PreviewAsync(Uri environmentUrl, string accessToken, RibbonDefinition input, CancellationToken cancellationToken) =>
@@ -88,8 +85,6 @@ public sealed class RibbonImportService(IRibbonSolutionGateway gateway, IRibbonD
             throw new InvalidOperationException($"The ribbon import for '{preview.Live.Table.LogicalName}' has {preview.Merge.Errors.Count} error(s) and can't be applied.");
         }
 
-        using var window = interruptWindow?.Open();
-
         // Cancelled before anything is sent: nothing was written, so there is nothing to reset and no import job to wait for.
         // The gateway checks again once the package is built (RibbonImportNotSentException), which passes through for the same reason.
         cancellationToken.ThrowIfCancellationRequested();
@@ -143,11 +138,12 @@ public sealed class RibbonImportService(IRibbonSolutionGateway gateway, IRibbonD
 
     public async Task PublishAsync(Uri environmentUrl, string accessToken, RibbonImportPreview preview, CancellationToken cancellationToken)
     {
-        using var window = interruptWindow?.Open();
         var table = preview.Live.Table.LogicalName;
         XElement readBackDiff;
         try
         {
+            // Ctrl+C after the write but before the publish: the publish isn't sent, and the ribbon stays written but unpublished.
+            cancellationToken.ThrowIfCancellationRequested();
             await dataverseClient.PublishEntityAsync(environmentUrl, accessToken, table, cancellationToken);
 
             // The read-back: the only check that catches an import Dataverse reported as a success but ignored (live, open question 4).

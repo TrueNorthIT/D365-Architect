@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using D365Architect.Infrastructure;
 using D365Architect.Services.Conversion;
 using D365Architect.Services.Conversion.Models;
 using D365Architect.Services.Dataverse;
@@ -30,8 +31,13 @@ namespace D365Architect.Commands.Ribbon;
 /// the form's command bar can be slow to show the change and what to do when it stays stale.
 /// The shared flow is <see cref="ImportRunner"/>'s. Ribbons are not part of <c>solution export</c> or
 /// <c>solution import</c>: each table's ribbon is exported and imported with the <c>ribbon</c> commands.
+///
+/// The command holds <paramref name="interruptWindow"/> open from the start of the write to the end of the publish
+/// and read-back (<see cref="ImportWindow"/>), so the first Ctrl+C anywhere in that stretch, between the write and the
+/// publish included, cancels the token instead of ending the process (<c>docs/ribbon-design.md</c>, "Rollback").
+/// The preview and the prompt run outside it.
 /// </summary>
-public sealed class ImportRibbonCommand(IRibbonImportService ribbonImportService, ImportRunner importRunner)
+public sealed class ImportRibbonCommand(IRibbonImportService ribbonImportService, ImportRunner importRunner, IInterruptWindow interruptWindow)
     : AsyncCommand<ImportRibbonCommand.Settings>
 {
     public sealed class Settings : PublishableImportSettings
@@ -48,8 +54,11 @@ public sealed class ImportRibbonCommand(IRibbonImportService ribbonImportService
     protected override Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken) =>
         RunAsync(settings, cancellationToken);
 
-    public Task<int> RunAsync(Settings settings, CancellationToken cancellationToken) =>
-        importRunner.RunAsync(settings, new OptionsAwareImport(ribbonImportService, OptionsOf(settings)), BuildSpec(settings), cancellationToken);
+    public async Task<int> RunAsync(Settings settings, CancellationToken cancellationToken)
+    {
+        using var importWindow = new ImportWindow(interruptWindow);
+        return await importRunner.RunAsync(settings, new OptionsAwareImport(ribbonImportService, OptionsOf(settings)), BuildSpec(settings, importWindow), cancellationToken);
+    }
 
     /// <summary>Printed after a ribbon is published: the published ribbon is right at once, but the form's command bar can take a while to show it.</summary>
     private static void PrintPublishReminder() =>
@@ -57,7 +66,7 @@ public sealed class ImportRibbonCommand(IRibbonImportService ribbonImportService
 
     private static RibbonImportOptions OptionsOf(Settings settings) => new(settings.Solution, settings.AllowRemovals);
 
-    private ImportFlowSpec<Settings, RibbonDefinition, RibbonImportPreview> BuildSpec(Settings settings) => new()
+    private ImportFlowSpec<Settings, RibbonDefinition, RibbonImportPreview> BuildSpec(Settings settings, ImportWindow importWindow) => new()
     {
         ReadInputAsync = ReadFileAsync,
 
@@ -79,7 +88,24 @@ public sealed class ImportRibbonCommand(IRibbonImportService ribbonImportService
 
         ApplyStatusMessage = "Importing the ribbon through a temporary solution...",
 
-        ApplyAsync = (auth, preview, cancellationToken) => ribbonImportService.ApplyAsync(auth.EnvironmentUrl, auth.AccessToken, preview, cancellationToken),
+        ApplyAsync = async (auth, preview, cancellationToken) =>
+        {
+            importWindow.Open();
+            var publishFollows = false;
+            try
+            {
+                await ribbonImportService.ApplyAsync(auth.EnvironmentUrl, auth.AccessToken, preview, cancellationToken);
+                publishFollows = !settings.NoPublish;
+            }
+            finally
+            {
+                // Held open for the publish when one follows; otherwise the import's window ends with the write, failed or not.
+                if (!publishFollows)
+                {
+                    importWindow.Dispose();
+                }
+            }
+        },
 
         PrintSuccess = (ribbon, preview) =>
         {
@@ -90,7 +116,17 @@ public sealed class ImportRibbonCommand(IRibbonImportService ribbonImportService
             }
         },
 
-        PublishAsync = (auth, preview, cancellationToken) => ribbonImportService.PublishAsync(auth.EnvironmentUrl, auth.AccessToken, preview, cancellationToken),
+        PublishAsync = async (auth, preview, cancellationToken) =>
+        {
+            try
+            {
+                await ribbonImportService.PublishAsync(auth.EnvironmentUrl, auth.AccessToken, preview, cancellationToken);
+            }
+            finally
+            {
+                importWindow.Dispose();
+            }
+        },
 
         PublishTarget = preview => preview.Live.Table.LogicalName,
 
@@ -179,6 +215,24 @@ public sealed class ImportRibbonCommand(IRibbonImportService ribbonImportService
         return kept.Count == 0
             ? null
             : $"{kept.Count} live fragment(s) not in the file were kept: {string.Join(", ", kept).EscapeMarkup()}. Pass --allow-removals to remove them.";
+    }
+
+    /// <summary>
+    /// The interrupt window of one import: <see cref="Open"/> opens it when the write starts, and it stays open until it is disposed, which the
+    /// command does when the publish ends, when the write fails or ends with no publish to follow (<c>--no-publish</c>), and when the command
+    /// returns, so it never outlives the command. It is never opened when nothing is written (<c>--whatif</c>, a declined prompt, a failed preview).
+    /// </summary>
+    private sealed class ImportWindow(IInterruptWindow interruptWindow) : IDisposable
+    {
+        private IDisposable? _openWindow;
+
+        public void Open() => _openWindow ??= interruptWindow.Open();
+
+        public void Dispose()
+        {
+            _openWindow?.Dispose();
+            _openWindow = null;
+        }
     }
 
     /// <summary>Passes the command's options to the preview, which the shared import runner doesn't know about.</summary>

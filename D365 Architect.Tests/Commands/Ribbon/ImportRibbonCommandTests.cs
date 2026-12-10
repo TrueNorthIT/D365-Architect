@@ -471,7 +471,7 @@ public sealed class ImportRibbonCommandTests : IDisposable
     }
 
     // docs/ribbon-design.md "Rollback": Ctrl+C during the write is a cancellation the command handles. The interrupt (what Program.cs's ConsoleInterruptSignal raises on
-    // the first Ctrl+C inside the interrupt window the write holds open) cancels the token the command tree is given, through CommandLineHost; the write stops, the reset runs on a token of its own, nothing is
+    // the first Ctrl+C inside the interrupt window the import holds open from its write) cancels the token the command tree is given, through CommandLineHost; the write stops, the reset runs on a token of its own, nothing is
     // published, and the command ends with a "Cancelled" line and exit code 1 instead of an unhandled OperationCanceledException.
     // Code path: CommandLineHost.RunAsync -> ImportRibbonCommand -> ImportRunner -> RibbonImportService.ApplyAsync (catch, reset) -> CommandLineHost (the ending).
     [Fact]
@@ -480,12 +480,14 @@ public sealed class ImportRibbonCommandTests : IDisposable
     {
         using var console = new ConsoleHarness();
         var interrupt = new ManualInterruptSignal();
+        var openAtWrite = new List<bool>();
         var (host, gateway) = Create(fakeGateway =>
         {
             fakeGateway.LiveDiff = LiveDiffBasic();
             fakeGateway.EffectiveIncludesLiveDiff = true;
             fakeGateway.OnWriteStarted = attempt =>
             {
+                openAtWrite.Add(interrupt.Window.IsOpen);
                 if (attempt == 1)
                 {
                     interrupt.Raise();
@@ -505,6 +507,8 @@ public sealed class ImportRibbonCommandTests : IDisposable
         Expect.True(XNode.DeepEquals(gateway.WriteAttempts[1].Diff, LiveDiffBasic()), "REQ-18: the reset writes exactly the diff the table had before the import.");
         Expect.Contains("Nothing was published", console.Output, $"REQ-18: the reset's warning is printed. Output: <{console.Output}>");
         PublishAssertions.NothingPublished(host.Client, "REQ-18: nothing is published after Ctrl+C.");
+        Expect.Sequence([true, true], openAtWrite, "REQ-18: the cancelled write and the reset both run inside the window, so a second Ctrl+C during the reset ends the process.");
+        Expect.True(!interrupt.Window.IsOpen, "REQ-18: the window is closed once the cancelled import has been reset.");
     }
 
     // The same through the real gateway: Ctrl+C while ImportSolution is running. The temporary solution the import created is deleted (on its own token, so after
@@ -595,6 +599,7 @@ public sealed class ImportRibbonCommandTests : IDisposable
         Expect.Contains("was written but may not be published", output, $"REQ-18: the output says the ribbon was written and may not be published. Output: <{console.Output}>");
         Expect.Contains("Cancelled", output, $"REQ-18: the command says it was cancelled. Output: <{console.Output}>");
         Expect.Equal(1, gateway.WriteAttempts.Count, $"REQ-18: the write worked, so it is not reset. Output: <{console.Output}>");
+        Expect.True(!interrupt.Window.IsOpen, "REQ-18: the window is closed when the publish is cancelled.");
     }
 
     // REQ-18: one interrupt window covers the import from the start of the write to the end of the publish and read-back, including the stretch between them, where
@@ -668,6 +673,91 @@ public sealed class ImportRibbonCommandTests : IDisposable
         Expect.Equal(1, interrupt.PressesThatEndTheProcess, $"REQ-18 ({ending}): Ctrl+C at '{lastLine}' is left to end the process. Output: <{console.Output}>");
         Expect.Equal(0, interrupt.InterceptedPresses, $"REQ-18 ({ending}): it is not intercepted. Output: <{console.Output}>");
         Expect.True(!interrupt.Window.IsOpen, $"REQ-18 ({ending}): no window is left open. Output: <{console.Output}>");
+    }
+
+    // REQ-18: the window is open for exactly the write, the --solution step, the publish and the read-back (and between them), and closed for the preview's reads.
+    // Code path: ImportRibbonCommand (ImportWindow opened by ApplyAsync, closed by PublishAsync) around RibbonImportService.ApplyAsync and PublishAsync.
+    [Fact]
+    [Trait("Requirement", "REQ-18")]
+    public async Task RibbonImport_HoldsTheInterruptWindowOpenFromTheWriteToTheReadBackButNotForThePreview()
+    {
+        using var console = new ConsoleHarness();
+        var interrupt = new ManualInterruptSignal();
+        var steps = new List<string>();
+        var (host, gateway) = Create(fakeGateway =>
+        {
+            fakeGateway.LiveDiff = LiveDiffBasic();
+            fakeGateway.EffectiveIncludesLiveDiff = true;
+            fakeGateway.Membership = new SolutionEntityMembership(false, null);
+            fakeGateway.OnRead = () => steps.Add($"read:{interrupt.Window.IsOpen}");
+            fakeGateway.Effective = location =>
+            {
+                steps.Add($"effective:{interrupt.Window.IsOpen}");
+                return Effective(location, liveDiffApplied: true);
+            };
+            fakeGateway.OnWriteStarted = _ => steps.Add($"write:{interrupt.Window.IsOpen}");
+            fakeGateway.OnEnsureTableRibbonInSolution = () => steps.Add($"solution:{interrupt.Window.IsOpen}");
+        });
+        host.Client.OnPublishEntity = _ => steps.Add($"publish:{interrupt.Window.IsOpen}");
+
+        var exitCode = await host.RunAsync(console, interrupt, "ribbon", "import", "--input", WriteYaml(ExtendOnly()), "--solution", "qadsolution", "--yes");
+
+        Expect.Equal(0, exitCode, $"the import succeeds. Output: <{console.Output}>");
+        Expect.Equal("read:False", steps[0], $"REQ-18: the preview's read runs outside the window, so Ctrl+C there ends the process. Steps: <{string.Join(", ", steps)}>.");
+        Expect.True(steps.Where(step => step.StartsWith("effective:", StringComparison.Ordinal)).All(step => step == "effective:False"), $"REQ-18: so do the preview's effective ribbon reads. Steps: <{string.Join(", ", steps)}>.");
+        Expect.Sequence(["write:True", "solution:True", "publish:True", "read:True"], steps.SkipWhile(step => !step.StartsWith("write:", StringComparison.Ordinal)).ToList(),
+            "REQ-18: the write, the --solution step, the publish and the read-back all run inside the window.");
+        Expect.Equal(1, gateway.Written.Count, "the write went through.");
+        Expect.True(!interrupt.Window.IsOpen, "REQ-18: the window is closed once the import has succeeded.");
+    }
+
+    // REQ-18: a failed write is reset inside the window too, so a second Ctrl+C during the reset ends the process; the window is closed once the import has failed.
+    // Code path: RibbonImportService.ApplyAsync (catch -> ResetUnpublishedLayerAsync) inside ImportRibbonCommand's window, closed by ApplyAsync's finally.
+    [Fact]
+    [Trait("Requirement", "REQ-18")]
+    public async Task RibbonImport_WhenTheWriteFails_HoldsTheWindowOpenForTheResetAndClosesIt()
+    {
+        using var console = new ConsoleHarness();
+        var interrupt = new ManualInterruptSignal();
+        var openAtWrite = new List<bool>();
+        var (host, gateway) = Create(fakeGateway =>
+        {
+            fakeGateway.LiveDiff = LiveDiffBasic();
+            fakeGateway.EffectiveIncludesLiveDiff = true;
+            fakeGateway.FirstWriteFailure = new RibbonImportFailedException("rejected");
+            fakeGateway.OnWriteStarted = _ => openAtWrite.Add(interrupt.Window.IsOpen);
+        });
+
+        var exitCode = await host.RunAsync(console, interrupt, "ribbon", "import", "--input", WriteYaml(ExtendOnly()), "--yes");
+
+        Expect.Equal(1, exitCode, $"the failed import fails the command. Output: <{console.Output}>");
+        Expect.Equal(2, gateway.WriteAttempts.Count, "the failed write is followed by the reset.");
+        Expect.Sequence([true, true], openAtWrite, "REQ-18: the write and the reset both run inside the window.");
+        Expect.True(!interrupt.Window.IsOpen, "REQ-18: the window is closed once the import has failed.");
+    }
+
+    // REQ-18: a read-back that finds the import ignored fails inside the window, and the window is closed afterwards.
+    // Code path: RibbonImportService.PublishAsync (the read-back throws) inside ImportRibbonCommand's window, closed by PublishAsync's finally.
+    [Fact]
+    [Trait("Requirement", "REQ-18")]
+    public async Task RibbonImport_WhenTheReadBackFails_RunsItInsideTheWindowAndClosesIt()
+    {
+        using var console = new ConsoleHarness();
+        var interrupt = new ManualInterruptSignal();
+        var openAtRead = new List<bool>();
+        var (host, _) = Create(fakeGateway =>
+        {
+            fakeGateway.LiveDiff = LiveDiffBasic();
+            fakeGateway.EffectiveIncludesLiveDiff = true;
+            fakeGateway.WritesAreIgnored = true;
+            fakeGateway.OnRead = () => openAtRead.Add(interrupt.Window.IsOpen);
+        });
+
+        var exitCode = await host.RunAsync(console, interrupt, "ribbon", "import", "--input", WriteYaml(ExtendOnly()), "--yes");
+
+        Expect.Equal(1, exitCode, $"an ignored import fails the command. Output: <{console.Output}>");
+        Expect.Sequence([false, true], openAtRead, "REQ-18: the preview's read runs outside the window and the read-back inside it.");
+        Expect.True(!interrupt.Window.IsOpen, "REQ-18: the window is closed when the read-back fails.");
     }
 
     // REQ-19 with REQ-18: Ctrl+C while the table is being made part of the --solution solution, after the write. The ribbon was written and is not rolled back; the output
