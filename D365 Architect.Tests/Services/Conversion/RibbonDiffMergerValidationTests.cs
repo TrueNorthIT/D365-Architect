@@ -550,6 +550,61 @@ public sealed class RibbonDiffMergerValidationTests
             $"REQ-17 ({entryKind}): and doesn't say it is hidden, since the hide is on the form ribbon. Errors at that path: <{Describe(atPath)}>.");
     }
 
+    // REQ-17: the same for an anchor the live diff added to a form group it hides: named from the home grid ribbon, the group being hidden says nothing about the home grid
+    // (the hide is on the form ribbon), so the refusal is the home grid's "not found" (error 3), not "is in group ..., which is hidden".
+    // Code path: RibbonDiffBuilder.RibbonScope.AnchorNotFoundMessage (the anchor's group in the live diff is hidden only when that group is on this ribbon).
+    [Fact]
+    [Trait("Requirement", "REQ-17")]
+    public void Merge_AHomeGridButtonPlacedAgainstAControlTheTableAddedToAFormGroupItHides_IsRefusedAsNotFoundOnTheHomeGridNotAsHidden()
+    {
+        const string Sample = "tn.tn_example.Form.InSave";
+        const string HomeGridButton = "tn.tn_example.HomepageGrid.Extend";
+        var live = EmptyDiff();
+        live.Element("CustomActions")!.Add(
+            new XElement("CustomAction", new XAttribute("Id", $"{Sample}.CustomAction"), new XAttribute("Location", SaveControlsLocation), new XAttribute("Sequence", "70"),
+                new XElement("CommandUIDefinition", new XElement("Button", new XAttribute("Id", Sample), new XAttribute("Command", "Mscrm.SavePrimary"), new XAttribute("Sequence", "70"),
+                    new XAttribute("LabelText", "In save"), new XAttribute("TemplateAlias", "o2")))),
+            new XElement("HideCustomAction", new XAttribute("HideActionId", $"{SaveGroup}.Hide"), new XAttribute("Location", SaveGroup)));
+        var homeGrid = new RibbonLocationDefinition { Ribbon = RibbonLocations.HomeGrid, Buttons = [Button(id: HomeGridButton, after: Sample)] };
+        var path = $"ribbons[{RibbonLocations.HomeGrid}].buttons[{HomeGridButton}].after";
+
+        var errors = Merge(Definition(homeGrid), live, effectives: AllEffectivesAfter(live)).Errors;
+
+        var atPath = errors.Where(error => error.Path.Contains(path, StringComparison.Ordinal)).ToList();
+        Expect.True(atPath.Count > 0, $"REQ-17: the home grid button placed after {Sample} is refused. Errors: <{Describe(errors)}>.");
+        Expect.True(atPath.All(error => error.Message.Contains(Sample, StringComparison.Ordinal) && error.Message.Contains("not found on the homeGrid ribbon", StringComparison.Ordinal)),
+            $"REQ-17: the refusal says {Sample} isn't on the home grid ribbon. Errors at that path: <{Describe(atPath)}>.");
+        Expect.True(atPath.All(error => !error.Message.Contains("hidden", StringComparison.OrdinalIgnoreCase)),
+            $"REQ-17: and doesn't say its group is hidden, since that hide is on the form ribbon. Errors at that path: <{Describe(atPath)}>.");
+    }
+
+    // REQ-17: an entry placed after another entry of the file whose own placement failed can't be placed either, but the anchor is there (in the file, and for a modify
+    // on the ribbon too), so "not found" would be wrong. The follow-on error says it depends on the anchor's failed placement, and the anchor's own error is still listed.
+    // Code path: RibbonDiffBuilder.RibbonScope.Place (FindAnchor resolving an anchor that is another entry of the file, whose placement failed).
+    [Theory]
+    [Trait("Requirement", "REQ-17")]
+    [InlineData("button")]
+    [InlineData("modify")]
+    public void Merge_AButtonPlacedAfterAnEntryWhosePlacementFailed_SaysItDependsOnThatEntryNotThatItIsNotFound(string anchorEntry)
+    {
+        const string Second = "tn.tn_example.Form.Second";
+        var anchorId = anchorEntry == "button" ? Extend : Assign;
+        var yaml = anchorEntry == "button"
+            ? Definition(Form(buttons: [Button(id: Extend, after: "Mscrm.Nonexistent"), Button(id: Second, after: Extend)]))
+            : Definition(Form(buttons: [Button(id: Second, after: Assign)], modify: [new RibbonElementChange { Id = Assign, After = "Mscrm.Nonexistent" }]));
+
+        var errors = ErrorsOf(yaml);
+
+        var anchorPath = anchorEntry == "button" ? $"buttons[{Extend}].after" : $"modify[{Assign}].after";
+        AssertError(errors, $"3 the {anchorEntry} anchor's own error", anchorPath, "Mscrm.Nonexistent");
+        var followOn = errors.Where(error => error.Path.Contains($"buttons[{Second}].after", StringComparison.Ordinal)).ToList();
+        Expect.True(followOn.Count > 0, $"REQ-17 ({anchorEntry}): the button placed after {anchorId} can't be placed either. Errors: <{Describe(errors)}>.");
+        Expect.True(followOn.All(error => error.Message.Contains(anchorId, StringComparison.Ordinal) && error.Message.Contains("its own error", StringComparison.Ordinal)),
+            $"REQ-17 ({anchorEntry}): the follow-on error names {anchorId} and points at that entry's own error. Errors at that path: <{Describe(followOn)}>.");
+        Expect.True(followOn.All(error => !error.Message.Contains("not found", StringComparison.OrdinalIgnoreCase)),
+            $"REQ-17 ({anchorEntry}): and doesn't say {anchorId} is not found, since it is there. Errors at that path: <{Describe(followOn)}>.");
+    }
+
     // REQ-17: "All are collected, and the import is refused with every reason listed."
     [Fact]
     [Trait("Requirement", "REQ-17")]

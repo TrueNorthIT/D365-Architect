@@ -156,6 +156,7 @@ public sealed class RibbonSolutionGatewayTests
         client.DeleteSolutionCalls.Clear();
         client.AddSolutionComponentCalls.Clear();
         client.ExportSolutionCalls.Clear();
+        client.SolutionIdLookups.Clear();
         return (client, live);
     }
 
@@ -221,6 +222,7 @@ public sealed class RibbonSolutionGatewayTests
         Expect.Empty(client.ImportSolutionCalls, $"REQ-18: nothing is sent once the token is cancelled. Calls: <{string.Join(", ", client.SolutionCallLog)}>.");
         Expect.Equal(0, jobDataReads, "REQ-18: no import was started, so no job is read.");
         Expect.Empty(client.SolutionCallLog, $"REQ-18: and there is no temporary solution to delete. Calls: <{string.Join(", ", client.SolutionCallLog)}>.");
+        Expect.Empty(client.SolutionIdLookups, $"REQ-18: not even looked up: the clean-up after an import runs only once an import was sent. Lookups: <{string.Join(", ", client.SolutionIdLookups)}>.");
     }
 
     // The write never publishes: that is the import service's separate step.

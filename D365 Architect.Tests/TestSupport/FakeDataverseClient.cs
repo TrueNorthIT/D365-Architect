@@ -648,6 +648,10 @@ public sealed class FakeDataverseClient : IDataverseClient
 
     /// <summary>When set, <see cref="TryGetSolutionIdAsync"/> throws this instead of answering.</summary>
     public Exception? SolutionIdLookupFailure { get; set; }
+
+    /// <summary>Every <see cref="TryGetSolutionIdAsync"/> call (the lookup before a temporary solution is deleted), by unique name.</summary>
+    public List<string> SolutionIdLookups { get; } = [];
+
     public List<(Guid ComponentId, int ComponentType, string SolutionUniqueName, bool AddRequiredComponents, bool DoNotIncludeSubcomponents)> AddSolutionComponentCalls { get; } = [];
 
     /// <summary>Answers <see cref="ExportSolutionAsync"/>: (solution unique name, managed) -> the solution zip.</summary>
@@ -734,10 +738,13 @@ public sealed class FakeDataverseClient : IDataverseClient
         return Task.CompletedTask;
     }
 
-    public Task<Guid?> TryGetSolutionIdAsync(Uri environmentUrl, string accessToken, string solutionUniqueName, CancellationToken cancellationToken) =>
-        SolutionIdLookupFailure is not null
+    public Task<Guid?> TryGetSolutionIdAsync(Uri environmentUrl, string accessToken, string solutionUniqueName, CancellationToken cancellationToken)
+    {
+        SolutionIdLookups.Add(solutionUniqueName);
+        return SolutionIdLookupFailure is not null
             ? Task.FromException<Guid?>(SolutionIdLookupFailure)
             : Task.FromResult(CreatedSolutions.TryGetValue(solutionUniqueName, out var id) ? (Guid?)id : null);
+    }
 
     public Task AddSolutionComponentAsync(Uri environmentUrl, string accessToken, Guid componentId, int componentType, string solutionUniqueName, bool addRequiredComponents, bool doNotIncludeSubcomponents, CancellationToken cancellationToken)
     {
