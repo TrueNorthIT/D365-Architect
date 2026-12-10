@@ -48,7 +48,7 @@ public sealed class RibbonSolutionGateway(IDataverseClient dataverseClient, IRib
 
         var exported = RibbonSolutionPackage.ReadTables(exportedZip).GetValueOrDefault(identity.SchemaName)
             ?? throw new InvalidDataException($"The export of '{temporaryName}' has no entry for table '{identity.LogicalName}' ({identity.SchemaName}).");
-        return new LiveTableRibbon(identity, exported.RibbonDiffXml, exported, exportedZip);
+        return new LiveTableRibbon(identity, exported.RibbonDiffXml, exportedZip);
     }
 
     public async Task<EffectiveRibbon> GetEffectiveRibbonAsync(Uri environmentUrl, string accessToken, string tableLogicalName, string location, CancellationToken cancellationToken)
@@ -59,7 +59,7 @@ public sealed class RibbonSolutionGateway(IDataverseClient dataverseClient, IRib
 
     public async Task WriteTableRibbonAsync(Uri environmentUrl, string accessToken, LiveTableRibbon table, XElement mergedDiff, Guid importJobId, CancellationToken cancellationToken)
     {
-        var package = RibbonSolutionPackage.BuildImportPackage(table.ExportedSolutionZip, new Dictionary<string, XElement>(StringComparer.Ordinal) { [table.Table.SchemaName] = mergedDiff });
+        var package = RibbonSolutionPackage.BuildImportPackage(table.ExportedSolutionZip, table.Table.SchemaName, mergedDiff);
         var temporaryName = RibbonSolutionPackage.SolutionUniqueNameOf(package);
 
         // The last point at which nothing has been sent: Ctrl+C while the package was built leaves no import to check or reset, and no temporary solution to delete.

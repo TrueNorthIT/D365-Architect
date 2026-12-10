@@ -8,7 +8,7 @@ namespace D365Architect.Tests.Services.Conversion;
 
 /// <summary>
 /// The pure zip handling of the ribbon write (<see cref="RibbonSolutionPackage"/>, <c>docs/ribbon-design.md</c>, "Table diff (read)" and "Table diff (write)"):
-/// REQ-18 read the table's own diff and <c>EntityInfo</c> out of an exported solution, build the package that writes a merged diff back (live: no <c>EntityInfo</c>, the
+/// REQ-18 read the table's own diff out of an exported solution, build the package that writes a merged diff back (live: no <c>EntityInfo</c>, the
 /// <c>&lt;Name&gt;</c> is the SchemaName, every other section emptied, <c>solution.xml</c> and <c>[Content_Types].xml</c> untouched), and read the import verdict
 /// (live: <c>succeeded</c> other than <c>success</c> or any <c>result="failure"</c> is a failure). Zips are built in memory by <see cref="RibbonFixtures.ExportedSolutionZip"/>;
 /// the job data are real ones from the spike.
@@ -36,10 +36,10 @@ public sealed class RibbonSolutionPackageTests
 
     // ---- ReadTables ----
 
-    // docs/ribbon-design.md "Table diff (read)" step 6: Entities/Entity[Name=SchemaName] gives the table's own RibbonDiffXml and EntityInfo.
+    // docs/ribbon-design.md "Table diff (read)" step 6: Entities/Entity[Name=SchemaName] gives the table's own RibbonDiffXml.
     [Fact]
     [Trait("Requirement", "REQ-18")]
-    public void ReadTables_ReturnsEachTableKeyedBySchemaNameWithItsDiffAndEntityInfo()
+    public void ReadTables_ReturnsEachTableKeyedBySchemaNameWithItsDiff()
     {
         var zip = ExportedSolutionZip("tn_ribbon_0000abcd", (SchemaName, LiveDiffBasic()), ("tn_Other", null));
 
@@ -48,7 +48,6 @@ public sealed class RibbonSolutionPackageTests
         Expect.Sequence(["tn_Example", "tn_Other"], tables.Keys.OrderBy(key => key, StringComparer.Ordinal).ToList(), "REQ-18: one entry per table, keyed by the exact SchemaName.");
         Expect.Equal(SchemaName, tables[SchemaName].SchemaName, "the record carries the SchemaName.");
         Expect.True(Equivalent(tables[SchemaName].RibbonDiffXml, LiveDiffBasic()), "REQ-18: the table's own diff, as exported.");
-        Expect.True(Equivalent(tables[SchemaName].EntityInfo, EntityInfo(SchemaName)), "REQ-18: the EntityInfo exactly as exported.");
     }
 
     [Fact]
@@ -79,7 +78,7 @@ public sealed class RibbonSolutionPackageTests
     private static (byte[] Exported, byte[] Package) Build(XElement mergedDiff)
     {
         var exported = ExportedSolutionZip("tn_ribbon_0000abcd", (SchemaName, LiveDiffBasic()));
-        return (exported, RibbonSolutionPackage.BuildImportPackage(exported, new Dictionary<string, XElement> { [SchemaName] = mergedDiff }));
+        return (exported, RibbonSolutionPackage.BuildImportPackage(exported, SchemaName, mergedDiff));
     }
 
     // "solution.xml and [Content_Types].xml from the export, unchanged": the import recreates the temporary solution under the name in solution.xml.
@@ -123,29 +122,16 @@ public sealed class RibbonSolutionPackageTests
         }
     }
 
-    // Several tables in one package: each keeps its own merged diff.
+    // Another table of the export is left out, so its ribbon is not touched.
     [Fact]
     [Trait("Requirement", "REQ-18")]
-    public void BuildImportPackage_SeveralTables_EachGetItsOwnMergedDiff()
+    public void BuildImportPackage_AnotherTableOfTheExport_IsLeftOutOfThePackage()
     {
         var exported = ExportedSolutionZip("tn_ribbon_0000abcd", (SchemaName, null), ("tn_Other", null));
 
-        var package = RibbonSolutionPackage.BuildImportPackage(exported, new Dictionary<string, XElement> { [SchemaName] = LiveDiffBasic(), ["tn_Other"] = LiveDiffFull() });
+        var package = RibbonSolutionPackage.BuildImportPackage(exported, SchemaName, LiveDiffBasic());
 
-        var entities = Customizations(package).Element("Entities")!.Elements("Entity").ToDictionary(entity => entity.Element("Name")!.Value, entity => entity.Element("RibbonDiffXml")!);
-        Expect.True(Equivalent(entities[SchemaName], LiveDiffBasic()) && Equivalent(entities["tn_Other"], LiveDiffFull()), "REQ-18: each table's own merged diff goes under its own name.");
-    }
-
-    // A table of the export that is not being written is left out, so its ribbon is not touched.
-    [Fact]
-    [Trait("Requirement", "REQ-18")]
-    public void BuildImportPackage_ATableWithNoMergedDiff_IsLeftOutOfThePackage()
-    {
-        var exported = ExportedSolutionZip("tn_ribbon_0000abcd", (SchemaName, null), ("tn_Other", null));
-
-        var package = RibbonSolutionPackage.BuildImportPackage(exported, new Dictionary<string, XElement> { [SchemaName] = LiveDiffBasic() });
-
-        Expect.Sequence([SchemaName], Customizations(package).Element("Entities")!.Elements("Entity").Select(entity => entity.Element("Name")!.Value).ToList(), "REQ-18: only the tables with a merged diff are written.");
+        Expect.Sequence([SchemaName], Customizations(package).Element("Entities")!.Elements("Entity").Select(entity => entity.Element("Name")!.Value).ToList(), "REQ-18: only the table being written is in the package.");
     }
 
     // The package is a readable solution zip with the same three parts.

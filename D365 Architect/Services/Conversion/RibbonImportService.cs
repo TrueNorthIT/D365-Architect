@@ -15,10 +15,6 @@ namespace D365Architect.Services.Conversion;
 /// </summary>
 public sealed class RibbonImportService(IRibbonSolutionGateway gateway, IRibbonDiffMerger merger, IDataverseClient dataverseClient, IRibbonWarningReporter warnings) : IRibbonImportService
 {
-    /// <summary>As the options-taking overload with no solution and no removals: <c>ribbon import</c> always passes its options.</summary>
-    public Task<RibbonImportPreview> PreviewAsync(Uri environmentUrl, string accessToken, RibbonDefinition input, CancellationToken cancellationToken) =>
-        PreviewAsync(environmentUrl, accessToken, input, new RibbonImportOptions(null, AllowRemovals: false), cancellationToken);
-
     public async Task<RibbonImportPreview> PreviewAsync(Uri environmentUrl, string accessToken, RibbonDefinition ribbon, RibbonImportOptions options, CancellationToken cancellationToken)
     {
         var live = await gateway.ReadTableRibbonAsync(environmentUrl, accessToken, ribbon.Table, cancellationToken);

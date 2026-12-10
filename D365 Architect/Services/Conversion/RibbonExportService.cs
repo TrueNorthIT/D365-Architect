@@ -17,11 +17,6 @@ public sealed class RibbonExportService(IRibbonSolutionGateway gateway, IRibbonD
     public async Task<RibbonDefinition?> ExportAsync(Uri environmentUrl, string accessToken, string tableLogicalName, CancellationToken cancellationToken)
     {
         var ribbonDiffXml = await ReadTableRibbonAsync(environmentUrl, accessToken, tableLogicalName, cancellationToken);
-        return await ToDefinitionAsync(environmentUrl, accessToken, tableLogicalName, ribbonDiffXml, cancellationToken);
-    }
-
-    private async Task<RibbonDefinition?> ToDefinitionAsync(Uri environmentUrl, string accessToken, string tableLogicalName, XElement ribbonDiffXml, CancellationToken cancellationToken)
-    {
         if (IsEmptyDiff(ribbonDiffXml))
         {
             return null;

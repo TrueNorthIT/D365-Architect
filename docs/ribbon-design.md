@@ -620,8 +620,8 @@ There is no Web API read for a table's `RibbonDiffXml`. Only a solution export c
    export is smaller (open question 1).
 5. [`ExportSolution`](https://learn.microsoft.com/power-apps/developer/data-platform/webapi/reference/exportsolution),
    unmanaged.
-6. Read `customizations.xml` `Entities/Entity[Name=SchemaName]`: its `RibbonDiffXml` and
-   `EntityInfo` (`RibbonSolutionPackage.ReadTables`).
+6. Read `customizations.xml` `Entities/Entity[Name=SchemaName]`: its `RibbonDiffXml`
+   (`RibbonSolutionPackage.ReadTables`).
 7. Delete the temporary solution in a `finally`. Deleting an unmanaged solution removes only
    the container
    ([solution-concepts-alm](https://learn.microsoft.com/power-platform/alm/solution-concepts-alm)).
@@ -646,7 +646,7 @@ export rather than writing table XML from scratch.
 
 1. Build the package with `RibbonSolutionPackage.BuildImportPackage`:
    - `solution.xml` and `[Content_Types].xml` from the export, unchanged;
-   - `customizations.xml` keeping only `Entity Name` + the merged `RibbonDiffXml`. Every other top-level section is emptied except `Languages`, which is kept as exported. **`EntityInfo` is left out.**
+   - `customizations.xml` keeping only the table's `Entity Name` + the merged `RibbonDiffXml`. Every other top-level section is emptied except `Languages`, which is kept as exported. **`EntityInfo` is left out.**
 
    Learn's manual steps clear "Include entity metadata" and "Add all assets"
    ([remove-an-unmanaged-layer-for-ribbon](https://learn.microsoft.com/troubleshoot/power-platform/power-apps/create-and-use-apps/remove-an-unmanaged-layer-for-ribbon)).

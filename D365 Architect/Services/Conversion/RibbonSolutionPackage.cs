@@ -11,8 +11,7 @@ namespace D365Architect.Services.Conversion;
 /// </summary>
 /// <param name="SchemaName">The <c>&lt;Name&gt;</c>, exact casing.</param>
 /// <param name="RibbonDiffXml">The table's <c>&lt;RibbonDiffXml&gt;</c>; the empty default diff when the element is absent.</param>
-/// <param name="EntityInfo">The table's <c>&lt;EntityInfo&gt;</c> exactly as exported (an empty element when the export has none). Not written back: the import package leaves it out.</param>
-public sealed record ExportedTableRibbon(string SchemaName, XElement RibbonDiffXml, XElement EntityInfo);
+public sealed record ExportedTableRibbon(string SchemaName, XElement RibbonDiffXml);
 
 /// <summary>
 /// Pure solution-zip handling for the ribbon flow: reading tables out of an export, and
@@ -57,62 +56,42 @@ public static class RibbonSolutionPackage
                 continue;
             }
 
-            tables[schemaName] = new ExportedTableRibbon(
-                schemaName,
-                entity.Element("RibbonDiffXml") is { } diff ? new XElement(diff) : EmptyDiff(),
-                entity.Element("EntityInfo") is { } entityInfo ? new XElement(entityInfo) : new XElement("EntityInfo"));
+            tables[schemaName] = new ExportedTableRibbon(schemaName, entity.Element("RibbonDiffXml") is { } diff ? new XElement(diff) : EmptyDiff());
         }
 
         return tables;
     }
 
     /// <summary>
-    /// The package that writes <paramref name="mergedDiffs"/> (by SchemaName): the exported
-    /// zip's own <c>solution.xml</c> and <c>[Content_Types].xml</c> byte for byte, and a
-    /// <c>customizations.xml</c> whose <c>Entities</c> holds, per table, only its exported
-    /// <c>&lt;Name&gt;</c> and the merged <c>&lt;RibbonDiffXml&gt;</c>. <c>EntityInfo</c> is
+    /// The package that writes <paramref name="mergedDiff"/> as the diff of the table whose SchemaName is
+    /// <paramref name="schemaName"/>: the exported zip's own <c>solution.xml</c> and <c>[Content_Types].xml</c>
+    /// byte for byte, and a <c>customizations.xml</c> whose <c>Entities</c> holds only that table, with only
+    /// its exported <c>&lt;Name&gt;</c> and the merged <c>&lt;RibbonDiffXml&gt;</c>. <c>EntityInfo</c> is
     /// left out (live: the ribbon applies and the table's columns, names and settings are
-    /// untouched; see "Table diff (write)" in <c>docs/ribbon-design.md</c>). Tables of the
-    /// export with no merged diff are left out. Every other top-level section of
-    /// customizations.xml except <c>Languages</c> is emptied, so the import touches nothing
-    /// but these tables' ribbons.
+    /// untouched; see "Table diff (write)" in <c>docs/ribbon-design.md</c>). Any other table of the
+    /// export is left out. Every other top-level section of customizations.xml except
+    /// <c>Languages</c> is emptied, so the import touches nothing but the table's ribbon.
     /// </summary>
     /// <exception cref="InvalidDataException">The zip has no customizations.xml or solution.xml.</exception>
-    /// <exception cref="ArgumentException">A merged diff names a table the export doesn't hold.</exception>
-    public static byte[] BuildImportPackage(byte[] exportedSolutionZip, IReadOnlyDictionary<string, XElement> mergedDiffs)
+    /// <exception cref="ArgumentException">The export doesn't hold the table.</exception>
+    public static byte[] BuildImportPackage(byte[] exportedSolutionZip, string schemaName, XElement mergedDiff)
     {
         var customizations = ReadCustomizations(exportedSolutionZip);
         var root = customizations.Root ?? throw new InvalidDataException("customizations.xml has no root element.");
-        var exportedEntities = (root.Element("Entities")?.Elements("Entity") ?? [])
-            .Where(entity => !string.IsNullOrEmpty(entity.Element("Name")?.Value.Trim()))
-            .ToList();
-
-        var missing = mergedDiffs.Keys.Where(schemaName => exportedEntities.All(entity => entity.Element("Name")!.Value.Trim() != schemaName)).ToList();
-        if (missing.Count > 0)
-        {
-            throw new ArgumentException($"The exported solution doesn't hold the table(s) {string.Join(", ", missing)}.", nameof(mergedDiffs));
-        }
-
-        var entities = exportedEntities
-            .Where(entity => mergedDiffs.ContainsKey(entity.Element("Name")!.Value.Trim()))
-            .Select(entity => new XElement("Entity", new XElement(entity.Element("Name")!), new XElement(mergedDiffs[entity.Element("Name")!.Value.Trim()])))
-            .ToList();
+        var exportedEntity = (root.Element("Entities")?.Elements("Entity") ?? []).FirstOrDefault(candidate => candidate.Element("Name")?.Value.Trim() == schemaName)
+            ?? throw new ArgumentException($"The exported solution doesn't hold the table {schemaName}.", nameof(schemaName));
+        var writtenEntity = new XElement("Entity", new XElement(exportedEntity.Element("Name")!), new XElement(mergedDiff));
 
         foreach (var section in root.Elements().ToList())
         {
             if (section.Name.LocalName == "Entities")
             {
-                section.ReplaceNodes(entities);
+                section.ReplaceNodes(writtenEntity);
             }
             else if (section.Name.LocalName != "Languages")
             {
                 section.RemoveNodes();
             }
-        }
-
-        if (root.Element("Entities") is null)
-        {
-            root.AddFirst(new XElement("Entities", entities));
         }
 
         using var output = new MemoryStream();

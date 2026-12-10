@@ -8,7 +8,7 @@ namespace D365Architect.Services.Conversion;
 public sealed record RibbonImportOptions(string? SolutionUniqueName, bool AllowRemovals);
 
 /// <summary>
-/// The previewed import of one <c>*.ribbon.yml</c>: what <see cref="IImportService{TInput,TPreview}.ApplyAsync"/>
+/// The previewed import of one <c>*.ribbon.yml</c>: what <see cref="IRibbonImportService.ApplyAsync"/>
 /// writes, and what the command prints. <see cref="Merge"/>'s errors block the import (REQ-17);
 /// <see cref="RibbonMergeResult.HasChanges"/> false means "No changes".
 /// </summary>
@@ -19,12 +19,17 @@ public sealed record RibbonImportPreview(LiveTableRibbon Live, RibbonMergeResult
 /// names, merge, validate (<see cref="RibbonDiffValidator"/> on generated fragments), then on
 /// apply write the merged diff (<see cref="IRibbonSolutionGateway.WriteTableRibbonAsync"/>) and,
 /// with <c>--solution</c>, <see cref="IRibbonSolutionGateway.EnsureTableRibbonInSolutionAsync"/>.
-/// Publishing is <see cref="PublishAsync"/>'s separate step, as for forms.
+/// Publishing is <see cref="PublishAsync"/>'s separate step, as for forms. The steps match
+/// <see cref="IImportService{TInput,TPreview}"/>'s, except that the preview takes the command's options;
+/// <c>ImportRibbonCommand</c> adapts it to that interface for the shared import flow.
 /// </summary>
-public interface IRibbonImportService : IImportService<RibbonDefinition, RibbonImportPreview>
+public interface IRibbonImportService
 {
-    /// <summary>As <see cref="IImportService{TInput,TPreview}.PreviewAsync"/>, with the command's options.</summary>
+    /// <summary>Reads the live diff and the effective ribbons the file needs and merges the file into it, with the command's options, without writing anything.</summary>
     Task<RibbonImportPreview> PreviewAsync(Uri environmentUrl, string accessToken, RibbonDefinition ribbon, RibbonImportOptions options, CancellationToken cancellationToken);
+
+    /// <summary>Writes the merged diff <paramref name="preview"/> holds and, with <c>--solution</c>, makes the table part of the solution. Never publishes.</summary>
+    Task ApplyAsync(Uri environmentUrl, string accessToken, RibbonImportPreview preview, CancellationToken cancellationToken);
 
     /// <summary>Publishes the table (<see cref="Dataverse.IDataverseClient.PublishEntityAsync"/>), which publishes its ribbons too.</summary>
     Task PublishAsync(Uri environmentUrl, string accessToken, RibbonImportPreview preview, CancellationToken cancellationToken);
@@ -47,8 +52,4 @@ public interface IRibbonExportService
 /// Its message names the table: "Couldn't export the ribbon of 'X': cause".
 /// </summary>
 public sealed class RibbonExportFailedException(string tableLogicalName, Exception innerException)
-    : Exception($"Couldn't export the ribbon of '{tableLogicalName}': {innerException.Message}", innerException)
-{
-    /// <summary>The table whose ribbon couldn't be exported.</summary>
-    public string TableLogicalName { get; } = tableLogicalName;
-}
+    : Exception($"Couldn't export the ribbon of '{tableLogicalName}': {innerException.Message}", innerException);

@@ -6,9 +6,8 @@ namespace D365Architect.Services.Conversion;
 /// <summary>A table's live ribbon diff as read through a temporary solution, plus what writing it back needs.</summary>
 /// <param name="Table">The table's logical name, SchemaName and MetadataId.</param>
 /// <param name="RibbonDiffXml">The table's own unmanaged diff as published (the empty diff when it has none).</param>
-/// <param name="Exported">The table's entry in the temporary solution's export.</param>
 /// <param name="ExportedSolutionZip">The temporary solution's export, the base <see cref="RibbonSolutionPackage.BuildImportPackage"/> builds the write from.</param>
-public sealed record LiveTableRibbon(EntitySolutionIdentity Table, XElement RibbonDiffXml, ExportedTableRibbon Exported, byte[] ExportedSolutionZip);
+public sealed record LiveTableRibbon(EntitySolutionIdentity Table, XElement RibbonDiffXml, byte[] ExportedSolutionZip);
 
 /// <summary>
 /// The Dataverse side of the ribbon flow, over <see cref="IDataverseClient"/>: reading a

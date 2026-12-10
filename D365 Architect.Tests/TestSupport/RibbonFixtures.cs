@@ -392,6 +392,6 @@ internal static class RibbonFixtures
     public static LiveTableRibbon LiveTable(XElement? diff = null, string logicalName = Table, string schemaName = SchemaName, string temporarySolution = "tn_ribbon_0000abcd")
     {
         var effectiveDiff = diff ?? EmptyDiff();
-        return new LiveTableRibbon(Identity(logicalName, schemaName), effectiveDiff, new ExportedTableRibbon(schemaName, effectiveDiff, EntityInfo(schemaName)), ExportedSolutionZip(temporarySolution, (schemaName, effectiveDiff)));
+        return new LiveTableRibbon(Identity(logicalName, schemaName), effectiveDiff, ExportedSolutionZip(temporarySolution, (schemaName, effectiveDiff)));
     }
 }

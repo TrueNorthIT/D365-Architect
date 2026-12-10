@@ -63,14 +63,14 @@ public sealed class RibbonSolutionGatewayTests
     [Trait("Requirement", "REQ-18")]
     public async Task ReadTableRibbonAsync_ReturnsTheTablesOwnDiffIdentityAndTheExport()
     {
-        var client = ClientWithTable(LiveDiffFull());
+        var client = ClientWithTable();
+        client.ExportSolution = (solution, _) => ExportedSolutionZip(solution, ("tn_Other", LiveDiffBasic()), (SchemaName, LiveDiffFull()));
 
         var result = await GatewayOver(client).ReadTableRibbonAsync(EnvironmentUrl, "token", Table, CancellationToken.None);
 
         var live = result;
         Expect.Equal(Identity(), live.Table, "REQ-18: the table's identity is carried with its diff.");
-        Expect.True(Equivalent(live.RibbonDiffXml, LiveDiffFull()), "REQ-18: the table's own diff, as exported.");
-        Expect.Equal(SchemaName, live.Exported.SchemaName, "REQ-18: the exported entry is the table's, by SchemaName.");
+        Expect.True(Equivalent(live.RibbonDiffXml, LiveDiffFull()), "REQ-18: the table's own diff, as exported: its entry is found by SchemaName, not the export's first table.");
         Expect.True(live.ExportedSolutionZip.Length > 0 && ZipEntryNames(live.ExportedSolutionZip).Contains("customizations.xml"), "REQ-18: the export's zip is kept as the base of the write.");
     }
 
