@@ -203,6 +203,13 @@ internal sealed partial class RibbonDiffBuilder
                 }
 
                 var anchor = FindAnchor(anchorId, request.IsGroup);
+                if (anchor is null && IsEntryOfThisFile(anchorId, request.IsGroup))
+                {
+                    // The anchor is there, but its own placement failed (and was reported): "not found" would be wrong.
+                    Errors.Add(new($"{request.Path}.{anchorKey}", $"{kind} {anchorId} couldn't be placed (see its own error), so nothing can be placed {anchorKey} it until that is fixed."));
+                    return null;
+                }
+
                 if (anchor is null)
                 {
                     Errors.Add(new($"{request.Path}.{anchorKey}", AnchorNotFoundMessage(request, kind, anchorId)));
@@ -346,10 +353,13 @@ internal sealed partial class RibbonDiffBuilder
             return null;
         }
 
+        /// <summary>Whether an anchor is another entry of this file placed by this scope, of the same kind (a group, or a control), as <see cref="FindAnchor"/> resolves it.</summary>
+        private bool IsEntryOfThisFile(string anchorId, bool isGroup) => requests.TryGetValue(anchorId, out var anchorRequest) && anchorRequest.IsGroup == isGroup;
+
         /// <summary>The anchor's container and sequence: another entry of this file (placed first), else the effective ribbon's element.</summary>
         private Placement? FindAnchor(string anchorId, bool isGroup)
         {
-            if (requests.TryGetValue(anchorId, out var anchorRequest) && anchorRequest.IsGroup == isGroup)
+            if (IsEntryOfThisFile(anchorId, isGroup))
             {
                 return Resolve(anchorId);
             }

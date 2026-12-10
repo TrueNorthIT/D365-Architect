@@ -57,7 +57,7 @@ public sealed class ExportRibbonCommand(IAuthenticationService authenticationSer
         }
         catch (RibbonExportFailedException exception)
         {
-            ErrorConsole.Print($"{exception.Message}");
+            ErrorConsole.Print(exception);
             return 1;
         }
         catch (Exception exception) when (exception is SolutionNotFoundException or InvalidDataException or InvalidOperationException or HttpRequestException or TimeoutException or System.Xml.XmlException)
