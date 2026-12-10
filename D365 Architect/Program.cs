@@ -77,11 +77,11 @@ services.AddSingleton<ISecurityImportService, SecurityImportService>();
 // A table's classic ribbon: a *.ribbon.yml per table. The XML logic (merge,
 // read, validate) is pure; every Dataverse call goes through the gateway,
 // which reads and writes the diff through a temporary solution - see
-// docs/ribbon-design.md. A ribbon import opens the interrupt window while it
-// writes, rolls back, publishes and reads back, so the first Ctrl+C in that
-// window lets it clean up instead of ending the process (see step 4).
-var interruptWindow = new InterruptWindow();
-services.AddSingleton<IInterruptWindow>(interruptWindow);
+// docs/ribbon-design.md. A ribbon import holds the interrupt window open from
+// its write to the end of its publish and read-back, so the first Ctrl+C in
+// that window lets it clean up instead of ending the process (see step 4).
+// The window is the Ctrl+C signal's own, registered by AddInterruptSignal.
+using var interrupt = services.AddInterruptSignal(new ConsoleInterruptSignal(new InterruptWindow()));
 services.AddSingleton<IRibbonDiffMerger, RibbonDiffMerger>();
 services.AddSingleton<IRibbonDiffReader, RibbonDiffReader>();
 services.AddSingleton<IRibbonWarningReporter, ConsoleRibbonWarningReporter>();
@@ -144,5 +144,4 @@ app.Configure(CommandAppConfiguration.Configure);
 //    first press there lets the command stop and clean up (a ribbon import
 //    resets what it half-wrote), a second one ends the process at once.
 //    Outside the window Ctrl+C ends the process. See CommandLineHost.
-using var interrupt = new ConsoleInterruptSignal(interruptWindow);
 return await CommandLineHost.RunAsync(app, args, interrupt);

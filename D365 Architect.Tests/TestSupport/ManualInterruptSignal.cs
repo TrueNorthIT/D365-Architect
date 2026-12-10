@@ -11,8 +11,10 @@ internal sealed class ManualInterruptSignal : IInterruptSignal
 {
     public event EventHandler? Interrupted;
 
-    /// <summary>The interrupt window of the app under test: register it as the app's <see cref="IInterruptWindow"/>.</summary>
+    /// <summary>The interrupt window of the app under test: wire the signal in with <see cref="InterruptWiring.AddInterruptSignal{TSignal}"/> to make it the app's <see cref="IInterruptWindow"/>.</summary>
     public InterruptWindow Window { get; } = new();
+
+    IInterruptWindow IInterruptSignal.Window => Window;
 
     /// <summary>The presses the window intercepted.</summary>
     public int InterceptedPresses { get; private set; }

@@ -9,4 +9,10 @@ public interface IInterruptSignal
 {
     /// <summary>Raised when the user asks the command to stop.</summary>
     event EventHandler? Interrupted;
+
+    /// <summary>
+    /// The window that decides which requests raise <see cref="Interrupted"/>. It must be the app's <see cref="IInterruptWindow"/>, the one a ribbon
+    /// import opens, which <see cref="InterruptWiring.AddInterruptSignal{TSignal}"/> registers.
+    /// </summary>
+    IInterruptWindow Window { get; }
 }

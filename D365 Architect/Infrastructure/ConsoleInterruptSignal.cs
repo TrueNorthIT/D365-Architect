@@ -17,9 +17,13 @@ public sealed class ConsoleInterruptSignal : IInterruptSignal, IDisposable
 
     public event EventHandler? Interrupted;
 
+    /// <summary>The window that decides which presses are intercepted: register it as the app's <see cref="IInterruptWindow"/> (<see cref="InterruptWiring"/>).</summary>
+    public IInterruptWindow Window => _window;
+
     public void Dispose() => Console.CancelKeyPress -= OnCancelKeyPress;
 
-    private void OnCancelKeyPress(object? sender, ConsoleCancelEventArgs keyPress)
+    /// <summary>The <see cref="Console.CancelKeyPress"/> handler: cancels the press (the process keeps running) when <see cref="HandlePress"/> intercepts it.</summary>
+    internal void OnCancelKeyPress(object? sender, ConsoleCancelEventArgs keyPress)
     {
         if (HandlePress())
         {
@@ -27,10 +31,7 @@ public sealed class ConsoleInterruptSignal : IInterruptSignal, IDisposable
         }
     }
 
-    /// <summary>
-    /// One press of Ctrl+C: true when the window intercepts it, after raising <see cref="Interrupted"/>; false when it is left to end the
-    /// process. Separate from the console event's handler so a test can press without a <see cref="ConsoleCancelEventArgs"/>, which it can't create.
-    /// </summary>
+    /// <summary>One press of Ctrl+C: true when the window intercepts it, after raising <see cref="Interrupted"/>; false when it is left to end the process.</summary>
     internal bool HandlePress()
     {
         if (!_window.TryIntercept())
