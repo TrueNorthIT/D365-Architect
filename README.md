@@ -926,17 +926,20 @@ publishing anything. It also names the import's temporary solution
 still there once the import has finished.
 
 Ctrl+C ends the tool at once, as for every other command, except while
-`ribbon import` writes the ribbon, resets it after a failed write, adds the
-table to the `--solution` solution, publishes or reads back. There the first
-Ctrl+C cancels the step instead. A cancelled write is handled as a failed
-import is: the layer is reset, the temporary solution is deleted, nothing is
-published, and the command ends with "Cancelled." and exit code 1.
+`ribbon import` is writing: from the start of the write to the end of the
+publish and read-back, which covers the reset after a failed write, adding the
+table to the `--solution` solution and the moment between the "Imported." line
+and the publish. There the first Ctrl+C cancels the step instead. A
+cancelled write is handled as a failed import is: the layer is reset, the
+temporary solution is deleted, nothing is published, and the command ends
+with "Cancelled." and exit code 1.
 This can take a few minutes; a second Ctrl+C ends the tool at once, without the
-reset. Ctrl+C while publishing, after the "Imported." line, isn't rolled back:
-a warning says the ribbon was written but may not be published (publish the
-table, or run `ribbon import` again), then the command ends the same way.
-Ctrl+C before the write, during the preview or at the confirmation prompt,
-ends the tool at once; nothing has been written by then.
+reset. Ctrl+C after the "Imported." line, before or while publishing, isn't
+rolled back: a warning says the ribbon was written but may not be published
+(publish the table, or run `ribbon import` again), then the command ends the
+same way. Ctrl+C before the write, during the preview or at the confirmation
+prompt, ends the tool at once; nothing has been written by then. With
+`--no-publish`, Ctrl+C after the "Imported." line ends the tool at once too.
 
 Run one ribbon import of a table at a time. Dataverse refuses a solution
 import while another one is running, so the second import fails and resets

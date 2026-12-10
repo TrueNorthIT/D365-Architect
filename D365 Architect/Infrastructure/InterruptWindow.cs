@@ -1,7 +1,7 @@
 namespace D365Architect.Infrastructure;
 
 /// <summary>
-/// <see cref="IInterruptWindow"/>, shared by the code that opens it (<c>RibbonImportService</c>) and the Ctrl+C signal that asks it whether
+/// <see cref="IInterruptWindow"/>, shared by the code that opens it (<c>ImportRibbonCommand</c>) and the Ctrl+C signal that asks it whether
 /// to intercept a press (<see cref="ConsoleInterruptSignal"/>). Only the first press made while a window is open is intercepted; every
 /// other press, a later one or one made while no window is open, is left to end the process.
 /// </summary>

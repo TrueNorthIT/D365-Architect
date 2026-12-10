@@ -701,13 +701,18 @@ export rather than writing table XML from scratch.
    any of these cases. The original error (or the cancellation) is what the command reports;
    the reset's outcome, including any failure of the reset, is an additional warning.
    Ctrl+C is intercepted only inside the interrupt window (`InterruptWindow`), which
-   `RibbonImportService` holds open for the whole of `ApplyAsync` (the write, the reset, the
-   `--solution` step) and of `PublishAsync` (the publish and the read-back). There the first
-   Ctrl+C cancels the command's token (`ConsoleInterruptSignal`, `CommandLineHost`) without
-   ending the process, so the reset and the temporary solution's delete run; the command then
-   ends with "Cancelled." and exit code 1. A second Ctrl+C ends the process at once, without
-   them. Anywhere else (the preview, the confirmation prompt, any other command) Ctrl+C ends
-   the process at once, and nothing has been written.
+   `ImportRibbonCommand` holds open from the start of `ApplyAsync` (the write, the reset, the
+   `--solution` step) to the end of `PublishAsync` (the publish and the read-back), the
+   stretch between the two included. It closes the window as soon as the write fails, or once
+   the write ends when nothing is published (`--no-publish`). There the first Ctrl+C cancels
+   the command's token (`ConsoleInterruptSignal`, `CommandLineHost`) without ending the
+   process, so the reset and the temporary solution's delete run; the command then ends with
+   "Cancelled." and exit code 1. `CommandLineHost` gives exit code 1 only to a run that such
+   a press cancelled and that didn't succeed; it leaves the app's configuration alone, so any
+   other cancellation ends with Spectre.Console.Cli's own exit code (130), as on every other
+   command. A second Ctrl+C ends the process at once, without the reset and the delete.
+   Anywhere else (the preview, the confirmation prompt, after a `--no-publish` write, any other
+   command) Ctrl+C ends the process at once; before the write nothing has been written.
    A cancellation that reaches `ApplyAsync` before the import is sent writes nothing, so there
    is no reset and no job to wait for: `ApplyAsync` checks the token before the write, and the
    gateway checks it again once the package is built, just before `ImportSolution`, throwing
@@ -736,10 +741,11 @@ export rather than writing table XML from scratch.
 6. Verify: after the publish, read the diff again and compare it with the merged
    diff by equivalence. This is the only check that catches a silently ignored import.
 
-   A cancellation (Ctrl+C) during the publish or the read-back is not rolled back: the
-   write worked, and whether the publish went through is unknown. A warning says the ribbon
-   was written but may not be published (publish the table, or run `ribbon import` again),
-   and the command ends with "Cancelled." and exit code 1.
+   A cancellation (Ctrl+C) after the write, during the publish or the read-back or before the
+   publish starts (between the "Imported." line and the publish), is not rolled back: the
+   write worked, and whether the publish went through is unknown (one not started yet isn't
+   sent). A warning says the ribbon was written but may not be published (publish the table,
+   or run `ribbon import` again), and the command ends with "Cancelled." and exit code 1.
 
 The published ribbon (`RetrieveEntityRibbon`, `ribbon export`) is correct straight after the
 publish, but the form's command bar can lag in two layers (live). On the server, the

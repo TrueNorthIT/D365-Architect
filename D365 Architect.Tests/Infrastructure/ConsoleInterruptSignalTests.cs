@@ -102,7 +102,7 @@ public sealed class ConsoleInterruptSignalTests
         Expect.Equal(1, interrupts, "REQ-18: the command was already asked to stop; the second press doesn't ask again.");
     }
 
-    // Once the window is left (the write, rollback or publish has finished), Ctrl+C ends the process again.
+    // Once the window is left (the import has written, published and read back, or failed), Ctrl+C ends the process again.
     // Code path: the handle InterruptWindow.Open returned, disposed -> InterruptWindow.TryIntercept.
     [Fact]
     [Trait("Requirement", "REQ-18")]

@@ -5,8 +5,8 @@ using Xunit;
 namespace D365Architect.Tests.Infrastructure;
 
 /// <summary>
-/// <see cref="InterruptWindow"/>: open from <see cref="InterruptWindow.Open"/> until its handle is disposed, so a ribbon import can hold it open over its write,
-/// rollback, publish and read-back and leave it however those end (<c>docs/ribbon-design.md</c>, "Rollback").
+/// <see cref="InterruptWindow"/>: open from <see cref="InterruptWindow.Open"/> until its handle is disposed, so a ribbon import can hold it open from its write to
+/// the end of its publish and read-back and leave it however those end (<c>docs/ribbon-design.md</c>, "Rollback").
 /// </summary>
 public sealed class InterruptWindowTests
 {

@@ -22,7 +22,7 @@ covers the code around that YAML, not the YAML's own design rules.
 | `Services/Conversion/` (+ `Models/`) | Table/view/form ↔ YAML readers, writers, and the curated models themselves. The biggest folder by far. |
 | `Services/Schema/` | Generates `schema/*.schema.json` from the curated models via reflection. |
 | `Services/EnvironmentService.cs` | **Placeholder scaffolding** — see below, don't mistake it for real config. |
-| `Infrastructure/` | Seven types: `TypeRegistrar` and `TypeResolver`, the bridge wiring Spectre.Console.Cli to Microsoft.Extensions.DependencyInjection; `CommandLineHost`, which runs the app with a token an intercepted Ctrl+C cancels; `IInterruptSignal`, the signal it listens to; `ConsoleInterruptSignal`, its implementation over `Console.CancelKeyPress`; and `IInterruptWindow`/`InterruptWindow`, the window outside which Ctrl+C isn't intercepted. |
+| `Infrastructure/` | Eight types: `TypeRegistrar` and `TypeResolver`, the bridge wiring Spectre.Console.Cli to Microsoft.Extensions.DependencyInjection; `CommandLineHost`, which runs the app with a token an intercepted Ctrl+C cancels; `IInterruptSignal`, the signal it listens to; `ConsoleInterruptSignal`, its implementation over `Console.CancelKeyPress`; `IInterruptWindow`/`InterruptWindow`, the window outside which Ctrl+C isn't intercepted; and `InterruptWiring`, which registers a signal's window as the app's `IInterruptWindow`. |
 | `Resources/FormXmlSchema/` | Microsoft's own FormXML XSD, vendored verbatim, embedded into the build. |
 | `Properties/PublishProfiles/` | The standalone single-file publish profile(s). |
 | `schema/` (repo root) | Generated JSON Schemas, committed — output of `schema export`, not hand-maintained. |
@@ -52,21 +52,28 @@ composition root, in four explicit steps:
    `FormCommands`, `RibbonCommands`, `ChoiceCommands`, `SolutionCommands`, `SchemaCommands`);
    `WhoAmICommand` self-registers as a standalone top-level command (no
    branch).
-4. **Run it** through `Infrastructure/CommandLineHost.cs`, with a
-   `ConsoleInterruptSignal` (`Console.CancelKeyPress`) over the
-   `InterruptWindow` registered in step 1 as `IInterruptWindow`. Ctrl+C ends
-   the process at once, as Spectre.Console.Cli leaves it, unless a window is
-   open: only `RibbonImportService` opens one, for its write, reset,
-   `--solution` step, publish and read-back. The first Ctrl+C inside a window
+4. **Run it** through `Infrastructure/CommandLineHost.cs`, with the
+   `ConsoleInterruptSignal` (`Console.CancelKeyPress`) wired in during step 1 by
+   `InterruptWiring.AddInterruptSignal`, which registers the signal's own
+   `InterruptWindow` as `IInterruptWindow`, so the window a command opens is
+   the one the signal consults. Ctrl+C ends the process at once, as
+   Spectre.Console.Cli leaves it, unless a window is open: only
+   `ImportRibbonCommand` opens one, from the start of its write to the end of
+   its publish and read-back (the reset, the `--solution` step and the stretch
+   between the write and the publish included). The first Ctrl+C inside a window
    is intercepted, so the process keeps running, and cancels the token every
    command's `ExecuteAsync` is given; the ribbon import stops through its own
    cancellation handling (it resets the table's unpublished layer and deletes
    its temporary solution) and ends with a red "Cancelled." line and exit
-   code 1. A second Ctrl+C ends the process at once. A cleanup that must
-   survive Ctrl+C runs on a token of its own, never the command's. Tests
-   raise the interrupt themselves (`TestSupport/ManualInterruptSignal.cs`,
+   code 1. Only such a run gets exit code 1 from the host: it leaves the app's
+   configuration alone, so every other run exits with the code
+   `CommandApp.RunAsync` returns (130 for an `OperationCanceledException` that
+   ends a command without an intercepted press). A second Ctrl+C ends the
+   process at once. A cleanup that must survive Ctrl+C runs on a token of its
+   own, never the command's. Tests raise the interrupt themselves (`TestSupport/ManualInterruptSignal.cs`,
    which decides through its own `InterruptWindow` whether a press is
-   intercepted, used by `RibbonCliHost`).
+   intercepted, wired into `RibbonCliHost` by `InterruptWiring` as in
+   `Program.cs`).
 
 The doc comments in `Program.cs` are explicit about the intent: commands never
 construct their own services or reach for a static/singleton instance, and
