@@ -25,8 +25,6 @@ internal sealed class RibbonCliHost
     /// <summary>When set, registered as <see cref="IRibbonSolutionGateway"/> in place of the real one.</summary>
     public IRibbonSolutionGateway? Gateway { get; init; }
 
-    public ServiceProvider BuildServices() => Register(new ServiceCollection(), new InterruptWindow()).BuildServiceProvider();
-
     private ServiceCollection Register(ServiceCollection services, InterruptWindow interruptWindow)
     {
         services.AddSingleton<IAuthenticationService>(new FakeAuthenticationService());
